@@ -13,7 +13,7 @@
 | [0007](0007-shared-zod.md) | Zod-схемы в shared | принято («пока») |
 | [0008](0008-frontend-libraries.md) | React Router, TanStack Query, Zustand, shadcn/ui | принято («пока») |
 | [0009](0009-testing.md) | Тесты, линтер, форматтер | принято; линтер и форматтер заменены ADR-0012 |
-| [0010](0010-git-process.md) | GitHub Flow, merge commit, Conventional Commits | принято |
+| [0010](0010-git-process.md) | GitHub Flow, merge commit, Conventional Commits | принято; одобрения заменены ADR-0019 |
 | [0011](0011-ai-development.md) | AGENTS.md и OpenSpec | принято; скиллы и MCP дополнены ADR-0013 |
 | [0012](0012-ts7-oxc-tooling.md) | TypeScript 7, Oxlint, oxfmt и knip вместо ESLint и Prettier | принято |
 | [0013](0013-agent-skills-and-mcp.md) | Сторонние скиллы агентов и Context7 | принято |
@@ -22,3 +22,4 @@
 | [0016](0016-core-package.md) | Ядро схем в пакете `core` без DOM и Node | принято |
 | [0017](0017-parser-tree-sitter.md) | Парсер кода — tree-sitter | принято |
 | [0018](0018-flowchart-pipeline.md) | Схема: структура → чертёж → SVG, своя раскладка | принято |
+| [0019](0019-team-process.md) | Командный процесс: Issues, доска, ревью | принято |
