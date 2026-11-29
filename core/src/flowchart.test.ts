@@ -14,8 +14,9 @@ async function svgOf(code: string): Promise<string> {
   return result.svg;
 }
 
-/** Текст схемы без тегов: строки одного блока склеены. */
-const textContent = (svg: string) => svg.replace(/<[^>]+>/g, "");
+/** Текстовые фрагменты сгенерированного SVG, соединённые без разделителей. */
+const textContent = (svg: string) =>
+  Array.from(svg.matchAll(/>([^<>]+)</g), ([, text]) => text).join("");
 
 const allowedElements = new Set(["svg", "g", "rect", "path", "polygon", "text", "tspan"]);
 
