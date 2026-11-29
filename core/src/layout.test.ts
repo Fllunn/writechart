@@ -3,6 +3,7 @@ import type { Drawing, FlowLine, Point, Shape } from "./drawing.ts";
 import { gostCheck } from "./gost-check.ts";
 import { convertPython } from "./languages/python.ts";
 import { defaultLayoutOptions, layout, type LayoutOptions } from "./layout.ts";
+import { sampleCode } from "./sample-code.ts";
 import { textFits } from "./symbols.ts";
 import { parsePython } from "./test-support/parse-python.ts";
 
@@ -111,7 +112,7 @@ describe("последовательность", () => {
   });
 
   test("на стартовой оси терминаторы имеют размер 70,03 × 11,67 мм", async () => {
-    const drawing = await drawingOf('n = int(input())\ns = 0\nprint("Сумма чётных:", s)');
+    const drawing = await drawingOf(sampleCode);
     const process = shape(drawing, "s = 0");
     for (const title of ["Начало", "Конец"]) {
       const terminal = shape(drawing, title);
@@ -242,9 +243,7 @@ describe("ветвление", () => {
   });
 
   test("условия стартового примера дают ромбы 37,24 × 20,02 мм", async () => {
-    const drawing = await drawingOf(
-      "while i <= n:\n    if i % 2 == 0:\n        s += i\n    i += 1",
-    );
+    const drawing = await drawingOf(sampleCode);
     const diamonds = drawing.shapes.filter((item) => item.kind === "decision");
     expect(diamonds).toHaveLength(2);
     for (const diamond of diamonds) {
@@ -279,6 +278,17 @@ describe("ветвление", () => {
 });
 
 describe("цикл while", () => {
+  test("перед while в последовательности есть дополнительный отрезок для возврата", async () => {
+    const drawing = await drawingOf("x = 1\nwhile x > 0:\n    x = 0");
+    const before = shape(drawing, "x = 1");
+    const decision = shape(drawing, "x > 0");
+    expect(decision.y - bottom(before)).toBeCloseTo(2.8 * 3.5);
+    const back = exitsOf(drawing, shape(drawing, "x = 0"))[0];
+    if (!back) throw new Error("нет линии возврата");
+    expect(last(back).y - bottom(before)).toBeCloseTo(1.4 * 3.5);
+    expect(decision.y - last(back).y).toBeCloseTo(1.4 * 3.5);
+  });
+
   test("простой цикл: тело под ромбом, возврат слева вверх в линию над ромбом, «нет» справа вниз", async () => {
     const drawing = await drawingOf("while i <= n:\n    i = i + 1\nprint(i)");
     const decision = shape(drawing, "i ≤ n");
@@ -306,6 +316,7 @@ describe("цикл while", () => {
 
   test("вложенный цикл: возврат внешнего левее внутреннего на шаг, линии не пересекаются", async () => {
     const drawing = await drawingOf("while i < n:\n    while j < n:\n        j += 1\n    i += 1");
+    expect(shape(drawing, "j < n").y - bottom(shape(drawing, "i < n"))).toBeCloseTo(4.8 * 3.5);
     const innerBack = exitsOf(drawing, shape(drawing, "j = j + 1"))[0];
     const outerBack = exitsOf(drawing, shape(drawing, "i = i + 1"))[0];
     if (!innerBack || !outerBack) throw new Error("нет линий возврата");
@@ -314,6 +325,11 @@ describe("цикл while", () => {
     const all = drawing.lines.flatMap(segments);
     for (const [i, a] of all.entries())
       for (const b of all.slice(i + 1)) expect(crosses(a, b)).toBe(false);
+  });
+
+  test("после «да» ветвления остаётся место для стыка возврата", async () => {
+    const drawing = await drawingOf("if x > 0:\n    while y > 0:\n        y -= 1");
+    expect(shape(drawing, "y > 0").y - bottom(shape(drawing, "x > 0"))).toBeCloseTo(4.8 * 3.5);
   });
 });
 

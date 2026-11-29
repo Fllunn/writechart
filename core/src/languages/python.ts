@@ -9,7 +9,7 @@ import {
   printArguments,
 } from "../notation.ts";
 import type { Diagnostic, Program, Step, Text } from "../structure.ts";
-import type { SyntaxNode } from "./syntax-node.ts";
+import { field, type SyntaxNode } from "./syntax-node.ts";
 
 export type PythonResult =
   | { readonly ok: true; readonly program: Program; readonly warnings: readonly Diagnostic[] }
@@ -65,22 +65,18 @@ const at = (line: number, message: string): Diagnostic => ({
   message: `Строка ${line}: ${message}`,
 });
 
-function field(node: SyntaxNode, name: string): SyntaxNode {
-  const child = node.childForFieldName(name);
-  if (!child) throw new Error(`У узла ${node.type} нет поля ${name}`);
-  return child;
-}
-
 function containsInputCall(node: SyntaxNode): boolean {
   if (node.type === "call" && node.childForFieldName("function")?.text === "input") return true;
   return node.namedChildren.some(containsInputCall);
 }
 
-function inputText(target: SyntaxNode | null): Text {
-  if (!target) return joinText("Ввод");
-  const names = ["pattern_list", "tuple_pattern", "list_pattern"].includes(target.type)
-    ? target.namedChildren.filter((child) => child.type !== "comment").map(expression)
-    : [expression(target)];
+function inputText(targets: readonly SyntaxNode[] = []): Text {
+  if (targets.length === 0) return joinText("Ввод");
+  const names = targets.flatMap((target) =>
+    ["pattern_list", "tuple_pattern", "list_pattern"].includes(target.type)
+      ? target.namedChildren.filter((child) => child.type !== "comment").map(expression)
+      : [expression(target)],
+  );
   return joinText("Ввод ", joinWith(names, ", "));
 }
 
@@ -102,7 +98,11 @@ function expressionStatement(node: SyntaxNode): Step {
   if (inner.type === "assignment") {
     const right = inner.childForFieldName("right");
     if (right && containsInputCall(right)) {
-      return { kind: "input", line, text: inputText(inner.childForFieldName("left")) };
+      const targets = [field(inner, "left")];
+      for (let value = right; value.type === "assignment"; value = field(value, "right")) {
+        targets.push(field(value, "left"));
+      }
+      return { kind: "input", line, text: inputText(targets) };
     }
     return { kind: "process", line, text: assignment(inner) };
   }
@@ -111,9 +111,14 @@ function expressionStatement(node: SyntaxNode): Step {
   if (inner.type === "call") {
     const name = inner.childForFieldName("function")?.text;
     if (name === "print") return { kind: "output", line, text: outputText(inner) };
-    if (name === "input") return { kind: "input", line, text: inputText(null) };
+    if (name === "input") return { kind: "input", line, text: inputText() };
   }
   return { kind: "process", line, text: expression(inner) };
+}
+
+function countBlock(context: Context): void {
+  context.blocks += 1;
+  if (context.blocks + 2 > limits.blocks) throw new LimitError(limitMessages.blocks);
 }
 
 function ifStatement(node: SyntaxNode, depth: number, context: Context): Step {
@@ -125,7 +130,7 @@ function ifStatement(node: SyntaxNode, depth: number, context: Context): Step {
     if (clause.type === "else_clause") {
       otherwise = block(field(clause, "body"), depth + 1, context);
     } else {
-      context.blocks += 1;
+      countBlock(context);
       otherwise = [
         {
           kind: "if",
@@ -148,8 +153,7 @@ function ifStatement(node: SyntaxNode, depth: number, context: Context): Step {
 
 function statement(node: SyntaxNode, depth: number, context: Context): Step | undefined {
   if (skipped.has(node.type)) return undefined;
-  context.blocks += 1;
-  if (context.blocks + 2 > limits.blocks) throw new LimitError(limitMessages.blocks);
+  countBlock(context);
   switch (node.type) {
     case "expression_statement":
       return expressionStatement(node);
@@ -238,11 +242,29 @@ function syntaxErrors(root: SyntaxNode): Diagnostic[] {
   return [...byLine].sort(([a], [b]) => a - b).map(([line, message]) => at(line, message));
 }
 
+/** Tree-sitter допускает пустое тело составной конструкции без ошибки разбора. */
+function emptyBodyErrors(root: SyntaxNode): Diagnostic[] {
+  const diagnostics: Diagnostic[] = [];
+  const pending = [root];
+  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+    for (const child of node.namedChildren) {
+      if (child.type === "block" && child.namedChildren.every((part) => part.type === "comment")) {
+        diagnostics.push(at(lineOf(node), "ожидается команда с отступом"));
+      } else {
+        pending.push(child);
+      }
+    }
+  }
+  return diagnostics.sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
+}
+
 /** Структура программы по корню дерева `module`, или ошибки: синтаксис, лимиты. */
 export function convertPython(root: SyntaxNode): PythonResult {
   const tooLong = checkCodeLength(root.text);
   if (tooLong) return { ok: false, errors: [{ message: tooLong }] };
   if (root.hasError) return { ok: false, errors: syntaxErrors(root) };
+  const errors = emptyBodyErrors(root);
+  if (errors.length > 0) return { ok: false, errors };
   const context: Context = { warnings: [], blocks: 0 };
   try {
     const body = block(root, 0, context);

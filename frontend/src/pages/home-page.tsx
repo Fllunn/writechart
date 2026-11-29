@@ -8,7 +8,7 @@ import { useFlowchart } from "@/features/flowchart/use-flowchart";
 
 export function HomePage() {
   const [code, setCode] = useState(sampleCode);
-  const { svg, stale, errors, warnings } = useFlowchart(code);
+  const { svg, stale, preparing, errors, warnings } = useFlowchart(code);
   const errorLines = useMemo(
     () => new Set(errors.flatMap((error) => (error.line === undefined ? [] : [error.line]))),
     [errors],
@@ -33,7 +33,7 @@ export function HomePage() {
           />
         </section>
         <section className="flex flex-col gap-2">
-          <FlowchartView svg={svg} stale={stale} />
+          <FlowchartView svg={svg} stale={stale} preparing={preparing} />
           {errors.length > 0 && (
             <ul aria-label="Ошибки" className="flex flex-col gap-1 text-sm text-destructive">
               {errors.map((error) => (

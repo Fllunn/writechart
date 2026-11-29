@@ -19,6 +19,7 @@ test("главная страница показывает заголовок, �
   render(<RouterProvider router={router} />);
 
   expect(screen.getByRole("heading", { level: 1, name: "Writechart" })).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("Подготавливаем построение схемы…");
   expect(
     screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Код программы" }).value,
   ).toContain("while i <= n:");

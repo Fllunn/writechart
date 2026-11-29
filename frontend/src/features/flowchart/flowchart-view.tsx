@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { cn } from "@/lib/utils";
 
 interface FlowchartViewProps {
+  readonly preparing: boolean;
   /** SVG ядра; `null` — схемы ещё нет. */
   readonly svg: string | null;
   /** Схема от прежнего кода: в текущем ошибка. */
@@ -10,9 +11,16 @@ interface FlowchartViewProps {
 }
 
 /** Схема на странице. SVG ядра проходит DOMPurify: второй слой к белому списку строителя. */
-export function FlowchartView({ svg, stale }: FlowchartViewProps) {
+export function FlowchartView({ svg, stale, preparing }: FlowchartViewProps) {
   const clean = useMemo(
-    () => (svg === null ? "" : DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true } })),
+    () =>
+      svg === null
+        ? ""
+        : DOMPurify.sanitize(svg, {
+            USE_PROFILES: { svg: true },
+            FORBID_TAGS: ["a", "image", "use", "feimage", "style"],
+            FORBID_ATTR: ["href", "xlink:href", "src", "style"],
+          }),
     [svg],
   );
 
@@ -21,6 +29,11 @@ export function FlowchartView({ svg, stale }: FlowchartViewProps) {
       aria-label="Блок-схема"
       className="relative min-h-80 overflow-auto rounded-md border bg-white p-4"
     >
+      {preparing ? (
+        <output className="block text-sm text-muted-foreground">
+          Подготавливаем построение схемы…
+        </output>
+      ) : null}
       {stale && (
         <figcaption className="absolute top-2 right-2 rounded-sm bg-amber-100 px-2 py-1 text-sm font-medium text-amber-900">
           схема устарела

@@ -55,6 +55,7 @@ describe("процесс", () => {
     ["x *= 2", "x = x · 2"],
     ["x /= 2", "x = x / 2"],
     ["x //= 10", "x = ⌊x / 10⌋"],
+    ["q //= d * s", "q = ⌊q / (d · s)⌋"],
     ["x %= 3", "x = x mod 3"],
     ["x **= 2", "x = x^{2}"],
     ["s += i ** 2", "s = s + i^{2}"],
@@ -81,6 +82,12 @@ describe("ввод", () => {
 
   test("ввод нескольких переменных", async () => {
     expect(await steps("a, b = map(int, input().split())")).toEqual([{ input: "Ввод a, b" }]);
+  });
+
+  test("цепочка присваиваний при вводе сохраняет все переменные", async () => {
+    expect(await steps('first = second = input("Подсказка")')).toEqual([
+      { input: "Ввод first, second" },
+    ]);
   });
 });
 
@@ -237,6 +244,14 @@ describe("ошибки разбора", () => {
     expect(result.ok).toBe(false);
     expect("program" in result).toBe(false);
   });
+
+  test.each([
+    ["if True:", 1],
+    ["while x:\n    # ещё нет команды", 1],
+    ["if x:\n    pass\nelse:", 3],
+  ])("находит пустое тело в %j", async (code, line) => {
+    expect(await errors(code)).toEqual([`Строка ${line}: ожидается команда с отступом`]);
+  });
 });
 
 describe("лимиты", () => {
@@ -266,6 +281,15 @@ describe("лимиты", () => {
     const result = await convert("x = 1\n".repeat(2000));
     expect(result.ok).toBe(false);
     expect(!result.ok && result.errors[0]?.message).toMatch(/больше 2000 блоков/);
+  });
+
+  test("ромб elif входит в тот же лимит, что остальные блоки", async () => {
+    const condition = "if x:\n    pass\nelif y:\n    pass";
+    expect((await convert("x = 1\n".repeat(1996) + condition)).ok).toBe(true);
+    expect(await convert("x = 1\n".repeat(1997) + condition)).toMatchObject({
+      ok: false,
+      errors: [{ message: expect.stringContaining("больше 2000 блоков") }],
+    });
   });
 
   test("1998 шагов и «Начало», «Конец» — ровно 2000 блоков, схема строится", async () => {

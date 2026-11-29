@@ -33,6 +33,20 @@ test.describe("схема на главной", () => {
     await expect(page.getByRole("list", { name: "Ошибки" })).toBeHidden();
   });
 
+  test("пустое тело if оставляет последнюю удачную схему", async ({ page }) => {
+    const code = page.getByRole("textbox", { name: "Код программы" });
+    const chart = page.getByRole("figure", { name: "Блок-схема" });
+    await code.fill("if True:\n    x = 1");
+    await expect(chart.getByText("x = 1", { exact: true })).toBeVisible();
+
+    await code.fill("if True:");
+    await expect(chart.getByText("схема устарела")).toBeVisible();
+    await expect(chart.getByText("x = 1", { exact: true })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Ошибки" })).toContainText(
+      "Строка 1: ожидается команда с отступом",
+    );
+  });
+
   test("HTML в коде виден текстом и не исполняется", async ({ page }) => {
     const dialogs: string[] = [];
     page.on("dialog", (dialog) => {
@@ -47,6 +61,6 @@ test.describe("схема на главной", () => {
       .fill('print("<img src=x onerror=alert(1)>")');
     await expect(chart).toContainText("onerror=alert(1)>");
     await expect(chart.locator("img")).toHaveCount(0);
-    expect(dialogs).toEqual([]);
+    await expect.poll(() => dialogs).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
 // Перевод выражений Python в математическую запись (таблица спеки flowchart-generation).
-import type { SyntaxNode } from "./languages/syntax-node.ts";
+import { field, type SyntaxNode } from "./languages/syntax-node.ts";
 import type { Text, TextPart } from "./structure.ts";
 
 type Piece = Text | string;
@@ -103,12 +103,6 @@ function needsParentheses(right: SyntaxNode, operator: string): boolean {
 const operands = (node: SyntaxNode) =>
   node.namedChildren.filter((child) => child.type !== "comment");
 
-function field(node: SyntaxNode, name: string): SyntaxNode {
-  const child = node.childForFieldName(name);
-  if (!child) throw new Error(`У узла ${node.type} нет поля ${name}`);
-  return child;
-}
-
 /** Внутренность строки без кавычек и префикса, как в коде. */
 function stringContent(node: SyntaxNode): string {
   return node.children
@@ -125,11 +119,11 @@ function binary(left: Text, operator: string, right: SyntaxNode, wrapRight = fal
   if (operator === "**") {
     return joinText(left, [{ kind: "sup", text: flatten(expression(unwrapParentheses(right))) }]);
   }
-  if (operator === "//") return joinText("⌊", left, " / ", expression(right), "⌋");
   const rightText =
     wrapRight && needsParentheses(right, operator)
       ? joinText("(", expression(right), ")")
       : expression(right);
+  if (operator === "//") return joinText("⌊", left, " / ", rightText, "⌋");
   return joinText(left, ` ${operatorWords[operator] ?? operator} `, rightText);
 }
 

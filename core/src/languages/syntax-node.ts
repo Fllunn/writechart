@@ -15,3 +15,9 @@ export interface SyntaxNode {
   /** В поддереве есть ошибка разбора. */
   readonly hasError: boolean;
 }
+
+export function field(node: SyntaxNode, name: string): SyntaxNode {
+  const child = node.childForFieldName(name);
+  if (!child) throw new Error(`У узла ${node.type} нет поля ${name}`);
+  return child;
+}

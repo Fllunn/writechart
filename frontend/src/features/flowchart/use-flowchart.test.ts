@@ -46,6 +46,25 @@ afterEach(() => {
 });
 
 describe("useFlowchart", () => {
+  test("ожидание первой загрузки не расходует время на построение", () => {
+    const { result, rerender } = renderHook(({ code }) => useFlowchart(code), {
+      initialProps: { code: "a" },
+    });
+    const worker = lastWorker();
+    expect(result.current.preparing).toBe(true);
+    rerender({ code: "b" });
+    act(() => {
+      vi.advanceTimersByTime(flowchartTimeoutMs + 1);
+    });
+    expect(result.current.errors).toEqual([]);
+    expect(worker.sent).toEqual([]);
+    expect(worker.terminated).toBe(false);
+    worker.reply({ type: "ready" });
+    expect(worker.sent).toEqual(["b"]);
+    worker.reply({ type: "result", svg: "<svg/>", warnings: [], errors: [] });
+    expect(result.current.preparing).toBe(false);
+  });
+
   test("ошибка после удачной схемы: схема остаётся и устарела; исправление — обычная", () => {
     const { result, rerender } = renderHook(({ code }) => useFlowchart(code), {
       initialProps: { code: "a" },
@@ -97,7 +116,7 @@ describe("useFlowchart", () => {
     expect(worker.sent).toEqual(["a", "c"]);
   });
 
-  test("нет ответа 2 с — воркер остановлен, новый создан, сообщение «Схема строится слишком долго»", () => {
+  test("нет ответа 2 с — воркер остановлен, новый создан, показано сообщение", () => {
     const { result, rerender } = renderHook(({ code }) => useFlowchart(code), {
       initialProps: { code: "a" },
     });
@@ -108,6 +127,7 @@ describe("useFlowchart", () => {
     });
     expect(first.terminated).toBe(true);
     expect(result.current.errors).toEqual([{ message: timeoutMessage }]);
+    expect(timeoutMessage).toBe("Построение схемы заняло слишком много времени.");
 
     const second = lastWorker();
     expect(second).not.toBe(first);

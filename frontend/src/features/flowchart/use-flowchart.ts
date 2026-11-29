@@ -5,9 +5,11 @@ import type { FlowchartRequest, FlowchartResponse } from "./flowchart-protocol";
 /** Сколько ждать схему, прежде чем остановить воркер (design: таймаут построения). */
 export const flowchartTimeoutMs = 2000;
 
-export const timeoutMessage = "Схема строится слишком долго";
+export const timeoutMessage = "Построение схемы заняло слишком много времени.";
 
 export interface FlowchartState {
+  /** Редактор ждёт первый результат после запуска парсера. */
+  readonly preparing: boolean;
   /** Последняя удачная схема (SVG ядра, ещё не очищенный). */
   readonly svg: string | null;
   /** В текущем коде ошибка: `svg` — от прежнего кода. */
@@ -16,7 +18,13 @@ export interface FlowchartState {
   readonly warnings: readonly Diagnostic[];
 }
 
-const initialState: FlowchartState = { svg: null, stale: false, errors: [], warnings: [] };
+const initialState: FlowchartState = {
+  preparing: true,
+  svg: null,
+  stale: false,
+  errors: [],
+  warnings: [],
+};
 
 type Outcome =
   | {
@@ -116,23 +124,24 @@ export function useFlowchart(code: string): FlowchartState {
 
   useEffect(() => {
     const instance = new FlowchartClient((outcome) =>
-      setState((previous) =>
-        outcome.kind === "failure"
-          ? {
-              ...previous,
-              stale: previous.svg !== null,
-              errors: [{ message: outcome.message }],
-              warnings: [],
-            }
-          : outcome.svg === null
-            ? {
-                svg: previous.svg,
-                stale: previous.svg !== null,
-                errors: outcome.errors,
-                warnings: outcome.warnings,
-              }
-            : { svg: outcome.svg, stale: false, errors: [], warnings: outcome.warnings },
-      ),
+      setState((previous) => {
+        if (outcome.kind === "failure") {
+          return {
+            svg: previous.svg,
+            preparing: false,
+            stale: previous.svg !== null,
+            errors: [{ message: outcome.message }],
+            warnings: [],
+          };
+        }
+        return {
+          svg: outcome.svg ?? previous.svg,
+          preparing: false,
+          stale: outcome.svg === null && previous.svg !== null,
+          errors: outcome.svg === null ? outcome.errors : [],
+          warnings: outcome.warnings,
+        };
+      }),
     );
     client.current = instance;
     return () => {

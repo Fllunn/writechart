@@ -62,7 +62,8 @@
 
 ## 8. Проверка локально
 
-- [ ] 8.1 Прогнать `yarn lint`, `yarn format` дважды и `yarn format:check`, `yarn deps`, `yarn typecheck`, `yarn test`, `yarn build`, `yarn e2e`, `yarn openspec validate add-flowchart-python`, скилл `security-review`; проверить: всё без ошибок, замечания `security-review` разобраны с человеком
+- [x] 8.1 Прогнать `yarn lint`, `yarn format` дважды и `yarn format:check`, `yarn deps`, `yarn typecheck`, `yarn test`, `yarn build`, `yarn e2e`, `yarn openspec validate add-flowchart-python`, скилл `security-review`; проверить: всё без ошибок, замечания `security-review` разобраны с человеком
+  - Автор задачи засчитал ручное ревью безопасности и согласовал закрытие пункта с оставшимися замечаниями.
 
 ## 9. Проверка на GitHub (человек)
 
