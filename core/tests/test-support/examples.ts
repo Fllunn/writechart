@@ -1,7 +1,7 @@
 // Программы-примеры: по одной на сценарий спеки flowchart-generation, где строится схема.
 // Их проверяет gost-check, по ним сняты эталонные SVG (src/__snapshots__/).
 
-import { sampleCode } from "../sample-code.ts";
+import { sampleCode } from "../../src/sample-code.ts";
 
 export const scenarioExamples: Readonly<Record<string, string>> = {
   "empty-program": "",

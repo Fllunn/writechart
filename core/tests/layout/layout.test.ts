@@ -1,11 +1,11 @@
 import { describe, expect, test } from "vitest";
-import type { Drawing, FlowLine, Point, Shape } from "./drawing.ts";
-import { gostCheck } from "./gost-check.ts";
-import { convertPython } from "./languages/python.ts";
-import { defaultLayoutOptions, layout, type LayoutOptions } from "./layout.ts";
-import { sampleCode } from "./sample-code.ts";
-import { textFits } from "./symbols.ts";
-import { parsePython } from "./test-support/parse-python.ts";
+import type { Drawing, FlowLine, Point, Shape } from "../../src/drawing.ts";
+import { gostCheck } from "../../src/gost/gost-check.ts";
+import { convertPython } from "../../src/languages/python.ts";
+import { defaultLayoutOptions, layout, type LayoutOptions } from "../../src/layout/layout.ts";
+import { textFits } from "../../src/layout/symbols.ts";
+import { sampleCode } from "../../src/sample-code.ts";
+import { parsePython } from "../test-support/parse-python.ts";
 
 async function drawingOf(code: string, options?: Partial<LayoutOptions>): Promise<Drawing> {
   const result = convertPython(await parsePython(code));

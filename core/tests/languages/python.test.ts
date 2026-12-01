@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
-import type { Step } from "../structure.ts";
+import { convertPython } from "../../src/languages/python.ts";
+import type { Step } from "../../src/structure.ts";
 import { parsePython } from "../test-support/parse-python.ts";
 import { plainText } from "../test-support/plain-text.ts";
-import { convertPython } from "./python.ts";
 
 async function convert(code: string) {
   return convertPython(await parsePython(code));

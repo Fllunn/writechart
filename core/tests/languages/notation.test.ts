@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { convertPython } from "./languages/python.ts";
-import type { Text } from "./structure.ts";
-import { parsePython } from "./test-support/parse-python.ts";
-import { plainText } from "./test-support/plain-text.ts";
+import { convertPython } from "../../src/languages/python.ts";
+import type { Text } from "../../src/text.ts";
+import { parsePython } from "../test-support/parse-python.ts";
+import { plainText } from "../test-support/plain-text.ts";
 
 /** Текст первого блока программы. */
 async function firstText(code: string): Promise<Text> {

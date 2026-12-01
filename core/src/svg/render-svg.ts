@@ -1,6 +1,6 @@
 // Чертёж → строка SVG. Только через строитель svg-builder.ts.
-import type { Drawing, FlowLine, Point, Shape } from "./drawing.ts";
-import { dataSkew } from "./symbols.ts";
+import type { Drawing, FlowLine, Point, Shape } from "../drawing.ts";
+import { dataSkew } from "../layout/symbol-geometry.ts";
 import {
   el,
   formatNumber as n,

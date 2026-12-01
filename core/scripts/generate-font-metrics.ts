@@ -1,4 +1,4 @@
-// Генерирует src/fonts/tinos.ts — ширины букв Tinos 400 (латиница и кириллица).
+// Генерирует src/layout/fonts/tinos.ts — ширины букв Tinos 400 (латиница и кириллица).
 // Запуск из core/: node scripts/generate-font-metrics.ts
 import { readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -64,5 +64,5 @@ ${entries.join("\n")}
 };
 `;
 
-await writeFile(new URL("../src/fonts/tinos.ts", import.meta.url), source);
-console.log(`src/fonts/tinos.ts: ${entries.length} символов`);
+await writeFile(new URL("../src/layout/fonts/tinos.ts", import.meta.url), source);
+console.log(`src/layout/fonts/tinos.ts: ${entries.length} символов`);

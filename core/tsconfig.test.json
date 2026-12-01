@@ -8,5 +8,5 @@
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true
   },
-  "include": ["src/**/*.test.ts", "src/test-support", "scripts"]
+  "include": ["tests", "scripts"]
 }

@@ -1,9 +1,16 @@
 // Размеры символов от текста (design, решения 19 и 20) и перенос строк.
+import { showDirectionMarks, type Text } from "../text.ts";
 import { textWidth, type FontMetrics } from "./fonts/font-metrics.ts";
-import type { Text } from "./structure.ts";
-import { showDirectionMarks } from "./svg-builder.ts";
-
-export type SymbolKind = "terminator" | "process" | "data" | "decision";
+import {
+  blockWidthForText,
+  decisionHeightForText,
+  decisionPaddingX,
+  decisionWidth,
+  innerArea,
+  minBlockWidth,
+  type SymbolKind,
+  type SymbolRules,
+} from "./symbol-geometry.ts";
 
 export interface TextStyle {
   readonly font: FontMetrics;
@@ -15,36 +22,6 @@ export interface TextStyle {
   readonly supScale: number;
 }
 
-/** Правила размеров символов, мм. Все задаются от кегля (`symbolRules`). */
-export interface SymbolRules {
-  /** Наименьшая ширина процесса, данных и терминатора. */
-  readonly minWidth: number;
-  /** Строка длиннее — переносится. */
-  readonly maxLineWidth: number;
-  /** То же внутри ромба. */
-  readonly decisionMaxLineWidth: number;
-  /** Наименьшая высота процесса, данных и терминатора. */
-  readonly blockMinHeight: number;
-  /** Наименьшая высота ромба. */
-  readonly decisionMinHeight: number;
-  /** Поле между текстом и краем внутренней области по горизонтали и по вертикали. */
-  readonly paddingX: number;
-  readonly paddingY: number;
-}
-
-/** Правила по замеру схем человека (design, решения 19 и 20), кегль `k` мм. */
-export function symbolRules(k: number): SymbolRules {
-  return {
-    minWidth: 10.3 * k,
-    maxLineWidth: 20 * k,
-    decisionMaxLineWidth: 10 * k,
-    blockMinHeight: (40 / 12) * k,
-    decisionMinHeight: 5 * k,
-    paddingX: 1.15 * k,
-    paddingY: 0.45 * k,
-  };
-}
-
 /** Кусок строки после переноса: «ёлочки» уже вставлены. */
 export interface LinePart {
   readonly kind: "text" | "sup";
@@ -53,41 +30,12 @@ export interface LinePart {
 
 export type TextLine = readonly LinePart[];
 
-const dataSkewRatio = 0.23;
-
-/** Ширина прямоугольника между серединами наклонных сторон параллелограмма. */
-export const processToDataWidthRatio = 1 - dataSkewRatio;
-
-/** Скос параллелограмма «Данные» по горизонтали. */
-export const dataSkew = (width: number) => dataSkewRatio * width;
-
-/** Внутренняя область символа, куда помещается текст (без полей). */
-export function innerArea(
-  kind: SymbolKind,
-  width: number,
-  height: number,
-): { width: number; height: number } {
-  switch (kind) {
-    case "process":
-      return { width, height };
-    case "data":
-      return { width: width - 2 * dataSkew(width), height };
-    case "decision":
-      return { width: width / 2, height: height / 2 };
-    case "terminator":
-      return { width: width - height / 2, height };
-  }
-}
-
 const partWidth = (part: LinePart, style: TextStyle) =>
   textWidth(style.font, part.text, part.kind === "sup" ? style.size * style.supScale : style.size);
 
 export function lineWidth(line: TextLine, style: TextStyle): number {
   return line.reduce((sum, part) => sum + partWidth(part, style), 0);
 }
-
-/** Боковое поле ромба (design, решение 22), мм. */
-const decisionPaddingX = (fontSize: number) => 0.35 * fontSize;
 
 /** Текст помещается во внутреннюю область с полями. */
 export function textFits(
@@ -252,18 +200,9 @@ export function blockWidth(
   rules: SymbolRules,
 ): number {
   const text = textBlockWidth(lines, style) + 2 * rules.paddingX;
-  if (kind === "data") {
-    return Math.max(rules.minWidth, text / (1 - 2 * dataSkewRatio));
-  }
-  if (kind === "terminator") {
-    return Math.max(rules.minWidth, height, text + height / 2);
-  }
-  return Math.max(rules.minWidth, text);
+  return Math.max(minBlockWidth(kind, height, rules), blockWidthForText(kind, text, height));
 }
 
-export const decisionRatio = 1.86;
-
-/** Текст ромба — во вписанном прямоугольнике, занимающем половину ширины и высоты. */
 export function decisionSize(
   lines: readonly TextLine[],
   style: TextStyle,
@@ -271,6 +210,6 @@ export function decisionSize(
 ): { width: number; height: number } {
   const textW = textBlockWidth(lines, style) + 2 * decisionPaddingX(style.size);
   const textH = lines.length * style.lineHeight + 2 * rules.paddingY;
-  const height = Math.max(rules.decisionMinHeight, (2 * textW) / decisionRatio, 2 * textH);
-  return { width: decisionRatio * height, height };
+  const height = decisionHeightForText(textW, textH, rules.decisionMinHeight);
+  return { width: decisionWidth(height), height };
 }

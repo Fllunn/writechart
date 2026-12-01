@@ -1,4 +1,5 @@
 // Строитель SVG с белым списком. Только он собирает разметку: склеивать SVG строками с текстом пользователя нельзя.
+import { showDirectionMarks } from "../text.ts";
 
 const elements = new Set(["svg", "g", "rect", "path", "polygon", "text", "tspan"] as const);
 
@@ -38,16 +39,6 @@ export type SvgChild = SvgNode | string;
 
 /** Узлы, которые собрал строитель: чужой объект с `markup` не пройдёт. */
 const built = new WeakSet<SvgNode>();
-
-/** Символы смены направления текста (U+202A–U+202E, U+2066–U+2069) → видимая метка `⟨U+202E⟩`. */
-const directionMarks = new RegExp(String.raw`[\u202A-\u202E\u2066-\u2069]`, "g");
-
-export function showDirectionMarks(text: string): string {
-  return text.replace(
-    directionMarks,
-    (char) => `⟨U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase()}⟩`,
-  );
-}
 
 const entities: Readonly<Record<string, string>> = {
   "&": "&amp;",

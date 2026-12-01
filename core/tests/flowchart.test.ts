@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { flowchart } from "./flowchart.ts";
-import { layout } from "./layout.ts";
-import { renderSvg } from "./render-svg.ts";
+import { flowchart } from "../src/flowchart.ts";
+import { layout } from "../src/layout/layout.ts";
+import { renderSvg } from "../src/svg/render-svg.ts";
 import { parsePython } from "./test-support/parse-python.ts";
 
 async function build(code: string) {

@@ -1,5 +1,6 @@
 // Чертёж: фигуры и линии с координатами в мм. Его рисует render-svg и проверяет gost-check.
-import type { SymbolKind, SymbolRules, TextLine, TextStyle } from "./symbols.ts";
+import type { SymbolKind, SymbolRules } from "./layout/symbol-geometry.ts";
+import type { TextLine, TextStyle } from "./layout/symbols.ts";
 
 export interface Point {
   readonly x: number;

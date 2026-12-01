@@ -1,9 +1,9 @@
 // Одна функция для фронта: дерево разбора → SVG схемы, предупреждения, ошибки.
 import { convertPython } from "./languages/python.ts";
 import type { SyntaxNode } from "./languages/syntax-node.ts";
-import { layout, type LayoutOptions } from "./layout.ts";
-import { renderSvg } from "./render-svg.ts";
+import { layout, type LayoutOptions } from "./layout/layout.ts";
 import type { Diagnostic } from "./structure.ts";
+import { renderSvg } from "./svg/render-svg.ts";
 
 export type { Diagnostic } from "./structure.ts";
 export type { SyntaxNode } from "./languages/syntax-node.ts";

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { tinos } from "./tinos.ts";
-import { textWidth } from "./font-metrics.ts";
+import { textWidth } from "../../../src/layout/fonts/font-metrics.ts";
+import { tinos } from "../../../src/layout/fonts/tinos.ts";
 
 const range = (from: string, to: string) =>
   Array.from({ length: (to.codePointAt(0) ?? 0) - (from.codePointAt(0) ?? 0) + 1 }, (_, i) =>

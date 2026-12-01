@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./*": "./src/*.ts",
-    "./test-support/*": null
+    "./flowchart": "./src/flowchart.ts",
+    "./sample-code": "./src/sample-code.ts"
   },
   "scripts": {
     "typecheck": "tsc -b",

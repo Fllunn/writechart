@@ -1,20 +1,19 @@
 import { describe, expect, test } from "vitest";
-import { tinos } from "./fonts/tinos.ts";
-import { joinText } from "./notation.ts";
+import { tinos } from "../../src/layout/fonts/tinos.ts";
+import { dataSkew, symbolRules } from "../../src/layout/symbol-geometry.ts";
 import {
   blockHeight,
   blockWidth,
-  dataSkew,
   decisionSize,
   lineWidth,
   symbolLines,
-  symbolRules,
   textFits,
   wrapBalanced,
   wrapText,
   type TextLine,
   type TextStyle,
-} from "./symbols.ts";
+} from "../../src/layout/symbols.ts";
+import { joinText } from "../../src/text.ts";
 
 const k = 3.5;
 const style: TextStyle = { font: tinos, size: k, lineHeight: 1.25 * k, supScale: 0.7 };

@@ -9,21 +9,23 @@ import {
   type Label,
   type Point,
   type Shape,
-} from "./drawing.ts";
+} from "../drawing.ts";
+import type { Program, Step } from "../structure.ts";
+import { joinText, type Text } from "../text.ts";
 import { textWidth } from "./fonts/font-metrics.ts";
 import { tinos } from "./fonts/tinos.ts";
-import { joinText } from "./notation.ts";
-import type { Program, Step, Text } from "./structure.ts";
 import {
-  blockHeight,
-  blockWidth,
-  decisionRatio,
-  decisionSize,
-  processToDataWidthRatio,
-  symbolLines,
+  columnWidths,
+  decisionWidth,
   symbolRules,
   type SymbolKind,
   type SymbolRules,
+} from "./symbol-geometry.ts";
+import {
+  blockHeight,
+  blockWidth,
+  decisionSize,
+  symbolLines,
   type TextLine,
   type TextStyle,
 } from "./symbols.ts";
@@ -341,9 +343,10 @@ class Layout {
         processAndTerminatorWidth = Math.max(processAndTerminatorWidth, block.width);
       }
     }
-    const ratio = hasData ? processToDataWidthRatio : 1;
-    const width = Math.max(dataWidth, processAndTerminatorWidth / ratio);
-    return { id: this.#nextAxisId++, processAndTerminator: width * ratio, data: width };
+    return {
+      id: this.#nextAxisId++,
+      ...columnWidths(dataWidth, processAndTerminatorWidth, hasData),
+    };
   }
 
   /** Ветки «да» и тела циклов используют размеры той же вертикальной оси. */
@@ -383,7 +386,7 @@ class Layout {
   decision(step: DecisionStep): Box {
     return this.shapeBox(
       "decision",
-      decisionRatio * this.decisionHeight,
+      decisionWidth(this.decisionHeight),
       this.decisionHeight,
       this.linesFor(step),
       { dashed: false, sourceLine: step.line },
