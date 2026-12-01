@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
-import type { Drawing, FlowLine, Shape } from "./drawing.ts";
-import { gostCheck, type GostRule } from "./gost-check.ts";
-import { convertPython } from "./languages/python.ts";
-import { layout } from "./layout.ts";
-import { labExamples, scenarioExamples } from "./test-support/examples.ts";
-import { parsePython } from "./test-support/parse-python.ts";
+import type { Drawing, FlowLine, Shape } from "../../src/drawing.ts";
+import { gostCheck, type GostRule } from "../../src/gost/gost-check.ts";
+import { convertPython } from "../../src/languages/python.ts";
+import { layout } from "../../src/layout/layout.ts";
+import { labExamples, scenarioExamples } from "../test-support/examples.ts";
+import { parsePython } from "../test-support/parse-python.ts";
 
 async function drawingOf(code: string): Promise<Drawing> {
   const result = convertPython(await parsePython(code));

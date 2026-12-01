@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { flowchart } from "./flowchart.ts";
+import { flowchart } from "../src/flowchart.ts";
 import { labExamples, scenarioExamples } from "./test-support/examples.ts";
 import { parsePython } from "./test-support/parse-python.ts";
 

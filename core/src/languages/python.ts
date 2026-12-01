@@ -1,14 +1,8 @@
 // Дерево разбора Python (tree-sitter-python) → структура программы.
 import { checkCodeLength, limitMessages, limits } from "../limits.ts";
-import {
-  assignment,
-  augmentedAssignment,
-  expression,
-  joinText,
-  joinWith,
-  printArguments,
-} from "../notation.ts";
-import type { Diagnostic, Program, Step, Text } from "../structure.ts";
+import type { Diagnostic, Program, Step } from "../structure.ts";
+import { joinText, joinWith, type Text } from "../text.ts";
+import { assignment, augmentedAssignment, expression, printArguments } from "./notation.ts";
 import { field, type SyntaxNode } from "./syntax-node.ts";
 
 export type PythonResult =

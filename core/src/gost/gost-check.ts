@@ -7,8 +7,14 @@ import {
   type FlowLine,
   type Point,
   type Shape,
-} from "./drawing.ts";
-import { decisionRatio, processToDataWidthRatio, textFits, type SymbolKind } from "./symbols.ts";
+} from "../drawing.ts";
+import {
+  decisionWidth,
+  minBlockWidth,
+  processWidthOnDataAxis,
+  type SymbolKind,
+} from "../layout/symbol-geometry.ts";
+import { textFits } from "../layout/symbols.ts";
 
 export type GostRule =
   | "allowed-symbol"
@@ -99,13 +105,12 @@ export function gostCheck(
     const { rules } = drawing;
     const sizeOk =
       shape.kind === "decision"
-        ? near(shape.width, decisionRatio * shape.height) &&
+        ? near(shape.width, decisionWidth(shape.height)) &&
           shape.height >= rules.decisionMinHeight - epsilon &&
           near(shape.width, firstDecision?.width ?? shape.width) &&
           near(shape.height, firstDecision?.height ?? shape.height)
-        : shape.width >= rules.minWidth - epsilon &&
-          shape.height >= rules.blockMinHeight - epsilon &&
-          (shape.kind !== "terminator" || shape.width >= shape.height - epsilon);
+        : shape.width >= minBlockWidth(shape.kind, shape.height, rules) - epsilon &&
+          shape.height >= rules.blockMinHeight - epsilon;
     if (!sizeOk) {
       add("symbol-size", shape.id, `Размер ${shape.width}×${shape.height} не по правилам вида`);
     }
@@ -157,7 +162,7 @@ export function gostCheck(
     if (!reference) continue;
     for (const shape of column) {
       const expected =
-        data && shape.kind !== "data" ? data.width * processToDataWidthRatio : reference.width;
+        data && shape.kind !== "data" ? processWidthOnDataAxis(data.width) : reference.width;
       if (!near(shape.width, expected) || !near(centerX(shape), centerX(reference))) {
         add("column-width", shape.id, "Края блока не выровнены по фигурам на общей оси");
       }

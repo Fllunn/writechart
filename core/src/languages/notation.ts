@@ -1,31 +1,6 @@
 // Перевод выражений Python в математическую запись (таблица спеки flowchart-generation).
-import { field, type SyntaxNode } from "./languages/syntax-node.ts";
-import type { Text, TextPart } from "./structure.ts";
-
-type Piece = Text | string;
-
-/** Склеивает куски текста; соседние обычные куски сливаются в один. */
-export function joinText(...pieces: readonly Piece[]): Text {
-  const parts: TextPart[] = [];
-  for (const piece of pieces) {
-    const pieceParts: Text = typeof piece === "string" ? [{ kind: "text", text: piece }] : piece;
-    for (const part of pieceParts) {
-      const last = parts.at(-1);
-      if (part.kind === "text" && part.text === "") continue;
-      if (part.kind === "text" && last?.kind === "text") {
-        parts[parts.length - 1] = { kind: "text", text: last.text + part.text };
-      } else {
-        parts.push(part);
-      }
-    }
-  }
-  return parts;
-}
-
-/** Склеивает тексты через разделитель. */
-export function joinWith(items: readonly Text[], separator: string): Text {
-  return joinText(...items.flatMap((item, i) => (i === 0 ? [item] : [separator, item])));
-}
+import { joinText, joinWith, type Text } from "../text.ts";
+import { field, type SyntaxNode } from "./syntax-node.ts";
 
 /** Текст одной строкой без разметки — для надстрочного текста. */
 function flatten(text: Text): string {

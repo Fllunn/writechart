@@ -12,8 +12,8 @@
 
 ## Решение
 
-- **Пакет `core/` (`@writechart/core`)** — отдельный воркспейс, без сборки, как `shared/`: `exports: { "./*": "./src/*.ts" }`, импорт по подпутям.
-- **Ни DOM, ни Node в типах:** `lib: ["ES2024"]` и `types: []` в `core/tsconfig.json`. Обращение к API браузера или Node ломает `yarn typecheck`.
+- **Пакет `core/` (`@writechart/core`)** — отдельный воркспейс без сборки, как `shared/`. В `exports` перечислены два публичных подпути к исходникам: `./flowchart` и `./sample-code`.
+- **Ни DOM, ни Node в типах исходников:** `lib: ["ES2024"]` и `types: []` в `core/tsconfig.lib.json`. Обращение к API браузера или Node из кода ядра ломает `yarn typecheck`.
 - **Всё, что зависит от среды, ядро получает аргументом:** парсер, загрузку wasm, файлы, таймеры.
 - **Правила синтаксиса Node**, как в `shared/` ([ADR-0014](0014-backend-build-and-runtime.md)): импорт своих файлов с `.ts`, `import type`, без `enum`, `namespace` с кодом и parameter properties. Бэк в dev исполнит ядро через Node без сборки.
 - Тесты — Vitest без конфига, окружение `node`.

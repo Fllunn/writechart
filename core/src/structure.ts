@@ -1,17 +1,6 @@
 // Структура программы: дерево шагов алгоритма, не зависит от языка.
-// Текст уже в математической записи (см. notation.ts).
-
-/** Кусок текста блока. */
-export type TextPart =
-  | { readonly kind: "text"; readonly text: string }
-  /** Надстрочный текст: показатель степени. */
-  | { readonly kind: "sup"; readonly text: string }
-  /** Строка из кода: рисуется в «ёлочках». */
-  | { readonly kind: "quoted"; readonly text: string }
-  /** Принудительный перенос строки. */
-  | { readonly kind: "break" };
-
-export type Text = readonly TextPart[];
+// Текст уже в математической записи.
+import type { Text } from "./text.ts";
 
 interface StepBase {
   /** Строка кода, с 1. */

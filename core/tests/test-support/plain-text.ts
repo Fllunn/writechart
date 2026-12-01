@@ -1,4 +1,4 @@
-import type { Text } from "../structure.ts";
+import type { Text } from "../../src/text.ts";
 
 /** Текст блока одной строкой для сравнения в тестах: `x^{n + 1}`, `«a»`, перенос — ` | `. */
 export function plainText(text: Text): string {

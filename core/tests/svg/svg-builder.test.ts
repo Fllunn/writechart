@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { el, formatNumber, serialize, showDirectionMarks } from "./svg-builder.ts";
+import { el, formatNumber, serialize } from "../../src/svg/svg-builder.ts";
 
 /** U+202E RIGHT-TO-LEFT OVERRIDE: в исходнике только кодом, чтобы его было видно. */
 const rlo = String.fromCodePoint(0x202e);
@@ -66,7 +66,7 @@ describe("строитель SVG", () => {
     ),
   )("символ направления %j заменяется меткой", (char) => {
     const label = `⟨U+${char.codePointAt(0)?.toString(16).toUpperCase()}⟩`;
-    expect(showDirectionMarks(`x${char}y`)).toBe(`x${label}y`);
+    expect(serialize(el("text", {}, [`x${char}y`]))).toBe(`<text>x${label}y</text>`);
   });
 
   test("символы, запрещённые в XML, заменяются", () => {
