@@ -14,6 +14,8 @@
 
 ## 3. Проверка изменения
 
+- [x] Вывести в `yarn coverage` и CI только проект и четыре пакета. Сверить четыре метрики и полный LCOV с режимом `yarn coverage:detail`, который показывает файлы и непокрытые строки.
+
 - [ ] 3.1 Выполнить `yarn openspec validate add-test-coverage --strict`, `yarn lint`, `yarn typecheck`, `yarn test`, `yarn format:check`, `yarn deps`, `yarn build` и `yarn e2e`. Сверить вывод локального `yarn coverage` с логом PR.
 
 ## Workflow follow-up

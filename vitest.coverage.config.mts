@@ -13,7 +13,12 @@ export default defineConfig({
         "frontend/src/test-setup.ts",
         "backend/src/test-global-setup.ts",
       ],
-      reporter: [["text", { summarizer: "nested", skipFull: false, maxCols: 140 }], "lcovonly"],
+      reporter: [
+        process.env.COVERAGE_DETAIL === "1"
+          ? ["text", { summarizer: "nested", skipFull: false, maxCols: 140 }]
+          : "json-summary",
+        "lcovonly",
+      ],
     },
   },
 });
