@@ -10,7 +10,7 @@
 ## 2. CI и README
 
 - [x] 2.1 Перевести тестовый шаг job `check` на `yarn coverage`. Проверить для PR и push в `master` один прогон Vitest с таблицей, отдельную job Playwright и сохранение кода ошибки при падении теста. Проверить отсутствие блокирующего порога.
-- [ ] 2.2 Добавить загрузку LCOV в Codecov при успешном замере для `master`. Сверить путь загружаемого отчёта с выводом команды.
+- [x] 2.2 Удалить из CI загрузку LCOV в Codecov и ссылку на его токен. Проверить, что `yarn coverage` выполняется для PR и push в `master`.
 - [x] 2.3 Удалить из README бейдж покрытия. Сохранить описание команд замера.
 
 ## 3. Проверка изменения
@@ -18,7 +18,3 @@
 - [x] Вывести в `yarn coverage` и CI только проект и четыре пакета. Сверить четыре метрики и полный LCOV с режимом `yarn coverage:detail`, который показывает файлы и непокрытые строки.
 
 - [x] 3.1 Выполнить `yarn openspec validate add-test-coverage --strict`, `yarn lint`, `yarn typecheck`, `yarn test`, `yarn format:check`, `yarn deps`, `yarn build` и `yarn e2e`. Сверить вывод локального `yarn coverage` с логом PR.
-
-## Workflow follow-up
-
-- После первого прогона в `master` проверить успешную загрузку LCOV.
