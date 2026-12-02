@@ -17,15 +17,19 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "coverage": "vitest run --config vitest.coverage.config.mts --coverage",
     "e2e": "turbo run e2e"
   },
   "devDependencies": {
     "@fission-ai/openspec": "^2.0.0",
+    "@vitest/coverage-v8": "5.1.1",
     "knip": "^6.46.0",
     "oxfmt": "0.79.0",
     "oxlint": "^1.94.0",
     "oxlint-tsgolint": "^7.0.2007",
-    "turbo": "^2.11.13"
+    "turbo": "^2.11.13",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1"
   },
   "dependenciesMeta": {
     "tree-sitter-python": {

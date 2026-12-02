@@ -1,6 +1,7 @@
 # Writechart
 
 [![CI](https://github.com/Fllunn/writechart/actions/workflows/ci.yml/badge.svg)](https://github.com/Fllunn/writechart/actions/workflows/ci.yml)
+[![Покрытие master](https://codecov.io/gh/Fllunn/writechart/branch/master/graph/badge.svg)](https://app.codecov.io/gh/Fllunn/writechart/tree/master)
 
 Веб-сервис, который строит блок-схемы алгоритмов по коду на Python, C++, Pascal и псевдоязыке. Схемы — по ГОСТ 19.701-90 и ЕСПД. Для студентов и преподавателей.
 
@@ -36,7 +37,13 @@ docker compose up -d     # PostgreSQL
 yarn dev                 # dev-серверы фронта и бэка
 ```
 
-Остальные команды (сборка, тесты, линтер, E2E) — в [`AGENTS.md`](AGENTS.md#команды).
+## Тесты и покрытие
+
+`yarn test` запускает тесты четырёх пакетов. `yarn coverage` запускает те же тесты со сбором покрытия V8. Для обеих команд нужна доступная тестовая PostgreSQL по `DATABASE_URL_TEST`.
+
+В таблице `% Stmts` — доля выполненных инструкций, `% Branch` — пройденных ветвей, `% Funcs` — вызванных функций, `% Lines` — выполненных строк. Строки `<пакет>/src` дают итог по пакету, `All files` — по проекту. LCOV записывается в `coverage/lcov.info`.
+
+Остальные команды (сборка, линтер, E2E) — в [`AGENTS.md`](AGENTS.md#команды).
 
 ## Как мы работаем
 
