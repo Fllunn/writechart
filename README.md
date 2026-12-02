@@ -1,7 +1,6 @@
 # Writechart
 
 [![CI](https://github.com/Fllunn/writechart/actions/workflows/ci.yml/badge.svg)](https://github.com/Fllunn/writechart/actions/workflows/ci.yml)
-[![Покрытие master](https://codecov.io/gh/Fllunn/writechart/branch/master/graph/badge.svg)](https://app.codecov.io/gh/Fllunn/writechart/tree/master)
 
 Веб-сервис, который строит блок-схемы алгоритмов по коду на Python, C++, Pascal и псевдоязыке. Схемы — по ГОСТ 19.701-90 и ЕСПД. Для студентов и преподавателей.
 
