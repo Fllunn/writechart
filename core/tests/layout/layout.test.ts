@@ -75,10 +75,15 @@ describe("последовательность", () => {
 
   test("прямая линия вниз — вертикальная, без стрелки", async () => {
     const drawing = await drawingOf("x = 1\ny = 2");
-    const line = exitsOf(drawing, shape(drawing, "x = 1"))[0];
+    const [first, second] = [shape(drawing, "x = 1"), shape(drawing, "y = 2")];
+    const line = exitsOf(drawing, first)[0];
     expect(line && directions(line)).toEqual(["down"]);
     expect(line?.arrows).toEqual([]);
-    expect(line?.to).toBe(shape(drawing, "y = 2").id);
+    expect(line?.to).toBe(second.id);
+    expect(line).toMatchObject({
+      source: { kind: "port", shapeId: first.id, side: "bottom" },
+      target: { kind: "port", shapeId: second.id, side: "top" },
+    });
   });
 
   test("фигуры стоят на одной оси, между ними 1,4 кегля", async () => {
@@ -192,16 +197,41 @@ describe("ветвление", () => {
     expect(last(no).x).toBe(centerX(decision));
     expect(last(no).y).toBeGreaterThan(bottom(body));
     expect(no.arrows).toEqual([3]);
-    expect(shape(drawing, "y = 1").y).toBeGreaterThan(last(no).y);
+    const following = shape(drawing, "y = 1");
+    expect(following.y).toBeGreaterThan(last(no).y);
+    expect(drawing.junctions).toEqual([{ id: expect.any(String), point: last(no) }]);
+    const merge = { kind: "junction", junctionId: drawing.junctions[0]?.id };
+    expect(no).toMatchObject({
+      source: { kind: "port", shapeId: decision.id, side: "right" },
+      target: merge,
+    });
+    expect(exitsOf(drawing, body)[0]?.target).toEqual(merge);
+    expect(drawing.lines.find((line) => line.to === following.id)?.source).toEqual(merge);
   });
 
   test("ветка «нет» с телом стоит правее ветки «да»", async () => {
     const drawing = await drawingOf("if a:\n    x = 1\nelse:\n    x = 2");
+    const decision = shape(drawing, "a");
     const [yes, no] = [shape(drawing, "x = 1"), shape(drawing, "x = 2")];
     expect(no.x).toBeGreaterThan(right(yes));
     const merge = exitsOf(drawing, no)[0];
     expect(merge && directions(merge)).toEqual(["down", "left"]);
     expect(merge?.arrows).toEqual([2]);
+    expect(drawing.junctions).toEqual([{ id: expect.any(String), point: merge && last(merge) }]);
+    const target = { kind: "junction", junctionId: drawing.junctions[0]?.id };
+    expect(merge?.target).toEqual(target);
+    expect(exitsOf(drawing, yes)[0]?.target).toEqual(target);
+    expect(decision.stepContext).toEqual({ kind: "if", index: 0 });
+    expect(yes.stepContext).toEqual({
+      kind: "process",
+      index: 0,
+      branch: { decisionId: decision.id, kind: "then" },
+    });
+    expect(no.stepContext).toEqual({
+      kind: "process",
+      index: 0,
+      branch: { decisionId: decision.id, kind: "else" },
+    });
   });
 
   test("if, elif, else: в ветке «нет» ромба a — ромб b со своей веткой «нет»", async () => {
@@ -316,10 +346,43 @@ describe("цикл while", () => {
 
   test("вложенный цикл: возврат внешнего левее внутреннего на шаг, линии не пересекаются", async () => {
     const drawing = await drawingOf("while i < n:\n    while j < n:\n        j += 1\n    i += 1");
-    expect(shape(drawing, "j < n").y - bottom(shape(drawing, "i < n"))).toBeCloseTo(4.8 * 3.5);
-    const innerBack = exitsOf(drawing, shape(drawing, "j = j + 1"))[0];
-    const outerBack = exitsOf(drawing, shape(drawing, "i = i + 1"))[0];
+    const [inner, outer] = [shape(drawing, "j < n"), shape(drawing, "i < n")];
+    const [innerStep, outerStep] = [shape(drawing, "j = j + 1"), shape(drawing, "i = i + 1")];
+    expect(inner.y - bottom(outer)).toBeCloseTo(4.8 * 3.5);
+    const innerBack = exitsOf(drawing, innerStep)[0];
+    const outerBack = exitsOf(drawing, outerStep)[0];
     if (!innerBack || !outerBack) throw new Error("нет линий возврата");
+    const innerEntry = drawing.lines.find((line) => line.to === inner.id)?.source;
+    const outerEntry = drawing.lines.find((line) => line.to === outer.id)?.source;
+    expect(innerEntry).toMatchObject({ kind: "junction", junctionId: expect.any(String) });
+    expect(outerEntry).toMatchObject({ kind: "junction", junctionId: expect.any(String) });
+    expect(innerEntry).not.toEqual(outerEntry);
+    expect(innerBack.target).toEqual(innerEntry);
+    expect(outerBack.target).toEqual(outerEntry);
+    expect(drawing.junctions).toHaveLength(4);
+    if (innerEntry?.kind !== "junction" || outerEntry?.kind !== "junction") {
+      throw new Error("нет точки входа в цикл");
+    }
+    expect(drawing.junctions).toContainEqual({ id: innerEntry.junctionId, point: last(innerBack) });
+    expect(drawing.junctions).toContainEqual({ id: outerEntry.junctionId, point: last(outerBack) });
+    const afterOuter = drawing.lines.find((line) => line.to === shape(drawing, "Конец").id);
+    expect(afterOuter?.source).toMatchObject({ kind: "junction", junctionId: expect.any(String) });
+    expect(exit(drawing, outer, "нет").target).toEqual(afterOuter?.source);
+    expect(inner.stepContext).toEqual({
+      kind: "while",
+      index: 0,
+      branch: { decisionId: outer.id, kind: "body" },
+    });
+    expect(innerStep.stepContext).toEqual({
+      kind: "process",
+      index: 0,
+      branch: { decisionId: inner.id, kind: "body" },
+    });
+    expect(outerStep.stepContext).toEqual({
+      kind: "process",
+      index: 1,
+      branch: { decisionId: outer.id, kind: "body" },
+    });
     const leftmost = (line: FlowLine) => Math.min(...line.points.map((p) => p.x));
     expect(leftmost(innerBack) - leftmost(outerBack)).toBeCloseTo(1.5 * 3.5);
     const all = drawing.lines.flatMap(segments);

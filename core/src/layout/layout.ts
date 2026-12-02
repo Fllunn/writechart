@@ -6,9 +6,12 @@ import {
   type Drawing,
   type ExitLabel,
   type FlowLine,
+  type Junction,
+  type JunctionRef,
   type Label,
   type Point,
   type Shape,
+  type StepBranch,
 } from "../drawing.ts";
 import type { Program, Step } from "../structure.ts";
 import { joinText, type Text } from "../text.ts";
@@ -69,6 +72,7 @@ export const defaultLayoutOptions: LayoutOptions = {
 
 /** Линия без стрелок: стрелки ставит правило в конце раскладки. */
 type DraftLine = Omit<FlowLine, "arrows">;
+type BoxEndpoint = string | JunctionRef;
 
 /**
  * Коробка конструкции. Координаты относительно оси входа (x = 0) и верха (y = 0);
@@ -78,6 +82,7 @@ interface Box {
   readonly shapes: Shape[];
   readonly lines: DraftLine[];
   readonly labels: Label[];
+  readonly junctions: Junction[];
   /** Края всего содержимого. */
   minX: number;
   maxX: number;
@@ -85,16 +90,17 @@ interface Box {
   shapeMinX: number;
   shapeMaxX: number;
   height: number;
-  /** Фигура, верх которой — вход коробки. */
-  entry?: string;
-  /** Фигура, низ которой — выход коробки. */
-  exit?: string;
+  /** Верхний порт фигуры или точка соединения на входе коробки. */
+  entry?: BoxEndpoint;
+  /** Нижний порт фигуры или точка соединения на выходе коробки. */
+  exit?: BoxEndpoint;
 }
 
 const emptyBox = (): Box => ({
   shapes: [],
   lines: [],
   labels: [],
+  junctions: [],
   minX: 0,
   maxX: 0,
   shapeMinX: 0,
@@ -107,11 +113,24 @@ const shift = (point: Point, dx: number, dy: number): Point => ({
   y: point.y + dy,
 });
 
-/** Копирует содержимое `child` в `target` со сдвигом. */
-function place(target: Box, child: Box, dx: number, dy: number): void {
-  for (const s of child.shapes) target.shapes.push({ ...s, x: s.x + dx, y: s.y + dy });
+/** Копирует содержимое коробки со сдвигом, указывая ближайшую ветку для её верхних шагов. */
+function place(target: Box, child: Box, dx: number, dy: number, branch?: StepBranch): void {
+  for (const shape of child.shapes) {
+    const context = shape.stepContext;
+    target.shapes.push({
+      ...shape,
+      x: shape.x + dx,
+      y: shape.y + dy,
+      ...(branch && context && context.branch === undefined
+        ? { stepContext: { ...context, branch } }
+        : {}),
+    });
+  }
   for (const line of child.lines) {
     target.lines.push({ ...line, points: line.points.map((p) => shift(p, dx, dy)) });
+  }
+  for (const junction of child.junctions) {
+    target.junctions.push({ ...junction, point: shift(junction.point, dx, dy) });
   }
   for (const label of child.labels)
     target.labels.push({ ...label, x: label.x + dx, y: label.y + dy });
@@ -123,12 +142,24 @@ function place(target: Box, child: Box, dx: number, dy: number): void {
   }
 }
 
-const line = (points: Point[], from?: string, to?: string, exit?: ExitLabel): DraftLine => ({
-  points,
-  ...(from === undefined ? {} : { from }),
-  ...(to === undefined ? {} : { to }),
-  ...(exit === undefined ? {} : { exit }),
-});
+function line(
+  points: Point[],
+  from: BoxEndpoint | undefined,
+  to: BoxEndpoint | undefined,
+  exit?: ExitLabel,
+): DraftLine {
+  if (from === undefined || to === undefined) throw new Error("нет точки соединения линии");
+  return {
+    points,
+    ...(typeof from === "string"
+      ? { from, source: { kind: "port", shapeId: from, side: exit === "нет" ? "right" : "bottom" } }
+      : { source: from }),
+    ...(typeof to === "string"
+      ? { to, target: { kind: "port", shapeId: to, side: "top" } }
+      : { target: to }),
+    ...(exit === undefined ? {} : { exit }),
+  };
+}
 
 const unsupportedMark = "пока не поддерживается";
 
@@ -184,6 +215,7 @@ interface AxisWidths {
 class Layout {
   #nextId = 1;
   #nextAxisId = 1;
+  #nextJunctionId = 1;
   readonly #lines = new Map<Step, readonly TextLine[]>();
   readonly #blocks = new Map<SimpleStep, PendingBlock>();
   readonly #terminators: readonly [PendingBlock, PendingBlock];
@@ -274,6 +306,7 @@ class Layout {
       shapes: [shape],
       lines: [],
       labels: [],
+      junctions: [],
       minX: shape.x,
       maxX: -shape.x,
       shapeMinX: shape.x,
@@ -282,6 +315,12 @@ class Layout {
       entry: id,
       exit: id,
     };
+  }
+
+  junction(box: Box, point: Point): JunctionRef {
+    const id = `j${this.#nextJunctionId++}`;
+    box.junctions.push({ id, point });
+    return { kind: "junction", junctionId: id };
   }
 
   labelWidth(text: ExitLabel): number {
@@ -366,9 +405,13 @@ class Layout {
       );
     return this.sequence([
       ...before.map(build),
-      ...steps.map((step) =>
-        isSimple(step) ? build(this.pending(step)) : this.compound(step, widths),
-      ),
+      ...steps.map((step, index) => {
+        const box = isSimple(step) ? build(this.pending(step)) : this.compound(step, widths);
+        const shape = box.shapes[0];
+        if (!shape) throw new Error("нет фигуры шага");
+        box.shapes[0] = { ...shape, stepContext: { kind: step.kind, index } };
+        return box;
+      }),
       ...after.map(build),
     ]);
   }
@@ -403,7 +446,6 @@ class Layout {
     const branchTop = decision.height + this.options.exitGap;
     const hasYes = yes.height > 0;
     const hasNo = no.height > 0;
-    result.exit = undefined;
 
     // Ветка «да».
     let yesBottom = decision.height;
@@ -419,7 +461,7 @@ class Layout {
           "да",
         ),
       );
-      place(result, yes, 0, branchTop);
+      place(result, yes, 0, branchTop, { decisionId: decision.id, kind: "then" });
       yesBottom = branchTop + yes.height;
     }
 
@@ -445,11 +487,13 @@ class Layout {
           "нет",
         ),
       );
-      place(result, no, noAxis, branchTop);
+      place(result, no, noAxis, branchTop, { decisionId: decision.id, kind: "else" });
       noBottom = branchTop + no.height;
     }
 
     const merge = Math.max(yesBottom, noBottom) + gap;
+    const junction = this.junction(result, { x: 0, y: merge });
+    result.exit = junction;
     result.labels.push(this.downLabel(decision.height, hasYes ? branchTop : merge), noLabel);
     result.lines.push(
       hasYes
@@ -459,6 +503,7 @@ class Layout {
               { x: 0, y: merge },
             ],
             yes.exit,
+            junction,
           )
         : line(
             [
@@ -466,7 +511,7 @@ class Layout {
               { x: 0, y: merge },
             ],
             decision.id,
-            undefined,
+            junction,
             "да",
           ),
     );
@@ -479,6 +524,7 @@ class Layout {
               { x: 0, y: merge },
             ],
             no.exit,
+            junction,
           )
         : line(
             [
@@ -488,7 +534,7 @@ class Layout {
               { x: 0, y: merge },
             ],
             decision.id,
-            undefined,
+            junction,
             "нет",
           ),
     );
@@ -510,13 +556,15 @@ class Layout {
 
     const result = emptyBox();
     // Над ромбом — отрезок линии: в него входит возврат.
+    const entry = this.junction(result, { x: 0, y: 0 });
+    result.entry = entry;
     result.lines.push(
       line(
         [
           { x: 0, y: 0 },
           { x: 0, y: top },
         ],
-        undefined,
+        entry,
         decision.id,
       ),
     );
@@ -536,7 +584,7 @@ class Layout {
           "да",
         ),
       );
-      place(result, body, 0, bodyTop);
+      place(result, body, 0, bodyTop, { decisionId: decision.id, kind: "body" });
       bodyBottom = bodyTop + body.height;
     }
 
@@ -556,7 +604,7 @@ class Layout {
           { x: 0, y: 0 },
         ],
         hasBody ? body.exit : decision.id,
-        undefined,
+        entry,
         hasBody ? undefined : "да",
       ),
     );
@@ -564,6 +612,8 @@ class Layout {
     // Выход «нет»: вправо правее тела, вниз ниже возврата, влево в линию под циклом.
     const noLabel = this.rightLabel(half, middle);
     const exitY = backY + gap;
+    const loopExit = this.junction(result, { x: 0, y: exitY });
+    result.exit = loopExit;
     const noX = Math.max(
       Math.max(hasBody ? body.shapeMaxX : 0, half) + side,
       noLabel.x + this.labelWidth("нет") + step,
@@ -578,7 +628,7 @@ class Layout {
           { x: 0, y: exitY },
         ],
         decision.id,
-        undefined,
+        loopExit,
         "нет",
       ),
     );
@@ -607,6 +657,7 @@ class Layout {
       height: box.height + 2 * margin,
       shapes: moved.shapes,
       lines: moved.lines.map((draft) => ({ ...draft, arrows: arrowsOf(draft.points, arrowRule) })),
+      junctions: moved.junctions,
       labels: moved.labels,
       style,
       rules,
