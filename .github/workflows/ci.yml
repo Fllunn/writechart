@@ -55,8 +55,17 @@ jobs:
       - run: yarn format:check
       - run: yarn deps
       - run: yarn typecheck
-      - run: yarn test
+      - run: yarn coverage
       - run: yarn build
+
+      - name: Upload master coverage to Codecov
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: codecov/codecov-action@v5
+        with:
+          files: coverage/lcov.info
+          disable_search: true
+          fail_ci_if_error: true
+          token: ${{ secrets.CODECOV_TOKEN }}
 
   # E2E на Playwright: собранный фронт + бэк + база в Chromium. Идёт параллельно с check.
   e2e:
