@@ -23,7 +23,22 @@ const builtinNames = new Set(
 
 const local = Symbol("локальное имя");
 const builtinsModule = Symbol("модуль builtins");
-type Binding = string | typeof local | typeof builtinsModule;
+const mathModule = Symbol("модуль math");
+export const mathFunction = Symbol("математическая функция");
+const mathBuiltins = new Set(["abs", "divmod", "pow", "round"]);
+const mathNames = new Set(
+  `acos acosh asin asinh atan atan2 atanh cbrt ceil comb copysign cos cosh degrees dist
+  erf erfc exp exp2 expm1 fabs factorial floor fma fmax fmin fmod frexp fsum gamma gcd
+  hypot isclose isfinite isinf isnan isnormal isqrt issubnormal lcm ldexp lgamma log log10
+  log1p log2 modf nextafter perm pow prod radians remainder signbit sin sinh sqrt sumprod
+  tan tanh trunc ulp`.split(/\s+/),
+);
+type Binding =
+  | string
+  | typeof local
+  | typeof builtinsModule
+  | typeof mathModule
+  | typeof mathFunction;
 
 export interface PythonBindings {
   readonly names: ReadonlyMap<string, Binding>;
@@ -93,6 +108,8 @@ export function collectBindings(
           const imported = (item.childForFieldName("name") ?? item).text;
           const name = item.childForFieldName("alias")?.text ?? imported.split(".")[0] ?? imported;
           if (!from && imported === "builtins") bind(name, builtinsModule);
+          else if (!from && imported === "math") bind(name, mathModule);
+          else if (from?.text === "math" && mathNames.has(imported)) bind(name, mathFunction);
           else if (from?.text === "builtins" && builtinNames.has(imported)) bind(name, imported);
           else bind(name);
         }
@@ -136,21 +153,37 @@ export function unwrapParentheses(node: SyntaxNode): SyntaxNode {
   return current;
 }
 
-export function builtinCall(node: SyntaxNode, scope: PythonBindings): string | undefined {
+export function standardCall(
+  node: SyntaxNode,
+  scope: PythonBindings,
+): string | typeof mathFunction | undefined {
   if (node.type !== "call") return undefined;
-  const callee = unwrapParentheses(field(node, "function"));
+  return standardFunction(field(node, "function"), scope);
+}
+
+export function standardFunction(
+  reference: SyntaxNode,
+  scope: PythonBindings,
+): string | typeof mathFunction | undefined {
+  const callee = unwrapParentheses(reference);
   if (callee.type === "identifier") {
     const binding = resolve(callee.text, scope);
-    return typeof binding === "string" ? binding : undefined;
+    if (binding === mathFunction) return binding;
+    if (typeof binding === "string") return mathBuiltins.has(binding) ? mathFunction : binding;
+    return undefined;
   }
   if (callee.type !== "attribute") return undefined;
   const object = unwrapParentheses(field(callee, "object"));
   const name = field(callee, "attribute").text;
-  if (object.type === "identifier" && resolve(object.text, scope) === builtinsModule) {
-    return builtinNames.has(name) ? name : undefined;
+  if (object.type === "identifier") {
+    const module = resolve(object.text, scope);
+    if (module === mathModule && mathNames.has(name)) return mathFunction;
+    if (module === builtinsModule && builtinNames.has(name)) {
+      return mathBuiltins.has(name) ? mathFunction : name;
+    }
   }
   // Эти методы объекта str входят в типовые выражения ввода.
-  return stringInputMethods.has(name) && builtinCall(object, scope) === "input" ? name : undefined;
+  return stringInputMethods.has(name) && standardCall(object, scope) === "input" ? name : undefined;
 }
 
 const stringInputMethods = new Set(["split", "rsplit", "strip", "lstrip", "rstrip", "splitlines"]);

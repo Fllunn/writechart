@@ -1,22 +1,15 @@
 // Дерево разбора Python (tree-sitter-python) → структура программы.
 import { checkCodeLength, limitMessages, limits } from "../limits.ts";
 import type { Diagnostic, ForStep, Program, Step, Subprogram, TransferStep } from "../structure.ts";
-import { joinText, joinWith, type Text } from "../text.ts";
-import { assignment, augmentedAssignment, expression } from "./notation.ts";
+import { joinText, type Text } from "../text.ts";
+import { expression } from "./notation.ts";
 import {
-  builtinCall,
+  standardCall,
   collectBindings,
-  unwrapParentheses,
   type PythonBindings,
+  unwrapParentheses,
 } from "./python-bindings.ts";
-import {
-  conditionSteps,
-  hasSeparateCall,
-  lowerExpression,
-  outputText,
-  withChildren,
-  type ExpressionContext,
-} from "./python-expressions.ts";
+import { expressionStatement } from "./python-expressions.ts";
 import { field, type SyntaxNode } from "./syntax-node.ts";
 
 export type PythonResult =
@@ -68,7 +61,6 @@ interface Context {
   readonly subprograms: Subprogram[];
   readonly transferTargets: ReadonlyMap<string, number>;
   readonly bindings: PythonBindings;
-  readonly nextResult: () => string;
   blocks: number;
 }
 
@@ -80,142 +72,10 @@ const at = (line: number, message: string): Diagnostic => ({
 const firstLine = (node: SyntaxNode): string => (node.text.split("\n")[0] ?? "").trim();
 const locationKey = ({ startPosition: { row, column } }: SyntaxNode): string => `${row}:${column}`;
 
-function isInputExpression(node: SyntaxNode, bindings: PythonBindings): boolean {
-  let inputs = 0;
-  const pending = [node];
-  for (let current = pending.pop(); current; current = pending.pop()) {
-    if (
-      current.type === "boolean_operator" ||
-      current.type === "conditional_expression" ||
-      (current.type === "comparison_operator" && current.namedChildren.length > 2) ||
-      current.type === "generator_expression" ||
-      current.type.endsWith("_comprehension") ||
-      current.type === "lambda"
-    )
-      return false;
-    if (current.type === "call") {
-      const name = builtinCall(current, bindings);
-      if (name === undefined || name === "print") return false;
-      if (name === "input" && ++inputs > 1) return false;
-    }
-    for (const child of current.namedChildren) pending.push(child);
-  }
-  return inputs === 1;
-}
-
-function inputText(targets: readonly SyntaxNode[] = []): Text {
-  if (targets.length === 0) return joinText("Ввод");
-  const names = targets.flatMap((target) =>
-    ["pattern_list", "tuple_pattern", "list_pattern"].includes(target.type)
-      ? target.namedChildren.filter((child) => child.type !== "comment").map(expression)
-      : [expression(target)],
-  );
-  return joinText("Ввод ", joinWith(names, ", "));
-}
-
 function unsupported(node: SyntaxNode, keyword: string, context: Context): Step {
   const line = lineOf(node);
   context.warnings.push(at(line, `${keyword} пока не поддерживается`));
   return { kind: "unsupported", line, keyword, firstLine: firstLine(node) };
-}
-
-function evaluationContext(context: Context): ExpressionContext {
-  return {
-    bindings: context.bindings,
-    nextResult: context.nextResult,
-    countBlock: () => countBlocks(context),
-    checkDepth: (depth) => {
-      if (depth > limits.depth) throw new LimitError(limitMessages.depth);
-    },
-  };
-}
-
-function assignmentTargets(node: SyntaxNode): SyntaxNode[] {
-  const targets: SyntaxNode[] = [];
-  for (
-    let part: SyntaxNode | null = node;
-    part?.type === "assignment";
-    part = part.childForFieldName("right")
-  ) {
-    targets.push(field(part, "left"));
-  }
-  return targets;
-}
-
-function lowerAssignment(
-  node: SyntaxNode,
-  environment: ExpressionContext,
-  keepCall: boolean,
-  depth = 0,
-): ReturnType<typeof lowerExpression> {
-  environment.checkDepth(depth);
-  const right = node.childForFieldName("right");
-  if (!right) return { value: node, steps: [] };
-  const left = field(node, "left");
-  const value =
-    right.type === "assignment"
-      ? lowerAssignment(right, environment, keepCall, depth + 1)
-      : lowerExpression(right, environment, keepCall);
-  const target = lowerExpression(left, environment);
-  return {
-    value: withChildren(node, [
-      [right, value.value],
-      [left, target.value],
-    ]),
-    steps: [...value.steps, ...target.steps],
-  };
-}
-
-function expressionStatement(node: SyntaxNode, context: Context): readonly Step[] {
-  const line = lineOf(node);
-  const [inner, ...rest] = node.namedChildren.filter((child) => child.type !== "comment");
-  const environment = evaluationContext(context);
-  if (!inner || rest.length > 0) {
-    const result = lowerExpression(node, environment);
-    return [...result.steps, { kind: "process", line, text: expression(result.value) }];
-  }
-  if (inner.type === "assignment") {
-    const right = inner.childForFieldName("right");
-    const targets = assignmentTargets(inner);
-    const simpleTargets = targets.every((target) => !hasSeparateCall(target, context.bindings));
-    if (right && simpleTargets && isInputExpression(right, context.bindings)) {
-      return [{ kind: "input", line, text: inputText(targets) }];
-    }
-    let value = right;
-    while (value?.type === "assignment") value = value.childForFieldName("right");
-    const keepCall = simpleTargets && value !== null && isPredefinedCall(value, context.bindings);
-    const result = lowerAssignment(inner, environment, keepCall);
-    return [
-      ...result.steps,
-      { kind: keepCall ? "predefined" : "process", line, text: assignment(result.value) },
-    ];
-  }
-  if (inner.type === "augmented_assignment") {
-    const result = lowerExpression(inner, environment);
-    return [...result.steps, { kind: "process", line, text: augmentedAssignment(result.value) }];
-  }
-  const call = unwrapParentheses(inner);
-  if (call.type === "call") {
-    const name = builtinCall(call, context.bindings);
-    const result = lowerExpression(inner, environment, true);
-    if (name === "print")
-      return [
-        ...result.steps,
-        { kind: "output", line, text: outputText(unwrapParentheses(result.value)) },
-      ];
-    if (name === "input") return [...result.steps, { kind: "input", line, text: inputText() }];
-    return [
-      ...result.steps,
-      { kind: name === undefined ? "predefined" : "process", line, text: expression(result.value) },
-    ];
-  }
-  const result = lowerExpression(inner, environment);
-  return [...result.steps, { kind: "process", line, text: expression(result.value) }];
-}
-
-function isPredefinedCall(node: SyntaxNode, bindings: PythonBindings): boolean {
-  const call = unwrapParentheses(node);
-  return call.type === "call" && builtinCall(call, bindings) === undefined;
 }
 
 function countBlocks(context: Context, count = 1): void {
@@ -227,22 +87,28 @@ function ifStatement(node: SyntaxNode, depth: number, context: Context): readonl
   const alternatives = node.children.filter(
     (child) => child.type === "elif_clause" || child.type === "else_clause",
   );
-  const environment = evaluationContext(context);
+  const decision = (clause: SyntaxNode, yes: readonly Step[], no: readonly Step[]): Step => {
+    countBlocks(context);
+    return {
+      kind: "if",
+      line: lineOf(clause),
+      condition: expression(field(clause, "condition")),
+      then: yes,
+      else: no,
+    };
+  };
   const then = block(field(node, "consequence"), depth + 1, context);
   let otherwise: readonly Step[] = [];
   for (const clause of alternatives.toReversed()) {
     if (clause.type === "else_clause") {
       otherwise = block(field(clause, "body"), depth + 1, context);
     } else {
-      otherwise = conditionSteps(
-        field(clause, "condition"),
-        block(field(clause, "consequence"), depth + 1, context),
-        otherwise,
-        environment,
-      );
+      otherwise = [
+        decision(clause, block(field(clause, "consequence"), depth + 1, context), otherwise),
+      ];
     }
   }
-  return conditionSteps(field(node, "condition"), then, otherwise, environment);
+  return [decision(node, then, otherwise)];
 }
 
 const integerLiteral = /^(?:[0-9]+|0x[0-9a-f]+|0o[0-7]+|0b[01]+)$/i;
@@ -261,21 +127,44 @@ function readInteger(node: SyntaxNode): bigint | undefined {
   return integerLiteral.test(digits) ? sign * BigInt(digits) : undefined;
 }
 
+function inclusiveStop(stop: SyntaxNode): Text {
+  const value = readInteger(stop);
+  if (value !== undefined) return joinText(String(value - 1n));
+  const bound = unwrapParentheses(stop);
+  if (
+    bound.type === "binary_operator" &&
+    field(bound, "operator").text === "+" &&
+    readInteger(field(bound, "right")) === 1n
+  ) {
+    return expression(field(bound, "left"));
+  }
+  const label = expression(bound);
+  return ["identifier", "call", "attribute", "subscript"].includes(bound.type)
+    ? joinText(label, " − 1")
+    : joinText("(", label, ") − 1");
+}
+
 function rangeHeading(
   target: string,
   iterable: SyntaxNode,
   bindings: PythonBindings,
-): string | undefined {
+): Text | undefined {
   const call = unwrapParentheses(iterable);
-  if (builtinCall(call, bindings) !== "range") return undefined;
+  if (standardCall(call, bindings) !== "range") return undefined;
   const argumentsNode = field(call, "arguments");
   if (argumentsNode.type !== "argument_list") return undefined;
   const args = argumentsNode.namedChildren.filter((child) => child.type !== "comment");
-  if (args.length < 1 || args.length > 3) return undefined;
-  const [first, second, third] = args.map(readInteger);
-  const start = args.length === 1 ? 0n : first;
-  const stop = args.length === 1 ? first : second;
-  const step = args.length === 3 ? third : 1n;
+  const [first, second, third] = args;
+  if (!first || args.length > 3) return undefined;
+  if (!third) {
+    if (
+      args.some((arg) => ["list_splat", "dictionary_splat", "keyword_argument"].includes(arg.type))
+    )
+      return undefined;
+    const start = second ? (readInteger(first)?.toString() ?? expression(first)) : "0";
+    return joinText(target, " от ", start, " до ", inclusiveStop(second ?? first));
+  }
+  const [start, stop, step] = args.map(readInteger);
   if (start === undefined || stop === undefined || step === undefined || step === 0n) {
     return undefined;
   }
@@ -284,7 +173,7 @@ function rangeHeading(
   const distance = forward ? stop - start : start - stop;
   if (distance <= 0n) return undefined;
   const last = start + ((distance - 1n) / (forward ? step : -step)) * step;
-  return `${target} от ${start} до ${last}, шаг ${step}`;
+  return joinText(`${target} от ${start} до ${last}, шаг ${step}`);
 }
 
 function forStatement(node: SyntaxNode, depth: number, context: Context): ForStep {
@@ -293,7 +182,6 @@ function forStatement(node: SyntaxNode, depth: number, context: Context): ForSte
   const iterable = field(node, "right");
   const alternative = node.childForFieldName("alternative");
   const numericHeading = rangeHeading(target, iterable, context.bindings);
-  const evaluated = lowerExpression(iterable, evaluationContext(context));
 
   const body = block(field(node, "body"), depth + 1, context);
   const otherwise = alternative ? block(field(alternative, "body"), depth + 1, context) : [];
@@ -303,8 +191,7 @@ function forStatement(node: SyntaxNode, depth: number, context: Context): ForSte
     line,
     target,
     iterable: iterable.text,
-    text: joinText(numericHeading ?? `${target} in ${iterable.text}`),
-    ...(evaluated.steps.length > 0 ? { iterableSteps: evaluated.steps } : {}),
+    text: numericHeading ?? joinText(`${target} in ${iterable.text}`),
     body,
     else: otherwise,
   };
@@ -342,30 +229,27 @@ function statement(
     const targetLine = context.transferTargets.get(locationKey(node));
     if (targetLine === undefined) throw new Error("У перехода нет цели");
     const value = node.namedChildren.find((child) => child.type !== "comment");
-    const result = value && lowerExpression(value, evaluationContext(context));
     const transfer: TransferStep = {
       kind: transferKind,
       line: lineOf(node),
       targetLine,
-      text: result ? expression(result.value) : [],
+      text: value ? expression(value) : [],
     };
-    return result ? [...result.steps, transfer] : transfer;
+    return transfer;
   }
   switch (node.type) {
     case "expression_statement":
-      return expressionStatement(node, context);
+      return expressionStatement(node, context.bindings);
     case "for_statement":
       return node.children.some((child) => child.type === "async")
         ? unsupported(node, "for", context)
         : forStatement(node, depth, context);
     case "while_statement": {
       if (node.childForFieldName("alternative")) return unsupported(node, "while … else", context);
-      const condition = lowerExpression(field(node, "condition"), evaluationContext(context));
       return {
         kind: "while",
         line: lineOf(node),
-        condition: expression(condition.value),
-        ...(condition.steps.length > 0 ? { conditionSteps: condition.steps } : {}),
+        condition: expression(field(node, "condition")),
         body: block(field(node, "body"), depth + 1, context),
       };
     }
@@ -377,22 +261,6 @@ function statement(
 function block(node: SyntaxNode, depth: number, context: Context): Step[] {
   if (depth > limits.depth) throw new LimitError(limitMessages.depth);
   return node.namedChildren.flatMap((child) => statement(child, depth, context) ?? []);
-}
-
-/** Считает фигуры при раскрытии вложенных условий, включая общие ветки. */
-function checkExpandedLimits(program: Program): void {
-  const subprograms = program.subprograms ?? [];
-  let total = 2 * (1 + subprograms.length);
-  const pending = [program.body, ...subprograms.map((part) => part.body)];
-  for (let steps = pending.pop(); steps; steps = pending.pop()) {
-    total += steps.length;
-    if (total > limits.blocks) throw new LimitError(limitMessages.blocks);
-    for (const step of steps) {
-      if (step.kind === "if") pending.push(step.then, step.else);
-      if (step.kind === "while") pending.push(step.body, step.conditionSteps ?? []);
-      if (step.kind === "for") pending.push(step.body, step.else, step.iterableSteps ?? []);
-    }
-  }
 }
 
 const headerKeyword = new RegExp(`^\\s*(?:async\\s+)?(?:${[...compoundKeywords].join("|")})\\b`);
@@ -484,11 +352,9 @@ function bodyScope(node: SyntaxNode, scope: ControlScope): ControlScope {
 function inspectProgram(root: SyntaxNode) {
   const diagnostics: Diagnostic[] = [];
   const transferTargets = new Map<string, number>();
-  const identifiers = new Set<string>();
   const pending: { node: SyntaxNode; scope: ControlScope }[] = [{ node: root, scope: {} }];
   for (let item = pending.pop(); item !== undefined; item = pending.pop()) {
     const { node, scope } = item;
-    if (node.type === "identifier") identifiers.add(node.text);
     const kind = transferKinds.get(node.type);
     if (kind) {
       const target = kind === "return" ? scope.functionLine : scope.loopLine;
@@ -509,7 +375,7 @@ function inspectProgram(root: SyntaxNode) {
     }
   }
   diagnostics.sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
-  return { diagnostics, transferTargets, identifiers };
+  return { diagnostics, transferTargets };
 }
 
 /** Структура программы по корню дерева `module`, или ошибки: синтаксис, лимиты. */
@@ -517,27 +383,19 @@ export function convertPython(root: SyntaxNode): PythonResult {
   const tooLong = checkCodeLength(root.text);
   if (tooLong) return { ok: false, errors: [{ message: tooLong }] };
   if (root.hasError) return { ok: false, errors: syntaxErrors(root) };
-  const { diagnostics, transferTargets, identifiers } = inspectProgram(root);
+  const { diagnostics, transferTargets } = inspectProgram(root);
   if (diagnostics.length > 0) return { ok: false, errors: diagnostics };
-  let resultNumber = 0;
   const context: Context = {
     warnings: [],
     subprograms: [],
     transferTargets,
     blocks: 0,
     bindings: collectBindings(root),
-    nextResult: () => {
-      let name: string;
-      do name = `результат_${++resultNumber}`;
-      while (identifiers.has(name));
-      return name;
-    },
   };
   try {
     const body = block(root, 0, context);
     const subprograms = context.subprograms.sort((a, b) => a.line - b.line);
     const program = subprograms.length > 0 ? { body, subprograms } : { body };
-    checkExpandedLimits(program);
     return { ok: true, program, warnings: context.warnings };
   } catch (error) {
     if (error instanceof LimitError) return { ok: false, errors: [{ message: error.message }] };

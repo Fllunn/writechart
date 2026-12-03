@@ -147,7 +147,7 @@ describe("SVG циклов и подпрограмм", () => {
   test("for рисуется одним шестиугольником без заглушки", async () => {
     const result = await build(pythonLoopsAndFunctionsExamples.numericFor);
     expect(result.warnings).toEqual([]);
-    const loop = outlineFor(result.svg ?? "", "i от 0 до 5, шаг 1");
+    const loop = outlineFor(result.svg ?? "", "i от 0 до 5");
     const polygons = [...loop.matchAll(/<polygon\b[^>]*\bpoints="([^"]+)"/g)];
     expect(polygons).toHaveLength(1);
     expect(polygons[0]?.[1]?.trim().split(/\s+/)).toHaveLength(6);

@@ -382,12 +382,11 @@ describe("правило стрелок — параметр", () => {
 describe("маршруты переходов", () => {
   test("обычный возврат while повторяет вычисление вызова в условии", async () => {
     const drawing = await drawingOf("while check(x):\n    print(x)");
-    const call = drawing.shapes.find(
-      (block) => block.kind !== "decision" && shapeText(block).includes("check(x)"),
-    );
+    const condition = shape(drawing, "check(x)");
+    expect(condition.kind).toBe("decision");
     const [back] = exitsOf(drawing, shape(drawing, "Вывод: x"));
-    if (!call || !back) throw new Error("нет вычисления условия или линии возврата");
-    expect(nextShapes(drawing, back)).toEqual([call.id]);
+    if (!back) throw new Error("нет линии возврата");
+    expect(nextShapes(drawing, back)).toEqual([condition.id]);
   });
 
   test("break в ветке обходит остаток тела ближайшего цикла", async () => {
@@ -407,11 +406,11 @@ describe("маршруты переходов", () => {
     const drawing = await drawingOf(
       "while check(x):\n    if skip:\n        continue\n    print(x)",
     );
-    const call = drawing.shapes.find(
-      (block) => block.kind !== "decision" && shapeText(block).includes("check(x)"),
-    );
-    if (!call) throw new Error("нет отдельного блока вызова check(x)");
-    expect(nextShapes(drawing, exit(drawing, shape(drawing, "skip"), "да"))).toEqual([call.id]);
+    const condition = shape(drawing, "check(x)");
+    expect(condition.kind).toBe("decision");
+    expect(nextShapes(drawing, exit(drawing, shape(drawing, "skip"), "да"))).toEqual([
+      condition.id,
+    ]);
   });
 
   test("левый выход if ведёт к возврату цикла без пересечения линий", async () => {
@@ -430,23 +429,19 @@ describe("маршруты переходов", () => {
   });
 
   test.each([
-    ["and", "да", "нет", "Вывод: 0"],
-    ["or", "нет", "да", "Вывод: x"],
-  ] as const)(
-    "в условии с %s вызов доступен только из нужной ветки",
-    async (operator, branchWithCall, branchWithoutCall, skippedDestination) => {
-      const drawing = await drawingOf(`if ready ${operator} check(x):\n    print(x)\nprint(0)`);
-      const decision = shape(drawing, "ready");
-      const call = drawing.shapes.find(
-        (block) => block.kind !== "decision" && shapeText(block).includes("check(x)"),
-      );
-      if (!call) throw new Error("нет отдельного блока вызова check(x)");
-      expect(nextShapes(drawing, exit(drawing, decision, branchWithCall))).toEqual([call.id]);
-      expect(nextShapes(drawing, exit(drawing, decision, branchWithoutCall))).toEqual([
-        shape(drawing, skippedDestination).id,
-      ]);
-    },
-  );
+    ["and", "И"],
+    ["or", "ИЛИ"],
+  ])("условие с %s сохраняет оба выхода одного ромба", async (operator, symbol) => {
+    const drawing = await drawingOf(`if ready ${operator} check(x):\n    print(x)\nprint(0)`);
+    const decision = shape(drawing, `ready ${symbol} check(x)`);
+    expect(decision.kind).toBe("decision");
+    expect(nextShapes(drawing, exit(drawing, decision, "да"))).toEqual([
+      shape(drawing, "Вывод: x").id,
+    ]);
+    expect(nextShapes(drawing, exit(drawing, decision, "нет"))).toEqual([
+      shape(drawing, "Вывод: 0").id,
+    ]);
+  });
 });
 
 describe("цикл for на чертеже", () => {
@@ -481,7 +476,7 @@ describe("цикл for на чертеже", () => {
 
   test("первый вход сверху, возврат слева, выходы ведут в тело и за цикл", async () => {
     const drawing = await drawingOf(pythonLoopsAndFunctionsExamples.numericFor);
-    const loop = shape(drawing, "i от 0 до 5, шаг 1");
+    const loop = shape(drawing, "i от 0 до 5");
     const body = shape(drawing, "Вывод: i");
     const yes = exit(drawing, loop, "да");
     const no = exit(drawing, loop, "нет");

@@ -166,7 +166,7 @@ describe("цикл for", () => {
     if (!result.ok) throw new Error("ошибка");
     expect(outline(result.program.body)).toEqual([
       { process: "s = 0" },
-      { for: "i in range(n)", body: [{ output: "Вывод: i" }], else: [] },
+      { for: "i от 0 до n − 1", body: [{ output: "Вывод: i" }], else: [] },
       { output: "Вывод: s" },
     ]);
   });
@@ -191,8 +191,10 @@ describe("цикл for", () => {
   });
 
   test.each([
-    ["range(6)", "i от 0 до 5, шаг 1"],
-    ["((range)(6))", "i от 0 до 5, шаг 1"],
+    ["a", "i in a"],
+    ["range(6)", "i от 0 до 5"],
+    ["((range)(6))", "i от 0 до 5"],
+    ["range(2, 8, 1)", "i от 2 до 7, шаг 1"],
     ["range(2, 8, 2)", "i от 2 до 6, шаг 2"],
     ["range(6, -1, -2)", "i от 6 до 0, шаг -2"],
     ["range((-0x3), +2, 0b10)", "i от -3 до 1, шаг 2"],
@@ -200,10 +202,16 @@ describe("цикл for", () => {
       "range(9_007_199_254_740_993, 9_007_199_254_740_996, 2)",
       "i от 9007199254740993 до 9007199254740995, шаг 2",
     ],
-    ["range(0)", "i in range(0)"],
+    ["range(0)", "i от 0 до -1"],
+    ["range(1)", "i от 0 до 0"],
     ["range(2, 8, -2)", "i in range(2, 8, -2)"],
     ["range(2, 8, 0)", "i in range(2, 8, 0)"],
-    ["range(n)", "i in range(n)"],
+    ["range(n)", "i от 0 до n − 1"],
+    ["range(a, b)", "i от a до b − 1"],
+    ["range(2, n + 1)", "i от 2 до n"],
+    ["range(a, b & mask)", "i от a до (b & mask) − 1"],
+    ["range(*bounds)", "i in range(*bounds)"],
+    ["range(stop=n)", "i in range(stop=n)"],
     ["range(i for i in items)", "i in range(i for i in items)"],
     ["sequence.range(6)", "i in sequence.range(6)"],
   ])("%s → %s", async (iterable, heading) => {
@@ -341,8 +349,7 @@ describe("неподдерживаемые конструкции", () => {
 describe("вызовы функций", () => {
   test.each([
     ["def inc(x):\n    return x + 1\ny = inc(x)", "y = inc(x)"],
-    ["from math import sqrt as root\ny = root(x)", "y = root(x)"],
-    ["import math\ny = math.sqrt(x)", "y = math.sqrt(x)"],
+    ["from helpers import load as read\ny = read(x)", "y = read(x)"],
     ["obj.method(x)", "obj.method(x)"],
     ["y = foo(x)", "y = foo(x)"],
     ["def len(items):\n    return 0\nn = len(items)", "n = len(items)"],
@@ -363,6 +370,50 @@ describe("вызовы функций", () => {
     ]);
   });
 
+  test.each([
+    ["import math", "y = 1 + math.sqrt(x)"],
+    ["import math as m", "y = m.sin(x) + m.cos(x)"],
+    ["from math import sqrt as root", "y = root(x)"],
+    ["from math import sqrt", "y = sqrt(x)"],
+  ])("формула с математической функцией при %s занимает один блок", async (imports, formula) => {
+    expect(await steps(imports + "\n" + formula)).toEqual([{ process: formula }]);
+  });
+
+  test.each([
+    ["import math\nprint(math.sqrt(5))", { output: "Вывод: math.sqrt(5)" }],
+    [
+      "from math import sqrt as root\nif root(x) > 3:\n    pass",
+      { if: "root(x) > 3", then: [], else: [] },
+    ],
+    ["if f(input()) > 0:\n    pass", { if: "f(input()) > 0", then: [], else: [] }],
+    ["while ready() and check(x):\n    pass", { while: "ready() И check(x)", body: [] }],
+    [
+      "if left() < middle() < right():\n    pass",
+      { if: "left() < middle() < right()", then: [], else: [] },
+    ],
+    ["y = 1 + f(x)", { process: "y = 1 + f(x)" }],
+    ["y = f(g(x))", { predefined: "y = f(g(x))" }],
+    ["print(transform(read_value(x)))", { output: "Вывод: transform(read_value(x))" }],
+    ["print(input())", { output: "Вывод: input()" }],
+    ["y = f(input())", { input: "Ввод: y = f(input())" }],
+    ['y = f(input("Имя: "))', { input: "Ввод: y = f(input())" }],
+    ["y = f(input(prompt()))", { input: "Ввод: y = f(input()) | Приглашение: prompt()" }],
+    ["x += f(input())", { input: "Ввод: x = x + f(input())" }],
+    ["name = input(prompt())", { input: "Ввод name | Приглашение: prompt()" }],
+    ["n = int(input(prompt()))", { input: "Ввод n | Приглашение: prompt()" }],
+    ["input(prompt())", { input: "Ввод | Приглашение: prompt()" }],
+  ] as const)("%s занимает один блок", async (code, expected) => {
+    expect(await steps(code)).toEqual([expected]);
+  });
+
+  test("возврат содержит вызов целиком", async () => {
+    const result = await convert("def outer(x):\n    return f(x)");
+    if (!result.ok) throw new Error("ожидается разбор подпрограммы");
+    expect(outline(result.program.subprograms?.[0]?.body ?? [])).toEqual([
+      { return: "f(x)", targetLine: 1 },
+    ]);
+  });
+
   test("импорт из builtins сохраняет тип блока, а параметр функции переопределяет встроенное имя", async () => {
     expect(
       await steps(
@@ -374,47 +425,6 @@ describe("вызовы функций", () => {
     expect(outline(result.program.subprograms?.[0]?.body ?? [])).toEqual([
       { predefined: "n = len(items)" },
     ]);
-  });
-
-  test("невстроенное преобразование вычисляется после отдельного ввода", async () => {
-    const [input, call] = await steps('name = normalize(input("Имя: "))');
-    expect(input).toEqual({ input: expect.stringMatching(/^Ввод результат_\d+$/) });
-    expect(call).toEqual({
-      predefined: expect.stringMatching(/^name = normalize\(результат_\d+\)$/),
-    });
-  });
-
-  test("вызов вычисляется перед ромбом, который использует результат", async () => {
-    const [call, decision] = await body("if check(x):\n    print(x)");
-    expect(call).toMatchObject({ kind: "predefined" });
-    expect(call && "text" in call && plainText(call.text)).toContain("check(x)");
-    if (decision?.kind !== "if") throw new Error("ожидается ромб после вызова");
-    expect(plainText(decision.condition)).not.toContain("check(x)");
-  });
-
-  test("подпроцессы вычисляются в порядке от вложенного вызова к внешнему и выводу", async () => {
-    const result = await body("print(transform(read_value(x)))");
-    expect(result.map((step) => step.kind)).toEqual(["predefined", "predefined", "output"]);
-    const [inner, outer, output] = result.map((step) =>
-      "text" in step ? plainText(step.text) : "",
-    );
-    expect(inner).toContain("read_value(x)");
-    expect(outer).toContain("transform(");
-    expect(outer).not.toContain("read_value(");
-    expect(output).not.toContain("transform(");
-  });
-
-  test("в цепочке сравнений последний вызов остаётся в положительной ветке предыдущей проверки", async () => {
-    const result = await body("if left() < middle() < right():\n    print(1)");
-    const [first, , middle, , comparison] = result;
-    expect(first && "text" in first && plainText(first.text)).toContain("left()");
-    expect(middle && "text" in middle && plainText(middle.text)).toContain("middle()");
-    if (comparison?.kind !== "if") throw new Error("ожидается первый ромб сравнения");
-    expect(outline(comparison.then)).toEqual([
-      { predefined: expect.stringContaining("right()") },
-      { process: expect.stringContaining(" < ") },
-    ]);
-    expect(outline(comparison.else)).toEqual([{ process: expect.stringContaining("ложь") }]);
   });
 });
 
