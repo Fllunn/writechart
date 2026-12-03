@@ -1,16 +1,17 @@
 import { arrowhead } from "../arrowhead.ts";
-import type { Point, Shape, ShapePort } from "../drawing.ts";
-import type { Rectangle } from "../gost/gost-check.ts";
+import type { Point, Shape } from "../drawing.ts";
 import { dataSkew } from "./symbol-geometry.ts";
 
-export const portDirection: Record<ShapePort["side"], Point> = {
+type Rectangle = Pick<Shape, "x" | "y" | "width" | "height">;
+
+export const portDirection = {
   top: { x: 0, y: -1 },
   bottom: { x: 0, y: 1 },
   left: { x: -1, y: 0 },
   right: { x: 1, y: 0 },
-};
+} satisfies Record<string, Point>;
 
-export function portPoint(shape: Shape, side: ShapePort["side"]): Point {
+export function portPoint(shape: Shape, side: keyof typeof portDirection): Point {
   const { x, y, width, height } = shape;
   const skew = shape.kind === "data" ? dataSkew(width) : 0;
   switch (side) {

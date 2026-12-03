@@ -158,9 +158,13 @@ function assignmentStep(node: SyntaxNode, bindings: PythonBindings): Step {
   }
   const format = node.type === "assignment" ? assignment : augmentedAssignment;
   if (!right) return { kind: "process", line, text: format(node) };
-  const inputs = Array.from(callsIn(right)).filter(
-    (call) => standardCall(call, bindings) === "input",
-  );
+  const inputs: SyntaxNode[] = [];
+  let hasSubprogram = false;
+  for (const call of callsIn(right)) {
+    const name = standardCall(call, bindings);
+    if (name === "input") inputs.push(call);
+    else if (name === undefined) hasSubprogram = true;
+  }
   if (inputs.length) {
     const short =
       node.type === "assignment" && inputs.length === 1 && compactInput(right, bindings);
@@ -171,12 +175,10 @@ function assignmentStep(node: SyntaxNode, bindings: PythonBindings): Step {
     };
   }
   const outer = unwrapParentheses(right);
-  if (node.type === "assignment" && outer.type === "call") {
-    const name = standardCall(outer, bindings);
-    if (name === "print") return { kind: "output", line, text: joinText("Вывод: ", format(node)) };
-    if (name === undefined) return { kind: "predefined", line, text: format(node) };
+  if (node.type === "assignment" && standardCall(outer, bindings) === "print") {
+    return { kind: "output", line, text: joinText("Вывод: ", format(node)) };
   }
-  return { kind: "process", line, text: format(node) };
+  return { kind: hasSubprogram ? "predefined" : "process", line, text: format(node) };
 }
 
 export function expressionStatement(node: SyntaxNode, bindings: PythonBindings): Step {

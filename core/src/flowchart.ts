@@ -5,6 +5,7 @@ import { layout, type LayoutOptions } from "./layout/layout.ts";
 import type { Diagnostic } from "./structure.ts";
 import { renderSvg } from "./svg/render-svg.ts";
 
+export type { Drawing, Point } from "./drawing.ts";
 export type { Diagnostic } from "./structure.ts";
 export type { SyntaxNode } from "./languages/syntax-node.ts";
 export { checkCodeLength, limits } from "./limits.ts";

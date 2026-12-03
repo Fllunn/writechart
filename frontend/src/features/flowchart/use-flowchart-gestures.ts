@@ -1,11 +1,12 @@
-import {
-  moveBlocks,
-  type Drawing,
-  type DrawingViewport,
-  type Point,
-} from "@writechart/core/flowchart";
+import type { Drawing, Point } from "@writechart/core/flowchart";
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
-import type { CommitMove } from "./use-flowchart";
+
+type DrawingViewport = Pick<DOMRectReadOnly, "x" | "y" | "width" | "height">;
+
+interface MoveActions {
+  moveBlocks(drawing: Drawing, ids: ReadonlySet<string>, delta: Point): Drawing | null;
+  commitMove(previous: Drawing, next: Drawing, ids: ReadonlySet<string>): void;
+}
 
 interface GestureBase {
   readonly pointerId: number;
@@ -17,6 +18,7 @@ interface GestureBase {
 
 interface Drag extends GestureBase {
   readonly kind: "drag";
+  readonly actions: MoveActions;
   readonly ids: ReadonlySet<string>;
   readonly viewport: DrawingViewport;
   readonly pixelWidth: number;
@@ -81,7 +83,7 @@ function moveTo(drag: Drag, pointer: Point): void {
   if (pointer.x === drag.processed.x && pointer.y === drag.processed.y) return;
   drag.processed = pointer;
   const point = inDrawing(drag.inverse, pointer);
-  const next = moveBlocks(drag.drawing, drag.ids, {
+  const next = drag.actions.moveBlocks(drag.drawing, drag.ids, {
     x: point.x - drag.origin.x,
     y: point.y - drag.origin.y,
   });
@@ -132,9 +134,9 @@ export function useFlowchartGestures(
   drawing: Drawing | null,
   revision: number | null,
   stale: boolean,
-  commitMove?: CommitMove,
+  actions?: MoveActions,
 ) {
-  const active = commitMove && !stale ? drawing : null;
+  const active = actions && !stale ? drawing : null;
   const gesture = useRef<Gesture | null>(null);
   const [selection, setSelection] = useState<{
     readonly revision: number | null;
@@ -172,7 +174,14 @@ export function useFlowchartGestures(
   }, [clearGesture]);
 
   function onPointerDown(event: PointerEvent<HTMLElement>): void {
-    if (!active || gesture.current || event.pointerType !== "mouse" || event.button !== 0) return;
+    if (
+      !active ||
+      !actions ||
+      gesture.current ||
+      event.pointerType !== "mouse" ||
+      event.button !== 0
+    )
+      return;
     const svg = event.currentTarget.querySelector("svg");
     const inverse = svg?.getScreenCTM()?.inverse();
     if (!svg || !inverse) return;
@@ -201,6 +210,7 @@ export function useFlowchartGestures(
       gesture.current = {
         ...base,
         kind: "drag",
+        actions,
         ids,
         viewport: currentViewport(svg, active),
         pixelWidth: svg.getBoundingClientRect().width,
@@ -249,7 +259,7 @@ export function useFlowchartGestures(
       const pointer = clientPoint(event);
       if (current.kind === "drag") {
         moveTo(current, pointer);
-        commitMove?.(current.drawing, current.last, current.ids);
+        current.actions.commitMove(current.drawing, current.last, current.ids);
       } else {
         setSelection({ revision, ids: selectionFrame(current, pointer)?.ids ?? noSelection });
       }
