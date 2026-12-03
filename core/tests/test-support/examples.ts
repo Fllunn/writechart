@@ -35,6 +35,30 @@ export const scenarioExamples: Readonly<Record<string, string>> = {
   "direction-mark": 'print("ab\u202Ecd")\n',
 };
 
+// Примеры для новых проверок раскладки. Эталонные SVG появятся после визуальной сверки с Draw.io.
+export const pythonLoopsAndFunctionsExamples = {
+  numericFor: "for i in range(6):\n    print(i)\nprint(7)",
+  forElse: [
+    "for name in names:",
+    '    if name != "Маша":',
+    "        continue",
+    '    print("Нашли")',
+    "    break",
+    "else:",
+    '    print("Не нашли")',
+    'print("После")',
+  ].join("\n"),
+  subprograms: [
+    "def inc(x):",
+    "    return x + 1",
+    "def walk(x):",
+    "    if x < 0:",
+    "        return",
+    "    walk(x - 1)",
+    "y = inc(x)",
+  ].join("\n"),
+};
+
 // \u0422\u0438\u043F\u0438\u0447\u043D\u044B\u0435 \u043B\u0430\u0431\u043E\u0440\u0430\u0442\u043E\u0440\u043D\u044B\u0435 (\u043F\u043E \u043F\u0440\u043E\u0441\u044C\u0431\u0435 \u0447\u0435\u043B\u043E\u0432\u0435\u043A\u0430 22.11.2026): \u0447\u0435\u043B\u043E\u0432\u0435\u043A \u0441\u0432\u0435\u0440\u044F\u0435\u0442 \u044D\u0442\u0430\u043B\u043E\u043D\u044B \u0433\u043B\u0430\u0437\u0430\u043C\u0438 \u0441\u043E \u0441\u0432\u043E\u0438\u043C\u0438 \u0441\u0445\u0435\u043C\u0430\u043C\u0438.
 export const labExamples: Readonly<Record<string, string>> = {
   "lab-digit-sum": `n = int(input("\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0447\u0438\u0441\u043B\u043E: "))

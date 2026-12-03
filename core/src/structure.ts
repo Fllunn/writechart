@@ -36,6 +36,27 @@ export interface WhileStep extends StepBase {
   readonly body: readonly Step[];
 }
 
+export interface ForStep extends StepBase {
+  readonly kind: "for";
+  readonly target: string;
+  readonly iterable: string;
+  readonly text: Text;
+  readonly body: readonly Step[];
+  readonly else: readonly Step[];
+  /** Первая строка для заглушки до реализации раскладки for. */
+  readonly firstLine: string;
+}
+
+export interface TransferStep extends StepBase {
+  readonly kind: "break" | "continue" | "return";
+  /** Строка начала цикла или определения функции, к которому относится переход. */
+  readonly targetLine: number;
+  /** Выражение после return. Для перехода без значения текст пустой. */
+  readonly text: Text;
+  /** Первая строка для заглушки до реализации линий перехода. */
+  readonly firstLine: string;
+}
+
 /** Конструкция, которой нет в этой версии: блок с первой строкой кода, без тела. */
 export interface UnsupportedStep extends StepBase {
   readonly kind: "unsupported";
@@ -44,10 +65,24 @@ export interface UnsupportedStep extends StepBase {
   readonly firstLine: string;
 }
 
-export type Step = ProcessStep | InputStep | OutputStep | IfStep | WhileStep | UnsupportedStep;
+export type Step =
+  | ProcessStep
+  | InputStep
+  | OutputStep
+  | IfStep
+  | WhileStep
+  | ForStep
+  | TransferStep
+  | UnsupportedStep;
+
+export interface Subprogram extends StepBase {
+  readonly signature: string;
+  readonly body: readonly Step[];
+}
 
 export interface Program {
   readonly body: readonly Step[];
+  readonly subprograms?: readonly Subprogram[];
 }
 
 /** Ошибка или предупреждение для пользователя. */

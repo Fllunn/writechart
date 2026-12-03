@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { flowchart } from "../../src/flowchart.ts";
 import { convertPython } from "../../src/languages/python.ts";
 import type { Step } from "../../src/structure.ts";
 import { parsePython } from "../test-support/parse-python.ts";
@@ -30,6 +31,13 @@ function outline(steps: readonly Step[]): unknown[] {
         };
       case "while":
         return { while: plainText(step.condition), body: outline(step.body) };
+      case "for":
+        return { for: plainText(step.text), body: outline(step.body), else: outline(step.else) };
+      case "break":
+      case "continue":
+        return { [step.kind]: step.targetLine };
+      case "return":
+        return { return: plainText(step.text), targetLine: step.targetLine };
       case "unsupported":
         return { unsupported: step.firstLine };
     }
@@ -151,23 +159,171 @@ describe("цикл", () => {
   });
 });
 
-describe("неподдерживаемые конструкции", () => {
-  test("цикл for: блок с первой строкой, тело не нарисовано, предупреждение, соседи на месте", async () => {
+describe("цикл for", () => {
+  test("сохраняет тело цикла и соседние шаги", async () => {
     const result = await convert("s = 0\nfor i in range(n):\n    print(i)\nprint(s)");
     if (!result.ok) throw new Error("ошибка");
     expect(outline(result.program.body)).toEqual([
       { process: "s = 0" },
-      { unsupported: "for i in range(n):" },
+      { for: "i in range(n)", body: [{ output: "Вывод: i" }], else: [] },
       { output: "Вывод: s" },
     ]);
-    expect(result.warnings.map((w) => w.message)).toEqual(["Строка 2: for пока не поддерживается"]);
+  });
+
+  test("сохраняет распаковку, выражение, тело и else", async () => {
+    const [step] = await body(
+      "for key, value in settings.items():\n    print(key)\nelse:\n    print(0)",
+    );
+    expect(step).toMatchObject({
+      kind: "for",
+      target: "key, value",
+      iterable: "settings.items()",
+    });
+    if (step?.kind !== "for") throw new Error("ожидается for");
+    expect(outline([step])).toEqual([
+      {
+        for: "key, value in settings.items()",
+        body: [{ output: "Вывод: key" }],
+        else: [{ output: "Вывод: 0" }],
+      },
+    ]);
   });
 
   test.each([
-    ["def f(x):\n    return x", "def"],
+    ["range(6)", "i от 0 до 5, шаг 1"],
+    ["((range)(6))", "i от 0 до 5, шаг 1"],
+    ["range(2, 8, 2)", "i от 2 до 6, шаг 2"],
+    ["range(6, -1, -2)", "i от 6 до 0, шаг -2"],
+    ["range((-0x3), +2, 0b10)", "i от -3 до 1, шаг 2"],
+    [
+      "range(9_007_199_254_740_993, 9_007_199_254_740_996, 2)",
+      "i от 9007199254740993 до 9007199254740995, шаг 2",
+    ],
+    ["range(0)", "i in range(0)"],
+    ["range(2, 8, -2)", "i in range(2, 8, -2)"],
+    ["range(2, 8, 0)", "i in range(2, 8, 0)"],
+    ["range(n)", "i in range(n)"],
+    ["range(i for i in items)", "i in range(i for i in items)"],
+    ["sequence.range(6)", "i in sequence.range(6)"],
+  ])("%s → %s", async (iterable, heading) => {
+    expect(await steps(`for i in ${iterable}:\n    pass`)).toEqual([
+      { for: heading, body: [], else: [] },
+    ]);
+  });
+
+  test("сохраняет вызов при переопределении range", async () => {
+    expect(
+      await steps("from helpers import values as range\nfor i in range(6):\n    pass"),
+    ).toEqual([{ for: "i in range(6)", body: [], else: [] }]);
+  });
+});
+
+describe("подпрограммы и переходы", () => {
+  test("сохраняет отдельные тела и привязывает возвраты к своим функциям", async () => {
+    const result = await convert(
+      [
+        "s = 0",
+        "def outer(a):",
+        "    def inner(b):",
+        "        return b + 1",
+        "    if a:",
+        "        return",
+        "    return inner(a)",
+        "y = outer(s)",
+      ].join("\n"),
+    );
+    if (!result.ok) throw new Error("ожидается результат разбора");
+    expect(outline(result.program.body)).toEqual([
+      { process: "s = 0" },
+      { process: "y = outer(s)" },
+    ]);
+    expect(
+      result.program.subprograms?.map((part) => ({
+        ...part,
+        body: outline(part.body),
+      })),
+    ).toEqual([
+      {
+        line: 2,
+        signature: "outer(a)",
+        body: [
+          { if: "a", then: [{ return: "", targetLine: 2 }], else: [] },
+          { return: "inner(a)", targetLine: 2 },
+        ],
+      },
+      { line: 3, signature: "inner(b)", body: [{ return: "b + 1", targetLine: 3 }] },
+    ]);
+    expect(result.warnings).toEqual([]);
+  });
+
+  test("выделяет тело функции с декоратором", async () => {
+    const result = await convert("@decorate\ndef inc(x=1):\n    return x + 1");
+    if (!result.ok) throw new Error("ожидается результат разбора");
+    expect(result.program.body).toEqual([]);
+    expect(result.program.subprograms).toMatchObject([{ line: 2, signature: "inc(x=1)" }]);
+    expect(result.warnings).toEqual([]);
+  });
+
+  test("привязывает переходы к ближайшему циклу, в том числе из else внутреннего цикла", async () => {
+    const code = [
+      "while ready:",
+      "    for item in items:",
+      "        if item:",
+      "            break",
+      "        continue",
+      "    else:",
+      "        break",
+      "    continue",
+    ].join("\n");
+    expect(await steps(code)).toEqual([
+      {
+        while: "ready",
+        body: [
+          {
+            for: "item in items",
+            body: [{ if: "item", then: [{ break: 2 }], else: [] }, { continue: 2 }],
+            else: [{ break: 1 }],
+          },
+          { continue: 1 },
+        ],
+      },
+    ]);
+  });
+
+  test("для допустимых break и continue строится SVG без предупреждений", async () => {
+    const root = await parsePython("while ready:\n    if done:\n        break\n    continue");
+    const result = flowchart(root);
+    expect(result.svg).toContain("<svg");
+    expect(result.errors).toEqual([]);
+    expect(result.warnings).toEqual([]);
+  });
+
+  test.each([
+    ["break", 1, "break вне цикла"],
+    ["\ncontinue", 2, "continue вне цикла"],
+    ["x = 1\nreturn x", 2, "return вне функции"],
+    ["while ready:\n    def inner():\n        break", 3, "break вне цикла"],
+    [
+      "def outer():\n    while ready:\n        def inner():\n            continue",
+      4,
+      "continue вне цикла",
+    ],
+    ["for x in xs:\n    pass\nelse:\n    break", 4, "break вне цикла"],
+    ["def outer():\n    class Inner:\n        return", 3, "return вне функции"],
+    ["with lock:\n    continue", 2, "continue вне цикла"],
+  ])("%j → построчная ошибка без SVG", async (code, line, message) => {
+    const result = flowchart(await parsePython(code));
+    expect(result).toEqual({
+      svg: null,
+      warnings: [],
+      errors: [{ line, message: `Строка ${line}: ${message}` }],
+    });
+  });
+});
+
+describe("неподдерживаемые конструкции", () => {
+  test.each([
     ["class A:\n    pass", "class"],
-    ["while True:\n    break", "break"],
-    ["while True:\n    continue", "continue"],
     ["try:\n    x = 1\nexcept E:\n    x = 2", "try"],
     ["with open(f) as g:\n    x = 1", "with"],
     ["match x:\n    case 1:\n        y = 1", "match"],
@@ -176,12 +332,54 @@ describe("неподдерживаемые конструкции", () => {
     const result = await convert(code);
     if (!result.ok) throw new Error(result.errors.map((e) => e.message).join("\n"));
     expect(result.warnings.map((w) => w.message)).toContain(
-      `Строка ${code.startsWith("while True") ? 2 : 1}: ${keyword} пока не поддерживается`,
+      `Строка 1: ${keyword} пока не поддерживается`,
     );
   });
+});
 
-  test("return на верхнем уровне — тоже блок с пометкой", async () => {
-    expect(await steps("return 1")).toEqual([{ unsupported: "return 1" }]);
+describe("вызовы функций", () => {
+  test.each([
+    ["def inc(x):\n    return x + 1\ny = inc(x)", "y = inc(x)"],
+    ["from math import sqrt as root\ny = root(x)", "y = root(x)"],
+    ["import math\ny = math.sqrt(x)", "y = math.sqrt(x)"],
+    ["obj.method(x)", "obj.method(x)"],
+    ["y = foo(x)", "y = foo(x)"],
+    ["def len(items):\n    return 0\nn = len(items)", "n = len(items)"],
+  ])("%j рисуется предопределённым процессом", async (code, text) => {
+    expect(await body(code)).toMatchObject([
+      { kind: "predefined", text: [{ kind: "text", text }] },
+    ]);
+  });
+
+  test("встроенные вызовы сохраняют обычные блоки процесса и данных", async () => {
+    expect(
+      await steps('n = len(items)\nx = int(text)\nvalue = int(input("Число: "))\nprint(value)'),
+    ).toEqual([
+      { process: "n = len(items)" },
+      { process: "x = int(text)" },
+      { input: "Ввод value" },
+      { output: "Вывод: value" },
+    ]);
+  });
+
+  test("вызов вычисляется перед ромбом, который использует результат", async () => {
+    const [call, decision] = await body("if check(x):\n    print(x)");
+    expect(call).toMatchObject({ kind: "predefined" });
+    expect(call && "text" in call && plainText(call.text)).toContain("check(x)");
+    if (decision?.kind !== "if") throw new Error("ожидается ромб после вызова");
+    expect(plainText(decision.condition)).not.toContain("check(x)");
+  });
+
+  test("подпроцессы вычисляются в порядке от вложенного вызова к внешнему и выводу", async () => {
+    const result = await body("print(transform(read_value(x)))");
+    expect(result.map((step) => step.kind)).toEqual(["predefined", "predefined", "output"]);
+    const [inner, outer, output] = result.map((step) =>
+      "text" in step ? plainText(step.text) : "",
+    );
+    expect(inner).toContain("read_value(x)");
+    expect(outer).toContain("transform(");
+    expect(outer).not.toContain("read_value(");
+    expect(output).not.toContain("transform(");
   });
 });
 

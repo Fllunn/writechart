@@ -1,0 +1,6 @@
+.flowchart-can-move g[data-block-id],
+.flowchart-moving {
+  cursor:
+    url("./move-cursor.svg") 12 12,
+    move;
+}

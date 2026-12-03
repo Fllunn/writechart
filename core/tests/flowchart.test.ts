@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { flowchart } from "../src/flowchart.ts";
 import { layout } from "../src/layout/layout.ts";
 import { renderSvg } from "../src/svg/render-svg.ts";
+import { pythonLoopsAndFunctionsExamples } from "./test-support/examples.ts";
 import { parsePython } from "./test-support/parse-python.ts";
 
 async function build(code: string) {
@@ -17,6 +18,16 @@ async function svgOf(code: string): Promise<string> {
 /** Текстовые фрагменты сгенерированного SVG, соединённые без разделителей. */
 const textContent = (svg: string) =>
   Array.from(svg.matchAll(/>([^<>]+)</g), ([, text]) => text).join("");
+
+function outlineFor(svg: string, label: string): string {
+  const blocks = svg.matchAll(
+    /<g data-block-id="[^"]+"><g [^>]+>([^]*?)<\/g><g [^>]+>([^]*?)<\/g><\/g>/g,
+  );
+  for (const [, outline = "", text = ""] of blocks) {
+    if (textContent(text) === label) return outline;
+  }
+  throw new Error(`В SVG нет блока «${label}»`);
+}
 
 const allowedElements = new Set(["svg", "g", "rect", "path", "polygon", "text", "tspan"]);
 
@@ -123,10 +134,45 @@ describe("flowchart", () => {
   });
 
   test("неподдерживаемая конструкция — схема и предупреждение", async () => {
-    const result = await build("x = 1\nfor i in range(n):\n    print(i)");
+    const result = await build("x = 1\nwith open(path) as file:\n    print(file)");
     expect(textContent(result.svg ?? "")).toMatch(/пока не\s*поддерживается/);
     expect(result.svg).toContain('stroke-dasharray="');
-    expect(result.warnings.map((w) => w.message)).toEqual(["Строка 2: for пока не поддерживается"]);
+    expect(result.warnings.map((w) => w.message)).toEqual([
+      "Строка 2: with пока не поддерживается",
+    ]);
+  });
+});
+
+describe("SVG циклов и подпрограмм", () => {
+  test("for рисуется одним шестиугольником без заглушки", async () => {
+    const result = await build(pythonLoopsAndFunctionsExamples.numericFor);
+    expect(result.warnings).toEqual([]);
+    const loop = outlineFor(result.svg ?? "", "i от 0 до 5, шаг 1");
+    const polygons = [...loop.matchAll(/<polygon\b[^>]*\bpoints="([^"]+)"/g)];
+    expect(polygons).toHaveLength(1);
+    expect(polygons[0]?.[1]?.trim().split(/\s+/)).toHaveLength(6);
+  });
+
+  test("предопределённый процесс содержит две внутренние вертикали", async () => {
+    const outline = outlineFor(await svgOf("y = inc(x)"), "y = inc(x)");
+    const paths = [...outline.matchAll(/<path\b[^>]*\bd="([^"]+)"/g)].map((match) => match[1]);
+    const sides = paths.flatMap((path) => [
+      ...(path ?? "").matchAll(/M\s*([\d.]+)[\s,]+[\d.]+\s*(?:V\s*[\d.]+|L\s*\1[\s,]+[\d.]+)/g),
+    ]);
+    expect(new Set(sides.map((side) => side[1])).size).toBe(2);
+  });
+
+  test("две подпрограммы имеют отдельные терминаторы и уникальные блоки в одном SVG", async () => {
+    const svg = await svgOf(pythonLoopsAndFunctionsExamples.subprograms);
+    const labels = [...svg.matchAll(/<text\b[^>]*>([^<]*)<\/text>/g)].map((match) => match[1]);
+    expect(labels.filter((label) => label === "Начало")).toHaveLength(3);
+    expect(labels.filter((label) => label === "Конец")).toHaveLength(3);
+    expect(labels).toContain("inc(x)");
+    expect(labels).toContain("walk(x)");
+    expect(labels).toContain("y = inc(x)");
+    expect(labels).toContain("walk(x - 1)");
+    const ids = [...svg.matchAll(/data-block-id="([^"]+)"/g)].map((match) => match[1]);
+    expect(ids).toHaveLength(new Set(ids).size);
   });
 });
 

@@ -1,6 +1,6 @@
 // Дерево разбора Python (tree-sitter-python) → структура программы.
 import { checkCodeLength, limitMessages, limits } from "../limits.ts";
-import type { Diagnostic, Program, Step } from "../structure.ts";
+import type { Diagnostic, ForStep, Program, Step, Subprogram, TransferStep } from "../structure.ts";
 import { joinText, joinWith, type Text } from "../text.ts";
 import { assignment, augmentedAssignment, expression, printArguments } from "./notation.ts";
 import { field, type SyntaxNode } from "./syntax-node.ts";
@@ -19,17 +19,18 @@ const skipped = new Set([
 ]);
 
 const keywords: Readonly<Record<string, string>> = {
-  for_statement: "for",
-  function_definition: "def",
   class_definition: "class",
   decorated_definition: "def",
-  return_statement: "return",
-  break_statement: "break",
-  continue_statement: "continue",
   try_statement: "try",
   with_statement: "with",
   match_statement: "match",
 };
+
+const transferKinds = new Map<string, TransferStep["kind"]>([
+  ["break_statement", "break"],
+  ["continue_statement", "continue"],
+  ["return_statement", "return"],
+]);
 
 /** Слова составных конструкций: без `:` после них tree-sitter даёт только `ERROR` (design, решение 7). */
 const compoundKeywords = new Set([
@@ -50,6 +51,9 @@ class LimitError extends Error {}
 
 interface Context {
   readonly warnings: Diagnostic[];
+  readonly subprograms: Subprogram[];
+  readonly transferTargets: ReadonlyMap<string, number>;
+  readonly canFormatBuiltinRange: () => boolean;
   blocks: number;
 }
 
@@ -58,6 +62,8 @@ const at = (line: number, message: string): Diagnostic => ({
   line,
   message: `Строка ${line}: ${message}`,
 });
+const firstLine = (node: SyntaxNode): string => (node.text.split("\n")[0] ?? "").trim();
+const locationKey = ({ startPosition: { row, column } }: SyntaxNode): string => `${row}:${column}`;
 
 function containsInputCall(node: SyntaxNode): boolean {
   if (node.type === "call" && node.childForFieldName("function")?.text === "input") return true;
@@ -82,7 +88,7 @@ function outputText(call: SyntaxNode): Text {
 function unsupported(node: SyntaxNode, keyword: string, context: Context): Step {
   const line = lineOf(node);
   context.warnings.push(at(line, `${keyword} пока не поддерживается`));
-  return { kind: "unsupported", line, keyword, firstLine: (node.text.split("\n")[0] ?? "").trim() };
+  return { kind: "unsupported", line, keyword, firstLine: firstLine(node) };
 }
 
 function expressionStatement(node: SyntaxNode): Step {
@@ -110,8 +116,8 @@ function expressionStatement(node: SyntaxNode): Step {
   return { kind: "process", line, text: expression(inner) };
 }
 
-function countBlock(context: Context): void {
-  context.blocks += 1;
+function countBlocks(context: Context, count = 1): void {
+  context.blocks += count;
   if (context.blocks + 2 > limits.blocks) throw new LimitError(limitMessages.blocks);
 }
 
@@ -124,7 +130,7 @@ function ifStatement(node: SyntaxNode, depth: number, context: Context): Step {
     if (clause.type === "else_clause") {
       otherwise = block(field(clause, "body"), depth + 1, context);
     } else {
-      countBlock(context);
+      countBlocks(context);
       otherwise = [
         {
           kind: "if",
@@ -145,14 +151,140 @@ function ifStatement(node: SyntaxNode, depth: number, context: Context): Step {
   };
 }
 
+function unwrapParentheses(node: SyntaxNode): SyntaxNode {
+  let current = node;
+  while (current.type === "parenthesized_expression") {
+    const inner = current.namedChildren.find((child) => child.type !== "comment");
+    if (!inner) break;
+    current = inner;
+  }
+  return current;
+}
+
+const isRangeName = (node: SyntaxNode | null | undefined): boolean =>
+  node?.type === "identifier" && node.text === "range";
+
+/** Не раскрываем диапазон, если имя используется вне прямого вызова или есть импорт со звёздочкой. */
+function canFormatBuiltinRange(root: SyntaxNode): boolean {
+  const pending = [root];
+  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+    if (node.type === "wildcard_import" || isRangeName(node)) return false;
+    const children = node.namedChildren;
+    const callee = node.type === "call" ? children[0] : undefined;
+    const directRangeCall = callee !== undefined && isRangeName(unwrapParentheses(callee));
+    for (const child of directRangeCall ? children.slice(1) : children) pending.push(child);
+  }
+  return true;
+}
+
+const integerLiteral = /^(?:[0-9]+|0x[0-9a-f]+|0o[0-7]+|0b[01]+)$/i;
+
+function readInteger(node: SyntaxNode): bigint | undefined {
+  let sign = 1n;
+  let current = unwrapParentheses(node);
+  while (current.type === "unary_operator") {
+    const operator = field(current, "operator").text;
+    if (operator !== "+" && operator !== "-") return undefined;
+    if (operator === "-") sign = -sign;
+    current = unwrapParentheses(field(current, "argument"));
+  }
+  if (current.type !== "integer") return undefined;
+  const digits = current.text.replaceAll("_", "");
+  return integerLiteral.test(digits) ? sign * BigInt(digits) : undefined;
+}
+
+function rangeHeading(target: string, iterable: SyntaxNode): string | undefined {
+  const call = unwrapParentheses(iterable);
+  if (call.type !== "call" || !isRangeName(unwrapParentheses(field(call, "function")))) {
+    return undefined;
+  }
+  const argumentsNode = field(call, "arguments");
+  if (argumentsNode.type !== "argument_list") return undefined;
+  const args = argumentsNode.namedChildren.filter((child) => child.type !== "comment");
+  if (args.length < 1 || args.length > 3) return undefined;
+  const [first, second, third] = args.map(readInteger);
+  const start = args.length === 1 ? 0n : first;
+  const stop = args.length === 1 ? first : second;
+  const step = args.length === 3 ? third : 1n;
+  if (start === undefined || stop === undefined || step === undefined || step === 0n) {
+    return undefined;
+  }
+
+  const forward = step > 0n;
+  const distance = forward ? stop - start : start - stop;
+  if (distance <= 0n) return undefined;
+  const last = start + ((distance - 1n) / (forward ? step : -step)) * step;
+  return `${target} от ${start} до ${last}, шаг ${step}`;
+}
+
+function forStatement(node: SyntaxNode, depth: number, context: Context): ForStep {
+  const line = lineOf(node);
+  const target = field(node, "left").text;
+  const iterable = field(node, "right");
+  const alternative = node.childForFieldName("alternative");
+  const numericHeading = context.canFormatBuiltinRange()
+    ? rangeHeading(target, iterable)
+    : undefined;
+
+  // Пока раскладка показывает заглушку, сохраняем предупреждение только о самом цикле.
+  context.warnings.push(at(line, "for пока не поддерживается"));
+  const nested = { ...context, warnings: [] };
+  const body = block(field(node, "body"), depth + 1, nested);
+  const otherwise = alternative ? block(field(alternative, "body"), depth + 1, nested) : [];
+  context.blocks = nested.blocks;
+
+  return {
+    kind: "for",
+    line,
+    target,
+    iterable: iterable.text,
+    text: joinText(numericHeading ?? `${target} in ${iterable.text}`),
+    body,
+    else: otherwise,
+    firstLine: firstLine(node),
+  };
+}
+
+function subprogram(node: SyntaxNode, depth: number, context: Context): void {
+  countBlocks(context, 2);
+  const signature = field(node, "name").text + field(node, "parameters").text;
+  // Предупреждения тела будут видны вместе со схемой подпрограммы.
+  const nested = { ...context, warnings: [] };
+  const body = block(field(node, "body"), depth + 1, nested);
+  context.blocks = nested.blocks;
+  context.subprograms.push({ line: lineOf(node), signature, body });
+}
+
 function statement(node: SyntaxNode, depth: number, context: Context): Step | undefined {
   if (skipped.has(node.type)) return undefined;
-  countBlock(context);
+  const definition = node.type === "decorated_definition" ? field(node, "definition") : node;
+  if (definition.type === "function_definition") {
+    subprogram(definition, depth, context);
+    return undefined;
+  }
+  countBlocks(context);
+  const transferKind = transferKinds.get(node.type);
+  if (transferKind) {
+    const targetLine = context.transferTargets.get(locationKey(node));
+    if (targetLine === undefined) throw new Error("У перехода нет цели");
+    const value = node.namedChildren.find((child) => child.type !== "comment");
+    return {
+      kind: transferKind,
+      line: lineOf(node),
+      targetLine,
+      text: value ? expression(value) : [],
+      firstLine: firstLine(node),
+    };
+  }
   switch (node.type) {
     case "expression_statement":
       return expressionStatement(node);
     case "if_statement":
       return ifStatement(node, depth, context);
+    case "for_statement":
+      return node.children.some((child) => child.type === "async")
+        ? unsupported(node, "for", context)
+        : forStatement(node, depth, context);
     case "while_statement":
       if (node.childForFieldName("alternative")) return unsupported(node, "while … else", context);
       return {
@@ -236,20 +368,54 @@ function syntaxErrors(root: SyntaxNode): Diagnostic[] {
   return [...byLine].sort(([a], [b]) => a - b).map(([line, message]) => at(line, message));
 }
 
-/** Tree-sitter допускает пустое тело составной конструкции без ошибки разбора. */
-function emptyBodyErrors(root: SyntaxNode): Diagnostic[] {
+interface ControlScope {
+  readonly loopLine?: number;
+  readonly functionLine?: number;
+}
+
+/** Контекст тела. У else цикла остаётся контекст окружающего блока. */
+function bodyScope(node: SyntaxNode, scope: ControlScope): ControlScope {
+  switch (node.type) {
+    case "function_definition":
+      return { functionLine: lineOf(node) };
+    case "class_definition":
+      return {};
+    case "for_statement":
+    case "while_statement":
+      return { ...scope, loopLine: lineOf(node) };
+    default:
+      return scope;
+  }
+}
+
+/** Проверки, для которых tree-sitter может вернуть дерево без синтаксической ошибки. */
+function inspectProgram(root: SyntaxNode) {
   const diagnostics: Diagnostic[] = [];
-  const pending = [root];
-  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
-    for (const child of node.namedChildren) {
-      if (child.type === "block" && child.namedChildren.every((part) => part.type === "comment")) {
-        diagnostics.push(at(lineOf(node), "ожидается команда с отступом"));
+  const transferTargets = new Map<string, number>();
+  const pending: { node: SyntaxNode; scope: ControlScope }[] = [{ node: root, scope: {} }];
+  for (let item = pending.pop(); item !== undefined; item = pending.pop()) {
+    const { node, scope } = item;
+    const kind = transferKinds.get(node.type);
+    if (kind) {
+      const target = kind === "return" ? scope.functionLine : scope.loopLine;
+      if (target === undefined) {
+        const area = kind === "return" ? "функции" : "цикла";
+        diagnostics.push(at(lineOf(node), `${kind} вне ${area}`));
       } else {
-        pending.push(child);
+        transferTargets.set(locationKey(node), target);
       }
     }
+    for (const child of node.namedChildren.toReversed()) {
+      const isBlock = child.type === "block";
+      if (isBlock && child.namedChildren.every((part) => part.type === "comment")) {
+        diagnostics.push(at(lineOf(node), "ожидается команда с отступом"));
+        continue;
+      }
+      pending.push({ node: child, scope: isBlock ? bodyScope(node, scope) : scope });
+    }
   }
-  return diagnostics.sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
+  diagnostics.sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
+  return { diagnostics, transferTargets };
 }
 
 /** Структура программы по корню дерева `module`, или ошибки: синтаксис, лимиты. */
@@ -257,12 +423,21 @@ export function convertPython(root: SyntaxNode): PythonResult {
   const tooLong = checkCodeLength(root.text);
   if (tooLong) return { ok: false, errors: [{ message: tooLong }] };
   if (root.hasError) return { ok: false, errors: syntaxErrors(root) };
-  const errors = emptyBodyErrors(root);
-  if (errors.length > 0) return { ok: false, errors };
-  const context: Context = { warnings: [], blocks: 0 };
+  const { diagnostics, transferTargets } = inspectProgram(root);
+  if (diagnostics.length > 0) return { ok: false, errors: diagnostics };
+  let builtinRange: boolean | undefined;
+  const context: Context = {
+    warnings: [],
+    subprograms: [],
+    transferTargets,
+    blocks: 0,
+    canFormatBuiltinRange: () => (builtinRange ??= canFormatBuiltinRange(root)),
+  };
   try {
     const body = block(root, 0, context);
-    return { ok: true, program: { body }, warnings: context.warnings };
+    const subprograms = context.subprograms.sort((a, b) => a.line - b.line);
+    const program = subprograms.length > 0 ? { body, subprograms } : { body };
+    return { ok: true, program, warnings: context.warnings };
   } catch (error) {
     if (error instanceof LimitError) return { ok: false, errors: [{ message: error.message }] };
     throw error;

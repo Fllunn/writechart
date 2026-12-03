@@ -47,6 +47,37 @@ test.describe("схема на главной", () => {
     );
   });
 
+  test("показывает тело for и ветку else", async ({ page }) => {
+    await page
+      .getByRole("textbox", { name: "Код программы" })
+      .fill(
+        [
+          "for name in names:",
+          '    if name == "Маша":',
+          '        print("Нашли")',
+          "        break",
+          "else:",
+          '    print("Не нашли")',
+        ].join("\n"),
+      );
+    const chart = page.getByRole("figure", { name: "Блок-схема" });
+    await expect(chart.getByText("name in names", { exact: true })).toBeVisible();
+    await expect(chart.getByText("Вывод: «Нашли»", { exact: true })).toBeVisible();
+    await expect(chart.getByText("Вывод: «Не нашли»", { exact: true })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Предупреждения" })).toBeHidden();
+  });
+
+  test("показывает вызов и отдельную схему подпрограммы", async ({ page }) => {
+    await page
+      .getByRole("textbox", { name: "Код программы" })
+      .fill("def inc(x):\n    return x + 1\ny = inc(x)");
+    const chart = page.getByRole("figure", { name: "Блок-схема" });
+    await expect(chart.getByText("y = inc(x)", { exact: true })).toBeVisible();
+    await expect(chart.getByText("inc(x)", { exact: true })).toBeVisible();
+    await expect(chart.getByText("Возврат x + 1", { exact: true })).toBeVisible();
+    await expect(chart.getByText("Конец", { exact: true })).toHaveCount(2);
+  });
+
   test("HTML в коде виден текстом и не исполняется", async ({ page }) => {
     const dialogs: string[] = [];
     page.on("dialog", (dialog) => {

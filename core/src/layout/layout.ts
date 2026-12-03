@@ -132,23 +132,29 @@ const line = (points: Point[], from?: string, to?: string, exit?: ExitLabel): Dr
 
 const unsupportedMark = "пока не поддерживается";
 
-/** Простой шаг: один блок процесса или данных, без вложенных шагов. */
-type SimpleStep = Extract<Step, { kind: "process" | "input" | "output" | "unsupported" }>;
+/** Простой шаг раскладки: один блок процесса или данных. */
+type PlaceholderStep = Extract<
+  Step,
+  { kind: "unsupported" | "for" | "break" | "continue" | "return" }
+>;
+type SimpleStep = Extract<Step, { kind: "process" | "input" | "output" }> | PlaceholderStep;
 type DecisionStep = Extract<Step, { kind: "if" | "while" }>;
 
+const isPlaceholder = (step: Step): step is PlaceholderStep =>
+  step.kind === "unsupported" ||
+  step.kind === "for" ||
+  step.kind === "break" ||
+  step.kind === "continue" ||
+  step.kind === "return";
+
 const isSimple = (step: Step): step is SimpleStep =>
-  step.kind === "process" ||
-  step.kind === "input" ||
-  step.kind === "output" ||
-  step.kind === "unsupported";
+  step.kind === "process" || step.kind === "input" || step.kind === "output" || isPlaceholder(step);
 
 const simpleKind = (step: SimpleStep): "process" | "data" =>
   step.kind === "input" || step.kind === "output" ? "data" : "process";
 
 const simpleText = (step: SimpleStep): Text =>
-  step.kind === "unsupported"
-    ? joinText(step.firstLine, [{ kind: "break" }], unsupportedMark)
-    : step.text;
+  isPlaceholder(step) ? joinText(step.firstLine, [{ kind: "break" }], unsupportedMark) : step.text;
 
 /** Шаги одной оси. Ветка «нет» начинает собственную ось справа. */
 function* axisSteps(steps: readonly Step[]): Generator<Step> {
@@ -235,7 +241,7 @@ class Layout {
       lines,
       height: this.blockHeight,
       width: blockWidth(kind, lines, this.blockHeight, style, rules),
-      extra: { dashed: step.kind === "unsupported", sourceLine: step.line },
+      extra: { dashed: isPlaceholder(step), sourceLine: step.line },
     };
     this.#blocks.set(step, block);
     return block;

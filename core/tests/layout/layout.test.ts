@@ -5,6 +5,7 @@ import { convertPython } from "../../src/languages/python.ts";
 import { defaultLayoutOptions, layout, type LayoutOptions } from "../../src/layout/layout.ts";
 import { textFits } from "../../src/layout/symbols.ts";
 import { sampleCode } from "../../src/sample-code.ts";
+import { pythonLoopsAndFunctionsExamples } from "../test-support/examples.ts";
 import { parsePython } from "../test-support/parse-python.ts";
 
 async function drawingOf(code: string, options?: Partial<LayoutOptions>): Promise<Drawing> {
@@ -56,6 +57,39 @@ function crosses(a: [Point, Point], b: [Point, Point]): boolean {
 
 const segments = (line: FlowLine) =>
   line.points.slice(1).map((point, i): [Point, Point] => [line.points[i] ?? point, point]);
+
+const samePoint = (a: Point, b: Point) => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6;
+
+/** Ищет первые фигуры по направлению линий, включая стыки в середине отрезка. */
+function nextShapes(drawing: Drawing, first: FlowLine): string[] {
+  const targets = new Set<string>();
+  const visited = new Set<FlowLine>();
+  const pending = [first];
+  for (let line = pending.pop(); line; line = pending.pop()) {
+    if (visited.has(line)) continue;
+    visited.add(line);
+    if (line.to) {
+      targets.add(line.to);
+      continue;
+    }
+    const end = last(line);
+    for (const candidate of drawing.lines) {
+      if (visited.has(candidate) || samePoint(end, last(candidate))) continue;
+      const joins = segments(candidate).some(([a, b]) => {
+        if (samePoint(end, a)) return true;
+        if (a.x === b.x && Math.abs(end.x - a.x) < 1e-6) {
+          return end.y > Math.min(a.y, b.y) && end.y < Math.max(a.y, b.y);
+        }
+        if (a.y === b.y && Math.abs(end.y - a.y) < 1e-6) {
+          return end.x > Math.min(a.x, b.x) && end.x < Math.max(a.x, b.x);
+        }
+        return false;
+      });
+      if (joins) pending.push(candidate);
+    }
+  }
+  return [...targets];
+}
 
 describe("последовательность", () => {
   test("пустая программа: «Начало», линия, «Конец»", async () => {
@@ -340,11 +374,123 @@ describe("правило стрелок — параметр", () => {
   });
 });
 
+describe("маршруты переходов", () => {
+  test("break в ветке обходит остаток тела ближайшего цикла", async () => {
+    const drawing = await drawingOf(
+      "while active:\n    while ready:\n        if done:\n            break\n        print(1)\n    print(2)\nprint(3)",
+    );
+    const decision = shape(drawing, "done");
+    expect(nextShapes(drawing, exit(drawing, decision, "да"))).toEqual([
+      shape(drawing, "Вывод: 2").id,
+    ]);
+    expect(nextShapes(drawing, exit(drawing, decision, "нет"))).toEqual([
+      shape(drawing, "Вывод: 1").id,
+    ]);
+  });
+
+  test("continue в while возвращает к вычислению вызова в условии", async () => {
+    const drawing = await drawingOf(
+      "while check(x):\n    if skip:\n        continue\n    print(x)",
+    );
+    const call = drawing.shapes.find(
+      (block) => block.kind !== "decision" && shapeText(block).includes("check(x)"),
+    );
+    if (!call) throw new Error("нет отдельного блока вызова check(x)");
+    expect(nextShapes(drawing, exit(drawing, shape(drawing, "skip"), "да"))).toEqual([call.id]);
+  });
+
+  test.each([
+    ["and", "да", "нет", "Вывод: 0"],
+    ["or", "нет", "да", "Вывод: x"],
+  ] as const)(
+    "в условии с %s вызов доступен только из нужной ветки",
+    async (operator, branchWithCall, branchWithoutCall, skippedDestination) => {
+      const drawing = await drawingOf(`if ready ${operator} check(x):\n    print(x)\nprint(0)`);
+      const decision = shape(drawing, "ready");
+      const call = drawing.shapes.find(
+        (block) => block.kind !== "decision" && shapeText(block).includes("check(x)"),
+      );
+      if (!call) throw new Error("нет отдельного блока вызова check(x)");
+      expect(nextShapes(drawing, exit(drawing, decision, branchWithCall))).toEqual([call.id]);
+      expect(nextShapes(drawing, exit(drawing, decision, branchWithoutCall))).toEqual([
+        shape(drawing, skippedDestination).id,
+      ]);
+    },
+  );
+});
+
+describe("цикл for на чертеже", () => {
+  test("первый вход сверху, возврат слева, выходы ведут в тело и за цикл", async () => {
+    const drawing = await drawingOf(pythonLoopsAndFunctionsExamples.numericFor);
+    const loop = shape(drawing, "i от 0 до 5, шаг 1");
+    const body = shape(drawing, "Вывод: i");
+    const yes = exit(drawing, loop, "да");
+    const no = exit(drawing, loop, "нет");
+    expect(directions(yes)[0]).toBe("down");
+    expect(directions(no)[0]).toBe("right");
+    expect(nextShapes(drawing, yes)).toEqual([body.id]);
+    expect(nextShapes(drawing, no)).toEqual([shape(drawing, "Вывод: 7").id]);
+    expect(
+      drawing.lines.some((line) => samePoint(last(line), { x: centerX(loop), y: loop.y })),
+    ).toBe(true);
+    expect(
+      drawing.lines.some((line) => samePoint(last(line), { x: loop.x, y: centerY(loop) })),
+    ).toBe(true);
+  });
+
+  test("нормальный выход проходит через else, а досрочный — мимо", async () => {
+    const drawing = await drawingOf(pythonLoopsAndFunctionsExamples.forElse);
+    const loop = shape(drawing, "name in names");
+    expect(nextShapes(drawing, exit(drawing, shape(drawing, "name ≠ «Маша»"), "да"))).toEqual([
+      loop.id,
+    ]);
+    expect(nextShapes(drawing, exit(drawing, loop, "нет"))).toEqual([
+      shape(drawing, "Вывод: «Не нашли»").id,
+    ]);
+    const [earlyExit] = exitsOf(drawing, shape(drawing, "Вывод: «Нашли»"));
+    if (!earlyExit) throw new Error("нет линии досрочного выхода");
+    expect(nextShapes(drawing, earlyExit)).toEqual([shape(drawing, "Вывод: «После»").id]);
+    expect(drawing.shapes.map(shapeText).join(" ")).not.toMatch(/\b(break|continue)\b/);
+    expect(gostCheck(drawing)).toEqual([]);
+  });
+
+  test("выход из вложенного for остаётся в теле внешнего цикла", async () => {
+    const drawing = await drawingOf(
+      "for i in items:\n    for j in group:\n        if done:\n            break\n        print(j)\n    print(i)\nprint(0)",
+    );
+    const afterInner = shape(drawing, "Вывод: i");
+    expect(nextShapes(drawing, exit(drawing, shape(drawing, "done"), "да"))).toEqual([
+      afterInner.id,
+    ]);
+    expect(nextShapes(drawing, exit(drawing, shape(drawing, "j in group"), "нет"))).toEqual([
+      afterInner.id,
+    ]);
+    expect(nextShapes(drawing, exit(drawing, shape(drawing, "i in items"), "нет"))).toEqual([
+      shape(drawing, "Вывод: 0").id,
+    ]);
+  });
+});
+
+describe("возвраты из подпрограмм", () => {
+  test("возврат со значением и голый return ведут к собственным терминаторам", async () => {
+    const drawing = await drawingOf(pythonLoopsAndFunctionsExamples.subprograms);
+    const ends = drawing.shapes.filter((block) => block.role === "end").sort((a, b) => a.y - b.y);
+    expect(ends).toHaveLength(3);
+    const [fromReturn] = exitsOf(drawing, shape(drawing, "Возврат x + 1"));
+    if (!fromReturn) throw new Error("нет линии от блока возврата");
+    expect(nextShapes(drawing, fromReturn)).toEqual([ends[1]?.id]);
+    expect(nextShapes(drawing, exit(drawing, shape(drawing, "x < 0"), "да"))).toEqual([
+      ends[2]?.id,
+    ]);
+    expect(gostCheck(drawing)).toEqual([]);
+  });
+});
+
 describe("неподдерживаемая конструкция", () => {
   test("процесс с пунктиром, первая строка и пометка", async () => {
-    const drawing = await drawingOf("for i in range(n):\n    print(i)");
+    const drawing = await drawingOf("with open(path) as file:\n    print(file)");
     const block = drawing.shapes.find((s) => s.dashed);
     expect(block?.kind).toBe("process");
-    expect(block && shapeText(block)).toBe("for i in range(n): пока не поддерживается");
+    expect(block && shapeText(block)).toBe("with open(path) as file: пока не поддерживается");
   });
 });
