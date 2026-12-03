@@ -71,7 +71,7 @@ function segments(line: FlowLine): [Point, Point][] {
 }
 
 /** Отрезок проходит через внутренность фигуры (касание края не считается). */
-function segmentThroughShape([p, q]: [Point, Point], shape: Shape): boolean {
+export function segmentThroughShape([p, q]: [Point, Point], shape: Shape): boolean {
   const [left, right] = [shape.x + epsilon, shape.x + shape.width - epsilon];
   const [top, bottom] = [shape.y + epsilon, shape.y + shape.height - epsilon];
   const [x1, x2] = [Math.min(p.x, q.x), Math.max(p.x, q.x)];

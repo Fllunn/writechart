@@ -58,6 +58,11 @@ function crosses(a: [Point, Point], b: [Point, Point]): boolean {
 const segments = (line: FlowLine) =>
   line.points.slice(1).map((point, i): [Point, Point] => [line.points[i] ?? point, point]);
 
+function hasCrossing(drawing: Drawing): boolean {
+  const all = drawing.lines.flatMap(segments);
+  return all.some((segment, i) => all.slice(i + 1).some((other) => crosses(segment, other)));
+}
+
 const samePoint = (a: Point, b: Point) => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6;
 
 /** Ищет первые фигуры по направлению линий, включая стыки в середине отрезка. */
@@ -409,6 +414,21 @@ describe("маршруты переходов", () => {
     expect(nextShapes(drawing, exit(drawing, shape(drawing, "skip"), "да"))).toEqual([call.id]);
   });
 
+  test("левый выход if ведёт к возврату цикла без пересечения линий", async () => {
+    const drawing = await drawingOf(
+      "for item in items:\n    if skip:\n        continue\n    print(item)",
+    );
+    const condition = shape(drawing, "skip");
+    const yes = exit(drawing, condition, "да");
+    const no = exit(drawing, condition, "нет");
+    expect(directions(yes)[0]).toBe("left");
+    expect(directions(no)).toEqual(["down"]);
+    expect(nextShapes(drawing, yes)).toEqual([shape(drawing, "item in items").id]);
+    expect(no.to).toBe(shape(drawing, "Вывод: item").id);
+    expect(hasCrossing(drawing)).toBe(false);
+    expect(gostCheck(drawing)).toEqual([]);
+  });
+
   test.each([
     ["and", "да", "нет", "Вывод: 0"],
     ["or", "нет", "да", "Вывод: x"],
@@ -454,10 +474,7 @@ describe("цикл for на чертеже", () => {
       expect(nextShapes(drawing, no)).toEqual([body.id]);
       expect(nextShapes(drawing, exhausted)).toEqual([elseBlock?.id ?? after.id]);
       expect(last(yes).y).toBeLessThan(last(normalExit).y);
-      const all = drawing.lines.flatMap(segments);
-      for (const [i, segment] of all.entries()) {
-        expect(all.slice(i + 1).some((other) => crosses(segment, other))).toBe(false);
-      }
+      expect(hasCrossing(drawing)).toBe(false);
       expect(gostCheck(drawing)).toEqual([]);
     },
   );
@@ -528,6 +545,45 @@ describe("цикл for на чертеже", () => {
 });
 
 describe("возвраты из подпрограмм", () => {
+  test("после проверки обычное продолжение идёт прямо вниз, возврат выходит справа", async () => {
+    const drawing = await drawingOf(
+      "def walk(x):\n    if x == 0:\n        return\n    walk(x - 1)",
+    );
+    const condition = shape(drawing, "x = 0");
+    const call = shape(drawing, "walk(x - 1)");
+    const end = drawing.shapes.filter((block) => block.role === "end").at(-1);
+    if (!end) throw new Error("нет конца подпрограммы");
+    const yes = exit(drawing, condition, "да");
+    const no = exit(drawing, condition, "нет");
+    expect(directions(yes)[0]).toBe("right");
+    expect(directions(no)).toEqual(["down"]);
+    expect(nextShapes(drawing, yes)).toEqual([end.id]);
+    expect(no.to).toBe(call.id);
+    expect(call.y - bottom(condition)).toBeCloseTo(11.9);
+    const join = last(yes);
+    expect(yes.arrows).toContain(yes.points.length - 1);
+    expect(join.y - bottom(call)).toBeCloseTo(4.9);
+    expect(end.y - join.y).toBeCloseTo(4.9);
+    expect(hasCrossing(drawing)).toBe(false);
+    expect(gostCheck(drawing)).toEqual([]);
+  });
+
+  test("«нет» выходит слева, если правый возврат пересекает выход из цикла", async () => {
+    const drawing = await drawingOf(
+      "def f(x):\n    for i in items:\n        if x:\n            print(x)\n        else:\n            return\n        break\n    print(0)",
+    );
+    const condition = shape(drawing, "x");
+    const end = drawing.shapes.filter((block) => block.role === "end").at(-1);
+    const yes = exit(drawing, condition, "да");
+    const no = exit(drawing, condition, "нет");
+    expect(directions(yes)).toEqual(["down"]);
+    expect(yes.to).toBe(shape(drawing, "Вывод: x").id);
+    expect(directions(no)[0]).toBe("left");
+    expect(nextShapes(drawing, no)).toEqual([end?.id]);
+    expect(hasCrossing(drawing)).toBe(false);
+    expect(gostCheck(drawing)).toEqual([]);
+  });
+
   test("возврат со значением и голый return ведут к собственным терминаторам", async () => {
     const drawing = await drawingOf(pythonLoopsAndFunctionsExamples.subprograms);
     const ends = drawing.shapes.filter((block) => block.role === "end").sort((a, b) => a.y - b.y);

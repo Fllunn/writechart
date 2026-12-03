@@ -10,6 +10,7 @@ import {
   type Point,
   type Shape,
 } from "../drawing.ts";
+import { segmentThroughShape } from "../gost/gost-check.ts";
 import type { ForStep, IfStep, Program, Step, TransferStep, WhileStep } from "../structure.ts";
 import { joinText, type Text } from "../text.ts";
 import { textWidth } from "./fonts/font-metrics.ts";
@@ -69,6 +70,19 @@ export const defaultLayoutOptions: LayoutOptions = {
 
 /** Линия без стрелок: стрелки ставит правило в конце раскладки. */
 type DraftLine = Omit<FlowLine, "arrows">;
+type Side = "left" | "right";
+
+interface IfPlacement {
+  readonly down: ExitLabel;
+  readonly side: Side;
+}
+
+interface BreakLanes {
+  readonly left?: number;
+  readonly right: number;
+}
+
+const defaultIfPlacement: IfPlacement = { down: "да", side: "right" };
 
 interface Jump {
   readonly kind: TransferStep["kind"];
@@ -76,41 +90,73 @@ interface Jump {
   readonly start: Point;
   readonly from?: string;
   readonly exit?: ExitLabel;
+  readonly side?: Side;
 }
 
 type JumpSource = Pick<Jump, "start" | "from" | "exit">;
 
 /** Стыки концов отрезков и Т-образные соединения в раскладке допустимы. */
-function hasIntersections(lines: readonly DraftLine[]): boolean {
+function intersectionCount(lines: readonly DraftLine[]): number {
   const epsilon = 1e-6;
   const inside = (value: number, start: number, end: number) =>
     value > start + epsilon && value < end - epsilon;
-  const overlaps = (aStart: number, aEnd: number, bStart: number, bEnd: number) =>
-    Math.min(aEnd, bEnd) - Math.max(aStart, bStart) > epsilon;
-  const horizontal: { y: number; left: number; right: number }[] = [];
-  const vertical: { x: number; top: number; bottom: number }[] = [];
+  const axisKey = (n: number) => Math.round(n / epsilon);
+  type Span = { readonly axis: number; readonly start: number; readonly end: number };
+  const horizontal: Span[] = [];
+  const vertical: Span[] = [];
   for (const { points } of lines) {
     for (const [i, a] of points.entries()) {
       const b = points[i + 1];
       if (!b) break;
-      if (a.x === b.x)
-        vertical.push({ x: a.x, top: Math.min(a.y, b.y), bottom: Math.max(a.y, b.y) });
-      else horizontal.push({ y: a.y, left: Math.min(a.x, b.x), right: Math.max(a.x, b.x) });
+      if (a.x === b.x) {
+        vertical.push({ axis: a.x, start: Math.min(a.y, b.y), end: Math.max(a.y, b.y) });
+      } else {
+        horizontal.push({ axis: a.y, start: Math.min(a.x, b.x), end: Math.max(a.x, b.x) });
+      }
     }
   }
-  return (
-    horizontal.some(
-      ({ y, left, right }, i) =>
-        vertical.some((v) => inside(v.x, left, right) && inside(y, v.top, v.bottom)) ||
-        horizontal.some(
-          (h, j) => j > i && Math.abs(h.y - y) < epsilon && overlaps(left, right, h.left, h.right),
-        ),
-    ) ||
-    vertical.some(({ x, top, bottom }, i) =>
-      vertical.some(
-        (v, j) => j > i && Math.abs(v.x - x) < epsilon && overlaps(top, bottom, v.top, v.bottom),
-      ),
-    )
+
+  const overlapping = (spans: Span[]) => {
+    spans.sort((a, b) => axisKey(a.axis) - axisKey(b.axis) || a.start - b.start);
+    let count = 0;
+    for (const [i, a] of spans.entries()) {
+      for (let j = i + 1; j < spans.length; j++) {
+        const b = spans[j];
+        if (!b || axisKey(b.axis) !== axisKey(a.axis) || b.start >= a.end - epsilon) break;
+        if (b.end > b.start + epsilon) count++;
+      }
+    }
+    return count;
+  };
+
+  let count = overlapping(horizontal) + overlapping(vertical);
+  for (const h of horizontal) {
+    // Берём только вертикальные отрезки внутри горизонтального диапазона.
+    let first = 0;
+    let last = vertical.length;
+    while (first < last) {
+      const middle = Math.floor((first + last) / 2);
+      if (axisKey(vertical[middle]?.axis ?? Infinity) <= axisKey(h.start + epsilon))
+        first = middle + 1;
+      else last = middle;
+    }
+    for (let i = first; i < vertical.length; i++) {
+      const v = vertical[i];
+      if (!v || axisKey(v.axis) >= axisKey(h.end - epsilon)) break;
+      if (inside(v.axis, h.start, h.end) && inside(h.axis, v.start, v.end)) count++;
+    }
+  }
+  return count;
+}
+
+function hitsShape(box: Box): boolean {
+  return box.lines.some(({ points }) =>
+    points.some((point, i) => {
+      const next = points[i + 1];
+      if (!next) return false;
+      const segment: [Point, Point] = [point, next];
+      return box.shapes.some((shape) => segmentThroughShape(segment, shape));
+    }),
   );
 }
 
@@ -241,24 +287,22 @@ function blockText(step: BlockStep): Text {
 
 const hasContent = (box: Box) => box.height > 0 || !box.fallsThrough;
 
-const canMoveBreak = (step: Step, loopLine: number): boolean => {
-  if (step.kind !== "if" || step.else.length > 0) return false;
-  const [first] = step.then;
-  return first?.kind === "break" && first.targetLine === loopLine;
-};
-
-/** Шаги одной оси. Ветка «нет» начинает собственную ось справа. */
-function* axisSteps(steps: readonly Step[]): Generator<Step> {
+/** Шаги одной оси. Боковая ветка начинает собственную ось. */
+function* axisSteps(
+  steps: readonly Step[],
+  placements?: ReadonlyMap<IfStep, IfPlacement>,
+): Generator<Step> {
   for (const step of steps) {
     yield step;
-    if (step.kind === "if") yield* axisSteps(step.then);
+    if (step.kind === "if")
+      yield* axisSteps(placements?.get(step)?.down === "нет" ? step.else : step.then, placements);
     if (step.kind === "while") {
-      yield* axisSteps(step.conditionSteps ?? []);
-      yield* axisSteps(step.body);
+      yield* axisSteps(step.conditionSteps ?? [], placements);
+      yield* axisSteps(step.body, placements);
     }
     if (step.kind === "for") {
-      yield* axisSteps(step.iterableSteps ?? []);
-      yield* axisSteps(step.body);
+      yield* axisSteps(step.iterableSteps ?? [], placements);
+      yield* axisSteps(step.body, placements);
     }
   }
 }
@@ -290,6 +334,9 @@ class Layout {
   #nextAxisId = 1;
   readonly #lines = new Map<Step, readonly TextLine[]>();
   readonly #blocks = new Map<BlockStep, PendingBlock>();
+  readonly #placements = new Map<IfStep, IfPlacement>();
+  readonly #preferredDown = new Map<IfStep, ExitLabel>();
+  readonly #leftReturn = new Set<IfStep>();
   readonly #starts: readonly PendingBlock[];
   readonly #end: PendingBlock;
   readonly options: LayoutOptions;
@@ -410,7 +457,7 @@ class Layout {
       if (bareJump) {
         result.jumps.push({ ...bareJump, from: result.exit, start: { x: 0, y: result.height } });
       } else {
-        const exitLabel = boxes[index - 1]?.exitLabel;
+        const exitLabel = box.entry === undefined ? undefined : boxes[index - 1]?.exitLabel;
         const top =
           result.height + (exitLabel ? this.options.exitGap : index > 0 ? this.options.gap : 0);
         if (index > 0) {
@@ -433,6 +480,23 @@ class Layout {
       result.exit = box.exit;
       result.fallsThrough = box.fallsThrough;
       if (!result.fallsThrough) break;
+      if (box.exitLabel && boxes[index + 1]?.entry === undefined) {
+        const bottom = result.height + this.options.exitGap;
+        result.lines.push(
+          line(
+            [
+              { x: 0, y: result.height },
+              { x: 0, y: bottom },
+            ],
+            result.exit,
+            undefined,
+            box.exitLabel,
+          ),
+        );
+        result.labels.push(this.downLabel(result.height, bottom, box.exitLabel));
+        result.height = bottom;
+        result.exit = undefined;
+      }
     }
     return result;
   }
@@ -476,11 +540,33 @@ class Layout {
     return Math.max(box.shapeMaxX + this.options.side, box.maxX + this.options.step);
   }
 
-  connectBreaks(box: Box, breaks: readonly Jump[], bodyBottom: number, innerLane?: number): void {
+  breakLanes(box: Box, breaks: readonly Jump[]): BreakLanes | undefined {
+    if (!breaks.some((jump) => jump.side)) return undefined;
+    return {
+      right: this.rightLane(box),
+      left: breaks.some((jump) => jump.side === "left") ? this.leftLane(box) : undefined,
+    };
+  }
+
+  connectBreaks(box: Box, breaks: readonly Jump[], bodyBottom: number, lanes?: BreakLanes): void {
     if (breaks.length === 0) return;
-    if (innerLane !== undefined) {
+    if (lanes) {
       const y = box.height - this.options.gap;
-      this.routeJumps(box, breaks, innerLane, { x: 0, y });
+      const target = { x: 0, y };
+      this.routeJumps(
+        box,
+        breaks.filter((jump) => jump.side !== "left"),
+        lanes.right,
+        target,
+      );
+      if (lanes.left !== undefined) {
+        this.routeJumps(
+          box,
+          breaks.filter((jump) => jump.side === "left"),
+          lanes.left,
+          target,
+        );
+      }
       box.lines.push(
         line([
           { x: 0, y },
@@ -518,7 +604,7 @@ class Layout {
     let processAndTerminatorWidth = Math.max(0, ...terminals.map((block) => block.width));
     let dataWidth = 0;
     let hasData = false;
-    for (const step of axisSteps(steps)) {
+    for (const step of axisSteps(steps, this.#placements)) {
       if (!isBlock(step)) continue;
       const block = this.pending(step);
       if (block.kind === "data") {
@@ -534,7 +620,7 @@ class Layout {
     };
   }
 
-  /** Ветки «да» и тела циклов используют размеры той же вертикальной оси. */
+  /** Нижние ветки и тела циклов используют размеры той же вертикальной оси. */
   column(steps: readonly Step[], widths: AxisWidths, before: readonly PendingBlock[] = []): Box {
     return this.sequence([
       ...before.map((block) => this.block(block, widths)),
@@ -554,12 +640,22 @@ class Layout {
 
   stepBox(step: Step, widths: AxisWidths): Box {
     switch (step.kind) {
-      case "if":
-        return this.ifBox(
-          step,
-          this.column(step.then, widths),
-          this.column(step.else, this.axisWidths(step.else)),
-        );
+      case "if": {
+        const placement = this.#placements.get(step);
+        const swapped = placement?.down === "нет";
+        const downSteps = swapped ? step.else : step.then;
+        const sideSteps = swapped ? step.then : step.else;
+        const down = this.column(downSteps, widths);
+        const aside = this.column(sideSteps, this.axisWidths(sideSteps));
+        if (!placement && down.fallsThrough !== aside.fallsThrough) {
+          this.#preferredDown.set(step, down.fallsThrough ? "да" : "нет");
+          const abrupt = down.fallsThrough ? aside : down;
+          if (abrupt.height === 0 && abrupt.jumps[0]?.kind === "continue") {
+            this.#leftReturn.add(step);
+          }
+        }
+        return this.ifBox(step, down, aside, placement);
+      }
       case "while":
         return this.loopBox(step, widths);
       case "for": {
@@ -598,179 +694,150 @@ class Layout {
   }
 
   loopBox(loop: LoopStep, widths: AxisWidths): Box {
-    const preparation = loop.kind === "for" ? this.block(this.pending(loop), widths) : undefined;
-    const steps = loop.body.map((step) => ({
-      box: this.stepBox(step, widths),
-      movable: canMoveBreak(step, loop.line),
-    }));
-    const other =
-      loop.kind === "for"
-        ? this.column(loop.else, this.axisWidths(loop.else))
-        : this.column(loop.conditionSteps ?? [], widths);
-    const header = preparation ?? (loop.kind === "while" ? this.decision(loop) : undefined);
-    const shape = header?.shapes[0];
-    if (!shape) throw new Error("нет заголовка цикла");
-    const build = (body: Box) =>
-      loop.kind === "for"
-        ? this.forBox(loop, boxAroundShape(shape), body, other)
-        : this.whileBox(loop, boxAroundShape(shape), body, other);
-    const normal = build(this.sequence(steps.map(({ box }) => box)));
-    if (!steps.some(({ movable }) => movable) || !hasIntersections(normal.lines)) return normal;
-
-    // Используем уже построенные коробки, включая вложенные циклы.
-    const withSideBreaks = (compact: boolean) =>
-      build(
-        this.sequence(
-          steps.map(({ box, movable }, i) =>
-            movable
-              ? this.sideBreakIf(box, loop.line, compact && steps[i + 1]?.box.entry !== undefined)
-              : box,
-          ),
-        ),
+    if (loop.kind === "for") {
+      return this.forBox(
+        loop,
+        this.block(this.pending(loop), widths),
+        this.column(loop.body, widths),
+        this.column(loop.else, this.axisWidths(loop.else)),
       );
-    const compact = withSideBreaks(true);
-    if (!hasIntersections(compact.lines)) return compact;
-    const alternative = withSideBreaks(false);
-    return hasIntersections(alternative.lines) ? normal : alternative;
-  }
-
-  sideBreakIf(original: Box, targetLine: number, direct: boolean): Box {
-    const [decision] = original.shapes;
-    if (!decision) throw new Error("нет ромба");
-    const result = boxAroundShape(decision);
-    const bottom = decision.height;
-    const corner = { x: decision.width / 2, y: bottom / 2 };
-    const label = this.rightLabel(corner.x, corner.y, "да");
-    result.maxX = Math.max(result.maxX, label.x + this.labelWidth(label.text));
-    result.jumps.push({ kind: "break", targetLine, start: corner, from: decision.id, exit: "да" });
-    if (direct) {
-      result.exitLabel = "нет";
-      result.labels.push(label);
-      return result;
     }
-    result.exit = undefined;
-    result.height = bottom + this.options.exitGap;
-    result.labels.push(this.downLabel(bottom, result.height, "нет"), label);
-    result.lines.push(
-      line(
-        [
-          { x: 0, y: bottom },
-          { x: 0, y: result.height },
-        ],
-        decision.id,
-        undefined,
-        "нет",
-      ),
-    );
-    return result;
+    const body = this.column(loop.body, widths);
+    const checks = this.column(loop.conditionSteps ?? [], widths);
+    return this.whileBox(loop, this.decision(loop), body, checks);
   }
 
-  ifBox(stepAtDecision: IfStep, yes: Box, no: Box): Box {
-    const { gap, side, step } = this.options;
+  ifBox(stepAtDecision: IfStep, down: Box, aside: Box, placement?: IfPlacement): Box {
+    const { gap, side, step, exitGap } = this.options;
+    const { down: downExit, side: lateral } = placement ?? defaultIfPlacement;
+    const sideExit = downExit === "да" ? "нет" : "да";
+    const sign = lateral === "left" ? -1 : 1;
     const result = this.decision(stepAtDecision);
-    const decision = result.shapes[0];
+    const [decision] = result.shapes;
     if (!decision) throw new Error("нет ромба");
     const half = decision.width / 2;
     const middle = decision.height / 2;
-    const branchTop = decision.height + this.options.exitGap;
-    const hasYes = hasContent(yes);
-    const hasNo = hasContent(no);
-    result.exit = undefined;
-    result.fallsThrough = yes.fallsThrough || no.fallsThrough;
+    const bottom = decision.height;
+    const corner = { x: sign * half, y: middle };
+    const branchTop = bottom + exitGap;
+    const rightLabel = this.rightLabel(half, middle, sideExit);
+    const labelWidth = this.labelWidth(sideExit);
+    const label = sign > 0 ? rightLabel : { ...rightLabel, x: -rightLabel.x - labelWidth };
+    const hasDown = hasContent(down);
+    const hasAside = hasContent(aside);
+    const bare = placement && aside.height === 0 && aside.jumps[0];
+    const compactAside =
+      placement !== undefined &&
+      !hasDown &&
+      !aside.fallsThrough &&
+      (bare || middle + gap + aside.height <= branchTop);
+    result.fallsThrough = down.fallsThrough || aside.fallsThrough;
 
-    // Ветка «да».
-    let yesBottom = decision.height;
-    if (hasYes) {
+    if (bare) {
+      result.jumps.push({
+        ...bare,
+        start: corner,
+        from: decision.id,
+        exit: sideExit,
+        side: lateral,
+      });
+    }
+
+    result.exit = undefined;
+    let downBottom = bottom;
+    if (hasDown) {
       result.lines.push(
         line(
           [
-            { x: 0, y: decision.height },
+            { x: 0, y: bottom },
             { x: 0, y: branchTop },
           ],
           decision.id,
-          yes.entry,
-          "да",
+          down.entry,
+          downExit,
         ),
       );
-      place(result, yes, 0, branchTop);
-      yesBottom = branchTop + yes.height;
+      place(result, down, 0, branchTop);
+      downBottom = branchTop + down.height;
     }
 
-    // Ось ветки «нет»: фигуры — на `side` правее фигур ветки «да», линии — на `step` правее линий.
-    const noLabel = this.rightLabel(half, middle);
-    const noAxis = Math.max(
-      half + side,
-      noLabel.x + this.labelWidth("нет") + step,
-      (hasYes ? yes.shapeMaxX : 0) + side - (hasNo ? no.shapeMinX : 0),
-      (hasYes ? yes.maxX : 0) + step - (hasNo ? no.minX : 0),
-    );
-    let noBottom = middle;
-    if (hasNo) {
-      // Боковой переход не должен пересекать фигуры соседней ветки.
-      const noTop =
-        hasYes && (yes.jumps.length > 0 || no.jumps.length > 0) ? yesBottom + gap : branchTop;
+    const axis = bare
+      ? corner.x
+      : sign *
+        Math.max(
+          half + side,
+          rightLabel.x + labelWidth + step,
+          (sign > 0 ? down.shapeMaxX - aside.shapeMinX : aside.shapeMaxX - down.shapeMinX) + side,
+          (sign > 0 ? down.maxX - aside.minX : aside.maxX - down.minX) + step,
+        );
+    let sideBottom = middle;
+    if (hasAside && !bare) {
+      const sideTop = compactAside
+        ? middle + gap
+        : hasDown && (down.jumps.length > 0 || aside.jumps.length > 0)
+          ? downBottom + gap
+          : branchTop;
       result.lines.push(
         line(
-          [
-            { x: half, y: middle },
-            { x: noAxis, y: middle },
-            { x: noAxis, y: noTop },
-          ],
+          [corner, { x: axis, y: middle }, { x: axis, y: sideTop }],
           decision.id,
-          no.entry,
-          "нет",
+          aside.entry,
+          sideExit,
         ),
       );
-      place(result, no, noAxis, noTop);
-      noBottom = noTop + no.height;
+      const firstJump = result.jumps.length;
+      place(result, aside, axis, sideTop);
+      if (placement && !aside.fallsThrough) {
+        for (const [i, jump] of result.jumps.slice(firstJump).entries()) {
+          if (!jump.side) result.jumps[firstJump + i] = { ...jump, side: lateral };
+        }
+      }
+      sideBottom = sideTop + aside.height;
     }
 
-    const merge = Math.max(yesBottom, noBottom) + gap;
-    result.labels.push(this.downLabel(decision.height, hasYes ? branchTop : merge), noLabel);
-    if (yes.fallsThrough)
+    result.minX = Math.min(result.minX, axis, label.x);
+    result.maxX = Math.max(result.maxX, axis, label.x + labelWidth);
+    if (compactAside) {
+      result.exit = decision.id;
+      result.exitLabel = downExit;
+      result.labels.push(label);
+      return result;
+    }
+
+    const merge = Math.max(downBottom, sideBottom) + gap;
+    result.labels.push(this.downLabel(bottom, hasDown ? branchTop : merge, downExit), label);
+    if (down.fallsThrough) {
       result.lines.push(
-        hasYes
+        hasDown
           ? line(
               [
-                { x: 0, y: yesBottom },
+                { x: 0, y: downBottom },
                 { x: 0, y: merge },
               ],
-              yes.exit,
+              down.exit,
             )
           : line(
               [
-                { x: 0, y: decision.height },
+                { x: 0, y: bottom },
                 { x: 0, y: merge },
               ],
               decision.id,
               undefined,
-              "да",
+              downExit,
             ),
       );
-    if (no.fallsThrough)
+    }
+    if (aside.fallsThrough) {
+      const tail = [
+        { x: axis, y: merge },
+        { x: 0, y: merge },
+      ];
       result.lines.push(
-        hasNo
-          ? line(
-              [
-                { x: noAxis, y: noBottom },
-                { x: noAxis, y: merge },
-                { x: 0, y: merge },
-              ],
-              no.exit,
-            )
-          : line(
-              [
-                { x: half, y: middle },
-                { x: noAxis, y: middle },
-                { x: noAxis, y: merge },
-                { x: 0, y: merge },
-              ],
-              decision.id,
-              undefined,
-              "нет",
-            ),
+        hasAside
+          ? line([{ x: axis, y: sideBottom }, ...tail], aside.exit)
+          : line([corner, { x: axis, y: middle }, ...tail], decision.id, undefined, sideExit),
       );
-    result.maxX = Math.max(result.maxX, noAxis, noLabel.x + this.labelWidth("нет"));
+    }
     result.height = merge;
     return result;
   }
@@ -832,10 +899,13 @@ class Layout {
     }
 
     // Возврат: вниз, влево (на `side` от фигур и на `step` от линий), вверх, вправо в линию над ромбом.
+    const breaks = this.takeJumps(result, stepAtDecision.line, "break");
+    const lanes = this.breakLanes(result, breaks);
     const backY = bodyBottom + gap;
     const backX = Math.min(
       Math.min(body.shapeMinX, checks.shapeMinX, -half) - side,
       Math.min(body.minX, checks.minX) - step,
+      lanes?.left === undefined ? 0 : lanes.left - step,
     );
     const continues = this.takeJumps(result, stepAtDecision.line, "continue");
     if (body.fallsThrough) {
@@ -853,24 +923,25 @@ class Layout {
           hasBody ? undefined : "да",
         ),
       );
-      for (const { start, from } of continues) {
-        const y = start.y + gap / 2;
-        result.lines.push(line([start, { x: start.x, y }, { x: backX, y }], from));
+      for (const { start, from, exit } of continues) {
+        const y = exit ? start.y : start.y + gap / 2;
+        const lane = { x: backX, y };
+        result.lines.push(
+          line(exit ? [start, lane] : [start, { x: start.x, y }, lane], from, undefined, exit),
+        );
       }
     } else {
       this.routeJumps(result, continues, backX, { x: 0, y: 0 });
     }
 
     // Выход «нет»: вправо правее тела, вниз ниже возврата, влево в линию под циклом.
-    const breaks = this.takeJumps(result, stepAtDecision.line, "break");
-    const innerLane = breaks.some((jump) => jump.exit) ? this.rightLane(result) : undefined;
     const noLabel = this.rightLabel(half, middle);
-    const exitY = backY + (innerLane === undefined ? gap : 2 * gap);
+    const exitY = backY + (lanes ? 2 * gap : gap);
     const noX = Math.max(
       Math.max(hasBody ? body.shapeMaxX : 0, half) + side,
       noLabel.x + this.labelWidth("нет") + step,
       (hasBody ? body.maxX : 0) + step,
-      innerLane === undefined ? 0 : innerLane + step,
+      lanes ? lanes.right + step : 0,
     );
     result.lines.push(
       line(
@@ -893,7 +964,7 @@ class Layout {
     if (body.fallsThrough) result.minX = Math.min(result.minX, backX);
     result.maxX = Math.max(result.maxX, noX);
     result.height = exitY;
-    this.connectBreaks(result, breaks, bodyBottom, innerLane);
+    this.connectBreaks(result, breaks, bodyBottom, lanes);
     return result;
   }
 
@@ -921,18 +992,18 @@ class Layout {
 
     const noLabel = this.rightLabel(half, middle);
     const breaks = this.takeJumps(result, loop.line, "break");
-    const innerLane = breaks.some((jump) => jump.exit) ? this.rightLane(result) : undefined;
+    const lanes = this.breakLanes(result, breaks);
     const hasElse = hasContent(otherwise);
     const noX = Math.max(
       half + side,
       noLabel.x + this.labelWidth("нет") + step,
       body.shapeMaxX + side - otherwise.shapeMinX,
       body.maxX + step - otherwise.minX,
-      innerLane === undefined ? 0 : innerLane + step - otherwise.minX,
+      lanes ? lanes.right + step - otherwise.minX : 0,
     );
     const noTop = body.jumps.length > 0 || otherwise.jumps.length > 0 ? bodyBottom + gap : bodyTop;
     const noBottom = hasElse ? noTop + otherwise.height : middle;
-    const exitY = Math.max(bodyBottom, noBottom) + (innerLane === undefined ? 2 : 3) * gap;
+    const exitY = Math.max(bodyBottom, noBottom) + (lanes ? 3 : 2) * gap;
     const noStart = [
       { x: half, y: middle },
       { x: noX, y: middle },
@@ -956,55 +1027,156 @@ class Layout {
 
     const back: JumpSource[] = this.takeJumps(result, loop.line, "continue");
     if (body.fallsThrough) back.push({ start: { x: 0, y: bodyBottom }, from: body.exit });
-    this.routeJumps(result, back, this.leftLane(result), { x: -half, y: middle }, header.id);
+    const backX = Math.min(
+      this.leftLane(result),
+      lanes?.left === undefined ? 0 : lanes.left - step,
+    );
+    this.routeJumps(result, back, backX, { x: -half, y: middle }, header.id);
     result.exit = undefined;
     result.height = exitY;
     result.fallsThrough = otherwise.fallsThrough;
-    this.connectBreaks(result, breaks, bodyBottom, innerLane);
+    this.connectBreaks(result, breaks, bodyBottom, lanes);
+    return result;
+  }
+
+  buildProgramPart(body: readonly Step[], start: PendingBlock, targetLine?: number): Box {
+    const widths = this.axisWidths(body, [start, this.#end]);
+    const result = this.column(body, widths, [start]);
+    const end = this.block(this.#end, widths);
+    const { gap } = this.options;
+    const returns = targetLine === undefined ? [] : this.takeJumps(result, targetLine, "return");
+    const [onlyReturn] = returns;
+    const direct =
+      !result.fallsThrough &&
+      returns.length === 1 &&
+      onlyReturn?.start.x === 0 &&
+      onlyReturn.start.y === result.height
+        ? returns.pop()
+        : undefined;
+    // У бокового стыка оставляем по зазору от соседних фигур с каждой стороны.
+    const target = { x: 0, y: result.height + (returns.length > 0 ? gap : 0) };
+    const endTop = target.y + gap;
+    const startY = result.fallsThrough || direct ? result.height : target.y;
+    result.lines.push(
+      line(
+        [
+          { x: 0, y: startY },
+          { x: 0, y: endTop },
+        ],
+        direct?.from ?? result.exit,
+        end.entry,
+      ),
+    );
+    this.routeJumps(
+      result,
+      returns.filter((jump) => jump.side !== "right"),
+      this.leftLane(result),
+      target,
+    );
+    this.routeJumps(
+      result,
+      returns.filter((jump) => jump.side === "right"),
+      this.rightLane(result),
+      target,
+    );
+    place(result, end, 0, endTop);
+    result.height = endTop + end.height;
     return result;
   }
 
   programPart(body: readonly Step[], start: PendingBlock, targetLine?: number): Box {
-    const widths = this.axisWidths(body, [start, this.#end]);
-    const result = this.column(body, widths, [start]);
-    const end = this.block(this.#end, widths);
-    const endTop = result.height + this.options.gap;
-    const returns = targetLine === undefined ? [] : this.takeJumps(result, targetLine, "return");
-    const direct = returns[0];
-    if (
-      result.fallsThrough ||
-      (returns.length === 1 && direct?.start.x === 0 && direct.start.y === result.height)
-    ) {
-      result.lines.push(
-        line(
-          [
-            { x: 0, y: result.height },
-            { x: 0, y: endTop },
-          ],
-          result.fallsThrough ? result.exit : direct?.from,
-          end.entry,
-        ),
-      );
-      if (!result.fallsThrough) returns.pop();
-    } else {
-      result.lines.push(
-        line(
-          [
-            { x: 0, y: endTop - this.options.gap / 2 },
-            { x: 0, y: endTop },
-          ],
-          undefined,
-          end.entry,
-        ),
-      );
-    }
-    this.routeJumps(result, returns, this.leftLane(result), {
-      x: 0,
-      y: endTop - this.options.gap / 2,
+    const firstId = this.#nextId;
+    const firstAxis = this.#nextAxisId;
+    this.#placements.clear();
+    this.#preferredDown.clear();
+    this.#leftReturn.clear();
+    const baseline = this.buildProgramPart(body, start, targetLine);
+    const decisions = new Set([...allSteps(body)].filter((step) => step.kind === "if"));
+    if (decisions.size === 0) return baseline;
+
+    const assess = (box: Box) => ({
+      box,
+      intersections: intersectionCount(box.lines),
+      turns: box.lines.reduce((sum, line) => sum + Math.max(0, line.points.length - 2), 0),
+      nextId: this.#nextId,
+      nextAxis: this.#nextAxisId,
     });
-    place(result, end, 0, endTop);
-    result.height = endTop + end.height;
-    return result;
+    let best = assess(baseline);
+    const preferredDown = new Map(this.#preferredDown);
+    const rebuild = () => {
+      this.#nextId = firstId;
+      this.#nextAxisId = firstAxis;
+      return assess(this.buildProgramPart(body, start, targetLine));
+    };
+    if (preferredDown.size > 0) {
+      for (const [decision, down] of preferredDown) {
+        // Прямая линия continue к левому возврату из правой вершины прошла бы через ромб.
+        this.#placements.set(decision, {
+          down,
+          side: this.#leftReturn.has(decision) ? "left" : "right",
+        });
+      }
+      const combined = rebuild();
+      if (
+        combined.intersections <= best.intersections &&
+        combined.turns <= best.turns &&
+        !hitsShape(combined.box)
+      ) {
+        if (combined.intersections === 0) return combined.box;
+        best = combined;
+      } else {
+        this.#placements.clear();
+      }
+    }
+    // Маршруты переходов известны после построения всей схемы или подпрограммы.
+    for (const decision of decisions) {
+      const preferred = preferredDown.get(decision);
+      if (preferred === undefined && best.intersections === 0) continue;
+      const previous = best;
+      let chosen = this.#placements.get(decision);
+      if (chosen && chosen.down === preferred && best.intersections === 0) continue;
+      const trial = (placement: IfPlacement) => {
+        this.#placements.set(decision, placement);
+        const candidate = rebuild();
+        return candidate.intersections <= previous.intersections && !hitsShape(candidate.box)
+          ? candidate
+          : undefined;
+      };
+      const consider = (candidate: ReturnType<typeof trial>, placement: IfPlacement) => {
+        if (!candidate) return;
+        const prefersCandidate = placement.down === preferred;
+        const prefersCurrent = (chosen?.down ?? "да") === preferred;
+        if (
+          candidate.intersections < best.intersections ||
+          (candidate.intersections === best.intersections &&
+            ((prefersCandidate && !prefersCurrent) ||
+              (prefersCandidate === prefersCurrent && candidate.turns < best.turns)))
+        ) {
+          best = candidate;
+          chosen = placement;
+        }
+      };
+      const firstDown = preferred ?? "да";
+      const downOptions: readonly ExitLabel[] =
+        best.intersections > 0 ? [firstDown, firstDown === "да" ? "нет" : "да"] : [firstDown];
+      for (const down of downOptions) {
+        const right: IfPlacement = { down, side: "right" };
+        const candidate = trial(right);
+        consider(candidate, right);
+        if (!candidate || candidate.intersections > 0) {
+          const left: IfPlacement = { down, side: "left" };
+          const mirrored = trial(left);
+          if (mirrored && (!candidate || mirrored.intersections < candidate.intersections)) {
+            consider(mirrored, left);
+          }
+        }
+      }
+      if (chosen) this.#placements.set(decision, chosen);
+      else this.#placements.delete(decision);
+    }
+    this.#nextId = best.nextId;
+    this.#nextAxisId = best.nextAxis;
+    return best.box;
   }
 
   program(program: Program): Drawing {
