@@ -430,6 +430,35 @@ describe("маршруты переходов", () => {
 });
 
 describe("цикл for на чертеже", () => {
+  test.each(["", "else:\n    print(1)\n"])(
+    "ветка с непосредственным break обходит тело и не пересекает линии цикла (%j)",
+    async (otherwise) => {
+      const drawing = await drawingOf(
+        `a = [3, 4, 5]\nfor item in a:\n    if a == 3:\n        break\n    print(a)\n${otherwise}print(0)`,
+      );
+      const condition = shape(drawing, "a = 3");
+      const loop = shape(drawing, "item in a");
+      const after = shape(drawing, "Вывод: 0");
+      const yes = exit(drawing, condition, "да");
+      const no = exit(drawing, condition, "нет");
+      const exhausted = exit(drawing, loop, "нет");
+      const elseBlock = otherwise ? shape(drawing, "Вывод: 1") : undefined;
+      const normalExit = elseBlock ? exitsOf(drawing, elseBlock)[0] : exhausted;
+      if (!normalExit) throw new Error("нет обычного выхода из цикла");
+      expect(directions(yes)[0]).toBe("right");
+      expect(directions(no)[0]).toBe("down");
+      expect(nextShapes(drawing, yes)).toEqual([after.id]);
+      expect(nextShapes(drawing, no)).toEqual([shape(drawing, "Вывод: a").id]);
+      expect(nextShapes(drawing, exhausted)).toEqual([elseBlock?.id ?? after.id]);
+      expect(last(yes).y).toBeLessThan(last(normalExit).y);
+      const all = drawing.lines.flatMap(segments);
+      for (const [i, segment] of all.entries()) {
+        expect(all.slice(i + 1).some((other) => crosses(segment, other))).toBe(false);
+      }
+      expect(gostCheck(drawing)).toEqual([]);
+    },
+  );
+
   test("первый вход сверху, возврат слева, выходы ведут в тело и за цикл", async () => {
     const drawing = await drawingOf(pythonLoopsAndFunctionsExamples.numericFor);
     const loop = shape(drawing, "i от 0 до 5, шаг 1");
@@ -479,6 +508,20 @@ describe("цикл for на чертеже", () => {
       shape(drawing, "Вывод: 0").id,
     ]);
   });
+
+  test("continue из else внутреннего for возвращает во внешний цикл", async () => {
+    const drawing = await drawingOf(
+      "for i in items:\n    for j in group:\n        break\n    else:\n        continue\n    print(i)\nprint(0)",
+    );
+    const inner = shape(drawing, "j in group");
+    expect(nextShapes(drawing, exit(drawing, inner, "да"))).toEqual([
+      shape(drawing, "Вывод: i").id,
+    ]);
+    expect(nextShapes(drawing, exit(drawing, inner, "нет"))).toEqual([
+      shape(drawing, "i in items").id,
+    ]);
+    expect(gostCheck(drawing)).toEqual([]);
+  });
 });
 
 describe("возвраты из подпрограмм", () => {
@@ -492,6 +535,18 @@ describe("возвраты из подпрограмм", () => {
     expect(nextShapes(drawing, exit(drawing, shape(drawing, "x < 0"), "да"))).toEqual([
       ends[2]?.id,
     ]);
+    expect(gostCheck(drawing)).toEqual([]);
+  });
+
+  test("обе прерванные ветки идут к концу подпрограммы", async () => {
+    const drawing = await drawingOf(
+      "def f(x):\n    if x:\n        return\n    else:\n        return\n    print(x)\nf(1)",
+    );
+    const end = drawing.shapes.filter((block) => block.role === "end").at(-1);
+    const condition = shape(drawing, "x");
+    expect(nextShapes(drawing, exit(drawing, condition, "да"))).toEqual([end?.id]);
+    expect(nextShapes(drawing, exit(drawing, condition, "нет"))).toEqual([end?.id]);
+    expect(drawing.shapes.some((block) => shapeText(block) === "Вывод: x")).toBe(false);
     expect(gostCheck(drawing)).toEqual([]);
   });
 });

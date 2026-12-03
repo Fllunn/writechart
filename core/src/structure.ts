@@ -51,8 +51,6 @@ export interface ForStep extends StepBase {
   readonly iterableSteps?: readonly Step[];
   readonly body: readonly Step[];
   readonly else: readonly Step[];
-  /** Первая строка для заглушки до реализации раскладки for. */
-  readonly firstLine: string;
 }
 
 export interface TransferStep extends StepBase {
@@ -61,14 +59,12 @@ export interface TransferStep extends StepBase {
   readonly targetLine: number;
   /** Выражение после return. Для перехода без значения текст пустой. */
   readonly text: Text;
-  /** Первая строка для заглушки до реализации линий перехода. */
-  readonly firstLine: string;
 }
 
 /** Конструкция, которой нет в этой версии: блок с первой строкой кода, без тела. */
 export interface UnsupportedStep extends StepBase {
   readonly kind: "unsupported";
-  /** Слово конструкции для предупреждения: `for`, `def`, `while … else`. */
+  /** Слово конструкции для предупреждения, например `while … else`. */
   readonly keyword: string;
   readonly firstLine: string;
 }

@@ -1,4 +1,10 @@
-export type SymbolKind = "terminator" | "process" | "data" | "decision";
+export type SymbolKind =
+  | "terminator"
+  | "process"
+  | "data"
+  | "decision"
+  | "preparation"
+  | "predefined";
 type BlockKind = Exclude<SymbolKind, "decision">;
 
 /** Правила размеров символов, мм. Все задаются от кегля (`symbolRules`). */
@@ -49,6 +55,10 @@ export function columnWidths(dataWidth: number, blockWidth: number, hasData: boo
 
 export const decisionWidth = (height: number) => decisionRatio * height;
 
+/** Скос шестиугольника «Подготовка» и отступ линий предопределённого процесса. */
+export const preparationSkew = (height: number) => height / 2;
+export const predefinedInset = (height: number) => height / 5;
+
 /** Боковое поле ромба (design, решение 22), мм. */
 export const decisionPaddingX = (fontSize: number) => 0.35 * fontSize;
 
@@ -58,7 +68,9 @@ export function decisionHeightForText(textWidth: number, textHeight: number, min
 }
 
 export function minBlockWidth(kind: BlockKind, height: number, rules: SymbolRules): number {
-  return kind === "terminator" ? Math.max(rules.minWidth, height) : rules.minWidth;
+  return kind === "terminator" || kind === "preparation"
+    ? Math.max(rules.minWidth, height)
+    : rules.minWidth;
 }
 
 export function blockWidthForText(kind: BlockKind, textWidth: number, height: number): number {
@@ -69,6 +81,10 @@ export function blockWidthForText(kind: BlockKind, textWidth: number, height: nu
       return textWidth / (1 - 2 * dataSkewRatio);
     case "terminator":
       return textWidth + height / 2;
+    case "preparation":
+      return textWidth + 2 * preparationSkew(height);
+    case "predefined":
+      return textWidth + 2 * predefinedInset(height);
   }
 }
 
@@ -87,5 +103,9 @@ export function innerArea(
       return { width: width / 2, height: height / 2 };
     case "terminator":
       return { width: width - height / 2, height };
+    case "preparation":
+      return { width: width - 2 * preparationSkew(height), height };
+    case "predefined":
+      return { width: width - 2 * predefinedInset(height), height };
   }
 }

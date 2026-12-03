@@ -295,12 +295,8 @@ function forStatement(node: SyntaxNode, depth: number, context: Context): ForSte
   const numericHeading = rangeHeading(target, iterable, context.bindings);
   const evaluated = lowerExpression(iterable, evaluationContext(context));
 
-  // Пока раскладка показывает заглушку, сохраняем предупреждение только о самом цикле.
-  context.warnings.push(at(line, "for пока не поддерживается"));
-  const nested = { ...context, warnings: [] };
-  const body = block(field(node, "body"), depth + 1, nested);
-  const otherwise = alternative ? block(field(alternative, "body"), depth + 1, nested) : [];
-  context.blocks = nested.blocks;
+  const body = block(field(node, "body"), depth + 1, context);
+  const otherwise = alternative ? block(field(alternative, "body"), depth + 1, context) : [];
 
   return {
     kind: "for",
@@ -311,7 +307,6 @@ function forStatement(node: SyntaxNode, depth: number, context: Context): ForSte
     ...(evaluated.steps.length > 0 ? { iterableSteps: evaluated.steps } : {}),
     body,
     else: otherwise,
-    firstLine: firstLine(node),
   };
 }
 
@@ -320,10 +315,8 @@ function subprogram(node: SyntaxNode, depth: number, context: Context): void {
   const parameters = field(node, "parameters");
   const sourceBody = field(node, "body");
   const signature = field(node, "name").text + parameters.text;
-  // Предупреждения тела будут видны вместе со схемой подпрограммы.
   const nested = {
     ...context,
-    warnings: [],
     bindings: collectBindings(sourceBody, context.bindings, parameters),
   };
   const body = block(sourceBody, depth + 1, nested);
@@ -355,7 +348,6 @@ function statement(
       line: lineOf(node),
       targetLine,
       text: result ? expression(result.value) : [],
-      firstLine: firstLine(node),
     };
     return result ? [...result.steps, transfer] : transfer;
   }
