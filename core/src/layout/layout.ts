@@ -137,7 +137,9 @@ type PlaceholderStep = Extract<
   Step,
   { kind: "unsupported" | "for" | "break" | "continue" | "return" }
 >;
-type SimpleStep = Extract<Step, { kind: "process" | "input" | "output" }> | PlaceholderStep;
+type SimpleStep =
+  | Extract<Step, { kind: "process" | "predefined" | "input" | "output" }>
+  | PlaceholderStep;
 type DecisionStep = Extract<Step, { kind: "if" | "while" }>;
 
 const isPlaceholder = (step: Step): step is PlaceholderStep =>
@@ -148,7 +150,11 @@ const isPlaceholder = (step: Step): step is PlaceholderStep =>
   step.kind === "return";
 
 const isSimple = (step: Step): step is SimpleStep =>
-  step.kind === "process" || step.kind === "input" || step.kind === "output" || isPlaceholder(step);
+  step.kind === "process" ||
+  step.kind === "predefined" ||
+  step.kind === "input" ||
+  step.kind === "output" ||
+  isPlaceholder(step);
 
 const simpleKind = (step: SimpleStep): "process" | "data" =>
   step.kind === "input" || step.kind === "output" ? "data" : "process";
@@ -161,7 +167,10 @@ function* axisSteps(steps: readonly Step[]): Generator<Step> {
   for (const step of steps) {
     yield step;
     if (step.kind === "if") yield* axisSteps(step.then);
-    if (step.kind === "while") yield* axisSteps(step.body);
+    if (step.kind === "while") {
+      yield* axisSteps(step.conditionSteps ?? []);
+      yield* axisSteps(step.body);
+    }
   }
 }
 
@@ -386,7 +395,11 @@ class Layout {
           this.column(step.then, widths),
           this.column(step.else, this.axisWidths(step.else)),
         )
-      : this.whileBox(step, this.column(step.body, widths));
+      : this.whileBox(
+          step,
+          this.column(step.body, widths),
+          this.column(step.conditionSteps ?? [], widths),
+        );
   }
 
   decision(step: DecisionStep): Box {
@@ -503,29 +516,43 @@ class Layout {
     return result;
   }
 
-  whileBox(stepAtDecision: DecisionStep, body: Box): Box {
+  whileBox(stepAtDecision: DecisionStep, body: Box, checks: Box): Box {
     const { gap, side, step } = this.options;
     const symbol = this.decision(stepAtDecision);
     const decision = symbol.shapes[0];
     if (!decision) throw new Error("нет ромба");
     const half = decision.width / 2;
-    const top = gap;
+    const hasChecks = checks.height > 0;
+    const top = hasChecks ? gap + checks.height + gap : gap;
     const middle = top + decision.height / 2;
     const bottomOfDecision = top + decision.height;
     const hasBody = body.height > 0;
 
     const result = emptyBox();
-    // Над ромбом — отрезок линии: в него входит возврат.
+    // Возврат входит над первым вычислением условия или над ромбом.
     result.lines.push(
       line(
         [
           { x: 0, y: 0 },
-          { x: 0, y: top },
+          { x: 0, y: gap },
         ],
         undefined,
-        decision.id,
+        hasChecks ? checks.entry : decision.id,
       ),
     );
+    if (hasChecks) {
+      place(result, checks, 0, gap);
+      result.lines.push(
+        line(
+          [
+            { x: 0, y: gap + checks.height },
+            { x: 0, y: top },
+          ],
+          checks.exit,
+          decision.id,
+        ),
+      );
+    }
     place(result, symbol, 0, top);
 
     let bodyBottom = bottomOfDecision;
@@ -549,8 +576,8 @@ class Layout {
     // Возврат: вниз, влево (на `side` от фигур и на `step` от линий), вверх, вправо в линию над ромбом.
     const backY = bodyBottom + gap;
     const backX = Math.min(
-      Math.min(hasBody ? body.shapeMinX : 0, -half) - side,
-      (hasBody ? body.minX : 0) - step,
+      Math.min(body.shapeMinX, checks.shapeMinX, -half) - side,
+      Math.min(body.minX, checks.minX) - step,
     );
     result.lines.push(
       line(

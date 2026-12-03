@@ -375,6 +375,16 @@ describe("правило стрелок — параметр", () => {
 });
 
 describe("маршруты переходов", () => {
+  test("обычный возврат while повторяет вычисление вызова в условии", async () => {
+    const drawing = await drawingOf("while check(x):\n    print(x)");
+    const call = drawing.shapes.find(
+      (block) => block.kind !== "decision" && shapeText(block).includes("check(x)"),
+    );
+    const [back] = exitsOf(drawing, shape(drawing, "Вывод: x"));
+    if (!call || !back) throw new Error("нет вычисления условия или линии возврата");
+    expect(nextShapes(drawing, back)).toEqual([call.id]);
+  });
+
   test("break в ветке обходит остаток тела ближайшего цикла", async () => {
     const drawing = await drawingOf(
       "while active:\n    while ready:\n        if done:\n            break\n        print(1)\n    print(2)\nprint(3)",

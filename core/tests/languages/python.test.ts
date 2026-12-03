@@ -20,6 +20,7 @@ function outline(steps: readonly Step[]): unknown[] {
   return steps.map((step) => {
     switch (step.kind) {
       case "process":
+      case "predefined":
       case "input":
       case "output":
         return { [step.kind]: plainText(step.text) };
@@ -74,7 +75,7 @@ describe("процесс", () => {
   });
 
   test("простой вызов функции", async () => {
-    expect(await steps("foo(x)")).toEqual([{ process: "foo(x)" }]);
+    expect(await steps("foo(x)")).toEqual([{ predefined: "foo(x)" }]);
   });
 
   test("строка кода у шага", async () => {
@@ -228,14 +229,14 @@ describe("подпрограммы и переходы", () => {
         "        return b + 1",
         "    if a:",
         "        return",
-        "    return inner(a)",
+        "    return a + 1",
         "y = outer(s)",
       ].join("\n"),
     );
     if (!result.ok) throw new Error("ожидается результат разбора");
     expect(outline(result.program.body)).toEqual([
       { process: "s = 0" },
-      { process: "y = outer(s)" },
+      { predefined: "y = outer(s)" },
     ]);
     expect(
       result.program.subprograms?.map((part) => ({
@@ -248,7 +249,7 @@ describe("подпрограммы и переходы", () => {
         signature: "outer(a)",
         body: [
           { if: "a", then: [{ return: "", targetLine: 2 }], else: [] },
-          { return: "inner(a)", targetLine: 2 },
+          { return: "a + 1", targetLine: 2 },
         ],
       },
       { line: 3, signature: "inner(b)", body: [{ return: "b + 1", targetLine: 3 }] },
@@ -362,6 +363,27 @@ describe("вызовы функций", () => {
     ]);
   });
 
+  test("импорт из builtins сохраняет тип блока, а параметр функции переопределяет встроенное имя", async () => {
+    expect(
+      await steps(
+        "import builtins as py\nfrom builtins import print as show\nn = py.len(items)\nshow(n)",
+      ),
+    ).toEqual([{ process: "n = py.len(items)" }, { output: "Вывод: n" }]);
+    const result = await convert("def f(len):\n    n = len(items)");
+    if (!result.ok) throw new Error("ожидается разбор подпрограммы");
+    expect(outline(result.program.subprograms?.[0]?.body ?? [])).toEqual([
+      { predefined: "n = len(items)" },
+    ]);
+  });
+
+  test("невстроенное преобразование вычисляется после отдельного ввода", async () => {
+    const [input, call] = await steps('name = normalize(input("Имя: "))');
+    expect(input).toEqual({ input: expect.stringMatching(/^Ввод результат_\d+$/) });
+    expect(call).toEqual({
+      predefined: expect.stringMatching(/^name = normalize\(результат_\d+\)$/),
+    });
+  });
+
   test("вызов вычисляется перед ромбом, который использует результат", async () => {
     const [call, decision] = await body("if check(x):\n    print(x)");
     expect(call).toMatchObject({ kind: "predefined" });
@@ -380,6 +402,19 @@ describe("вызовы функций", () => {
     expect(outer).toContain("transform(");
     expect(outer).not.toContain("read_value(");
     expect(output).not.toContain("transform(");
+  });
+
+  test("в цепочке сравнений последний вызов остаётся в положительной ветке предыдущей проверки", async () => {
+    const result = await body("if left() < middle() < right():\n    print(1)");
+    const [first, , middle, , comparison] = result;
+    expect(first && "text" in first && plainText(first.text)).toContain("left()");
+    expect(middle && "text" in middle && plainText(middle.text)).toContain("middle()");
+    if (comparison?.kind !== "if") throw new Error("ожидается первый ромб сравнения");
+    expect(outline(comparison.then)).toEqual([
+      { predefined: expect.stringContaining("right()") },
+      { process: expect.stringContaining(" < ") },
+    ]);
+    expect(outline(comparison.else)).toEqual([{ process: expect.stringContaining("ложь") }]);
   });
 });
 
