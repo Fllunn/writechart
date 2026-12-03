@@ -438,6 +438,7 @@ describe("цикл for на чертеже", () => {
       );
       const condition = shape(drawing, "a = 3");
       const loop = shape(drawing, "item in a");
+      const body = shape(drawing, "Вывод: a");
       const after = shape(drawing, "Вывод: 0");
       const yes = exit(drawing, condition, "да");
       const no = exit(drawing, condition, "нет");
@@ -447,8 +448,10 @@ describe("цикл for на чертеже", () => {
       if (!normalExit) throw new Error("нет обычного выхода из цикла");
       expect(directions(yes)[0]).toBe("right");
       expect(directions(no)[0]).toBe("down");
+      expect(body.y - bottom(condition)).toBeCloseTo(11.9);
+      expect(last(no).y).toBeCloseTo(body.y);
       expect(nextShapes(drawing, yes)).toEqual([after.id]);
-      expect(nextShapes(drawing, no)).toEqual([shape(drawing, "Вывод: a").id]);
+      expect(nextShapes(drawing, no)).toEqual([body.id]);
       expect(nextShapes(drawing, exhausted)).toEqual([elseBlock?.id ?? after.id]);
       expect(last(yes).y).toBeLessThan(last(normalExit).y);
       const all = drawing.lines.flatMap(segments);

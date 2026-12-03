@@ -135,6 +135,8 @@ interface Box {
   entry?: string;
   /** Фигура, низ которой — выход коробки. */
   exit?: string;
+  /** Подпись прямого выхода, который достраивает последовательность. */
+  exitLabel?: ExitLabel;
 }
 
 const emptyBox = (): Box => ({
@@ -408,7 +410,9 @@ class Layout {
       if (bareJump) {
         result.jumps.push({ ...bareJump, from: result.exit, start: { x: 0, y: result.height } });
       } else {
-        const top = result.height + (index > 0 ? this.options.gap : 0);
+        const exitLabel = boxes[index - 1]?.exitLabel;
+        const top =
+          result.height + (exitLabel ? this.options.exitGap : index > 0 ? this.options.gap : 0);
         if (index > 0) {
           result.lines.push(
             line(
@@ -418,8 +422,10 @@ class Layout {
               ],
               result.exit,
               box.entry,
+              exitLabel,
             ),
           );
+          if (exitLabel) result.labels.push(this.downLabel(result.height, top, exitLabel));
         }
         place(result, box, 0, top);
         result.height = top + box.height;
@@ -612,24 +618,38 @@ class Layout {
     if (!steps.some(({ movable }) => movable) || !hasIntersections(normal.lines)) return normal;
 
     // Используем уже построенные коробки, включая вложенные циклы.
-    const alternative = build(
-      this.sequence(
-        steps.map(({ box, movable }) => (movable ? this.sideBreakIf(box, loop.line) : box)),
-      ),
-    );
+    const withSideBreaks = (compact: boolean) =>
+      build(
+        this.sequence(
+          steps.map(({ box, movable }, i) =>
+            movable
+              ? this.sideBreakIf(box, loop.line, compact && steps[i + 1]?.box.entry !== undefined)
+              : box,
+          ),
+        ),
+      );
+    const compact = withSideBreaks(true);
+    if (!hasIntersections(compact.lines)) return compact;
+    const alternative = withSideBreaks(false);
     return hasIntersections(alternative.lines) ? normal : alternative;
   }
 
-  sideBreakIf(original: Box, targetLine: number): Box {
+  sideBreakIf(original: Box, targetLine: number, direct: boolean): Box {
     const [decision] = original.shapes;
     if (!decision) throw new Error("нет ромба");
     const result = boxAroundShape(decision);
     const bottom = decision.height;
     const corner = { x: decision.width / 2, y: bottom / 2 };
     const label = this.rightLabel(corner.x, corner.y, "да");
+    result.maxX = Math.max(result.maxX, label.x + this.labelWidth(label.text));
+    result.jumps.push({ kind: "break", targetLine, start: corner, from: decision.id, exit: "да" });
+    if (direct) {
+      result.exitLabel = "нет";
+      result.labels.push(label);
+      return result;
+    }
     result.exit = undefined;
     result.height = bottom + this.options.exitGap;
-    result.maxX = Math.max(result.maxX, label.x + this.labelWidth(label.text));
     result.labels.push(this.downLabel(bottom, result.height, "нет"), label);
     result.lines.push(
       line(
@@ -642,7 +662,6 @@ class Layout {
         "нет",
       ),
     );
-    result.jumps.push({ kind: "break", targetLine, start: corner, from: decision.id, exit: "да" });
     return result;
   }
 
