@@ -120,7 +120,7 @@ frontend: DOMPurify → схема на странице; ошибка — по�
 
 ## 5. Процесс разработки
 
-- **Git:** GitHub Flow. Ветка от `master`, PR в `master`. Прямой пуш в `master` запрещён, нужен approve от другого члена команды (не автора), слияние только при зелёном CI и актуальной ветке («Update branch», если `master` ушёл вперёд), режим — merge commit.
+- **Git:** GitHub Flow. Ветка от `master`, PR в `master`. Прямой пуш в `master` запрещён, approve не обязателен ([ADR-0020](adr/0020-optional-approval.md)), слияние только при зелёном CI и актуальной ветке («Update branch», если `master` ушёл вперёд), режим — merge commit.
 - **Коммиты:** Conventional Commits со scope (`fix(security): ...`). Автопроверки пока нет.
 - **OpenSpec:** каждая работа начинается с изменения в `openspec/changes/`. Автор задачи утверждает proposal своему агенту, агент выполняет `tasks.md`; перед слиянием изменение архивируется в той же ветке, последним коммитом.
 - **ИИ-агенты:** Claude Code и Codex. Commit, push и PR делает только человек; агент предлагает текст. Сторонние скиллы лежат в репозитории, документацию библиотек агенты берут из Context7 ([ADR-0013](adr/0013-agent-skills-and-mcp.md)).
