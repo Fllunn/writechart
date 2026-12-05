@@ -3,7 +3,7 @@ import type { Drawing, Shape } from "../drawing.ts";
 import type { LayoutParts } from "../layout/layout.ts";
 import type { Diagnostic } from "../structure.ts";
 import {
-  buildColumn,
+  buildColumns,
   columnWidths,
   extentsOf,
   type Boundary,
@@ -289,18 +289,35 @@ export function splitSheets(input: LayoutParts): SheetsResult {
     }
     return { ...base, labels };
   };
+  // Колонки одной части идут подряд: границы — верх первой и низ каждой. Метки раздаются
+  // в порядке листов, затем колонки каждой части собираются за один проход.
+  const boundariesOf = new Map<number, Boundary[]>();
+  for (const planned of best.sheets) {
+    for (const column of planned.columns) {
+      const part = parts[column.part];
+      if (!part) throw new Error("нет части");
+      let list = boundariesOf.get(column.part);
+      if (!list) {
+        list = [boundary(part, column.part, column.top)];
+        boundariesOf.set(column.part, list);
+      }
+      list.push(boundary(part, column.part, column.bottom));
+    }
+  }
+  const built = new Map<number, Column[]>();
+  for (const [index, list] of boundariesOf) {
+    const part = parts[index];
+    if (part) built.set(index, buildColumns(part.drawing, list, settings.sizes, options.arrowRule));
+  }
+  const taken = new Map<number, number>();
   const warnings: Diagnostic[] = [];
   const sheets = best.sheets.map((planned, index): Sheet => {
     const columns = planned.columns.map((column) => {
-      const part = parts[column.part];
-      if (!part) throw new Error("нет части");
-      return buildColumn(
-        part.drawing,
-        boundary(part, column.part, column.top),
-        boundary(part, column.part, column.bottom),
-        settings.sizes,
-        options.arrowRule,
-      );
+      const next = taken.get(column.part) ?? 0;
+      taken.set(column.part, next + 1);
+      const result = built.get(column.part)?.[next];
+      if (!result) throw new Error("нет колонки");
+      return result;
     });
     const drawing = drawSheet(columns, whole, settings);
     if (!planned.own) return { drawing, scale: best.scale, orientation: planned.orientation };

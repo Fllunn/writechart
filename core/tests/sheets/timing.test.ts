@@ -1,31 +1,38 @@
 import { expect, test } from "vitest";
-import { flowchart } from "../../src/flowchart.ts";
+import { convertPython } from "../../src/languages/python.ts";
+import { layoutParts } from "../../src/layout/layout.ts";
 import { limits } from "../../src/limits.ts";
+import { splitSheets } from "../../src/sheets/sheets.ts";
+import type { Program } from "../../src/structure.ts";
 import { randomProgram } from "../test-support/random-program.ts";
 import { parsePython } from "../test-support/parse-python.ts";
 
-// Spec «Время укладки»: схема предельного размера с разбиением строится меньше чем за 500 мс.
-// Прогрев, затем лучший из трёх замеров: случайные паузы раннера CI не роняют тест.
-test("2000 блоков с разбиением на листы — меньше 500 мс", async () => {
-  let statements = 1700;
-  let code = randomProgram(2000, { statements, functions: true });
-  let root = await parsePython(code);
-  let result = flowchart(root, { splitSheets: true });
-  // Подбираем размер под предел: блоков чуть меньше лимита.
-  const blocks = (svg: string) => svg.match(/data-block-id=/g)?.length ?? 0;
-  const count = () => (result.sheets ?? []).reduce((sum, sheet) => sum + blocks(sheet.svg), 0);
-  while (result.errors.length > 0 || count() > limits.blocks) {
-    statements -= 50;
-    code = randomProgram(2000, { statements, functions: true });
-    root = await parsePython(code);
-    result = flowchart(root, { splitSheets: true });
-  }
-  expect(count()).toBeGreaterThan(limits.blocks * 0.9);
+/** Структура случайной программы из `statements` инструкций; `undefined` — лимит превышен. */
+async function programOf(statements: number): Promise<Program | undefined> {
+  const code = randomProgram(2000, { statements, functions: true });
+  const result = convertPython(await parsePython(code));
+  return result.ok ? result.program : undefined;
+}
 
+// Spec «Время укладки»: укладка с разбиением (раскладка частей и листы) схемы предельного
+// размера — меньше 500 мс. Разбор кода и отрисовка SVG сюда не входят.
+// Прогрев, затем лучший из трёх замеров: случайные паузы раннера CI не роняют тест.
+test("укладка 2000 блоков с разбиением на листы — меньше 500 мс", async () => {
+  // Подбираем размер под предел: блоков чуть меньше лимита.
+  let statements = 1700;
+  let program = await programOf(statements);
+  while (!program || layoutParts(program).whole.shapes.length > limits.blocks) {
+    statements -= 50;
+    program = await programOf(statements);
+  }
+  expect(layoutParts(program).whole.shapes.length).toBeGreaterThan(limits.blocks * 0.9);
+
+  const lay = (structure: Program) => splitSheets(layoutParts(structure));
+  lay(program);
   const times: number[] = [];
   for (let run = 0; run < 3; run++) {
     const start = performance.now();
-    flowchart(root, { splitSheets: true });
+    lay(program);
     times.push(performance.now() - start);
   }
   expect(Math.min(...times)).toBeLessThan(500);

@@ -197,6 +197,58 @@ export function columnWidths(
   return minX.map((left, c) => (maxX[c] ?? 0) - left);
 }
 
+/**
+ * Все колонки части между соседними границами `boundaries` (сверху вниз). Элементы части
+ * раскладываются по колонкам одним проходом, и каждая колонка собирается только из своих:
+ * без этого каждая колонка перебирала бы все элементы части.
+ */
+export function buildColumns(
+  part: Drawing,
+  boundaries: readonly Boundary[],
+  sizes: ConnectorSizes,
+  arrowRule: ArrowRule,
+): Column[] {
+  const count = boundaries.length - 1;
+  const y = (i: number) => boundaries[i]?.y ?? 0;
+  /** Первая колонка, низ которой не выше `value`. */
+  const first = (value: number) => {
+    let low = 0;
+    let high = count - 1;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (y(middle + 1) < value - epsilon) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  };
+  const buckets = Array.from({ length: count }, () => ({
+    shapes: [] as Shape[],
+    comments: [] as Comment[],
+    labels: [] as Label[],
+    lines: [] as FlowLine[],
+  }));
+  for (const shape of part.shapes) buckets[first(shape.y)]?.shapes.push(shape);
+  for (const comment of part.comments) buckets[first(comment.y)]?.comments.push(comment);
+  for (const label of part.labels) buckets[first(labelRect(part, label).y)]?.labels.push(label);
+  for (const line of part.lines) {
+    const ys = line.points.map((p) => p.y);
+    const top = Math.min(...ys);
+    const bottom = Math.max(...ys);
+    for (let c = first(top); c < count && y(c) <= bottom + epsilon; c++) {
+      buckets[c]?.lines.push(line);
+    }
+  }
+  return buckets.map((bucket, c) =>
+    buildColumn(
+      { ...part, ...bucket },
+      boundaries[c] ?? { y: 0 },
+      boundaries[c + 1] ?? { y: 0 },
+      sizes,
+      arrowRule,
+    ),
+  );
+}
+
 /** Колонка части между границами `top` и `bottom`. */
 export function buildColumn(
   part: Drawing,
