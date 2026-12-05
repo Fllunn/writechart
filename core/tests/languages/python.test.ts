@@ -196,19 +196,25 @@ describe("цикл for", () => {
     ["((range)(6))", "i от 0 до 5"],
     ["range(2, 8, 1)", "i от 2 до 7, шаг 1"],
     ["range(2, 8, 2)", "i от 2 до 6, шаг 2"],
-    ["range(6, -1, -2)", "i от 6 до 0, шаг -2"],
-    ["range((-0x3), +2, 0b10)", "i от -3 до 1, шаг 2"],
+    ["range(6, -1, -2)", "i от 6 до 0, шаг −2"],
+    ["range(10, 0, -3)", "i от 10 до 1, шаг −3"],
+    ["range((-0x3), +2, 0b10)", "i от −3 до 1, шаг 2"],
     [
       "range(9_007_199_254_740_993, 9_007_199_254_740_996, 2)",
       "i от 9007199254740993 до 9007199254740995, шаг 2",
     ],
-    ["range(0)", "i от 0 до -1"],
+    ["range(0)", "i от 0 до −1"],
     ["range(1)", "i от 0 до 0"],
     ["range(2, 8, -2)", "i in range(2, 8, -2)"],
     ["range(2, 8, 0)", "i in range(2, 8, 0)"],
     ["range(n)", "i от 0 до n − 1"],
     ["range(a, b)", "i от a до b − 1"],
     ["range(2, n + 1)", "i от 2 до n"],
+    ["range(n - 1)", "i от 0 до n − 2"],
+    ["range(n + 3)", "i от 0 до n + 2"],
+    ["range(n - -1)", "i от 0 до n"],
+    ["range(-2, n)", "i от −2 до n − 1"],
+    ["range(a - b)", "i от 0 до (a - b) − 1"],
     ["range(a, b & mask)", "i от a до (b & mask) − 1"],
     ["range(*bounds)", "i in range(*bounds)"],
     ["range(stop=n)", "i in range(stop=n)"],
@@ -337,12 +343,23 @@ describe("неподдерживаемые конструкции", () => {
     ["with open(f) as g:\n    x = 1", "with"],
     ["match x:\n    case 1:\n        y = 1", "match"],
     ["while a:\n    x = 1\nelse:\n    x = 2", "while … else"],
+    ["async def f():\n    return 1", "async def"],
+    ["async for item in items:\n    x = 1", "async for"],
   ])("%j → предупреждение про %s", async (code, keyword) => {
     const result = await convert(code);
     if (!result.ok) throw new Error(result.errors.map((e) => e.message).join("\n"));
     expect(result.warnings.map((w) => w.message)).toContain(
       `Строка 1: ${keyword} пока не поддерживается`,
     );
+  });
+
+  test("async def — заглушка без отдельной схемы подпрограммы", async () => {
+    const result = await convert("async def load():\n    return 1\nx = 2");
+    if (!result.ok) throw new Error(result.errors.map((e) => e.message).join("\n"));
+    expect(result.program.subprograms).toBeUndefined();
+    expect(outline(result.program.body)[0]).toMatchObject({
+      unsupported: "async def load():",
+    });
   });
 });
 
@@ -417,6 +434,35 @@ describe("вызовы функций", () => {
     if (!result.ok) throw new Error("ожидается разбор подпрограммы");
     expect(outline(result.program.subprograms?.[0]?.body ?? [])).toEqual([
       { return: "f(x)", targetLine: 1 },
+    ]);
+  });
+
+  test.each([
+    ["def sqrt(x):\n    return x\nfrom math import sqrt\ny = sqrt(x)", { process: "y = sqrt(x)" }],
+    ["def math():\n    return 0\nimport math\ny = math.sqrt(x)", { process: "y = math.sqrt(x)" }],
+    [
+      "from math import sqrt\ndef sqrt(x):\n    return x\ny = sqrt(x)",
+      { predefined: "y = sqrt(x)" },
+    ],
+    ["n = len(items)\ndef len(items):\n    return 0", { process: "n = len(items)" }],
+    ["from math import sqrt\nfrom helpers import *\ny = sqrt(x)", { predefined: "y = sqrt(x)" }],
+    ["from math import sqrt\nsqrt = sqrt(4)", { process: "sqrt = sqrt(4)" }],
+  ] as const)("тип блока решает последняя привязка имени до вызова: %j", async (code, expected) => {
+    expect((await steps(code)).at(-1)).toEqual(expected);
+  });
+
+  test("в функции имя с присваиванием локально и до него, а вызов из функции видит последнюю привязку", async () => {
+    const local = await convert("def f(items):\n    n = len(items)\n    len = 0");
+    if (!local.ok) throw new Error("ожидается разбор подпрограммы");
+    expect(outline(local.program.subprograms?.[0]?.body ?? [])[0]).toEqual({
+      predefined: "n = len(items)",
+    });
+    const late = await convert(
+      "def f(x):\n    y = sqrt(x)\ndef sqrt(x):\n    return x\nfrom math import sqrt",
+    );
+    if (!late.ok) throw new Error("ожидается разбор подпрограммы");
+    expect(outline(late.program.subprograms?.[0]?.body ?? [])).toEqual([
+      { process: "y = sqrt(x)" },
     ]);
   });
 
@@ -543,5 +589,18 @@ describe("лимиты", () => {
 
   test("1998 шагов и «Начало», «Конец» — ровно 2000 блоков, схема строится", async () => {
     expect((await convert("x = 1\n".repeat(1998))).ok).toBe(true);
+  });
+
+  test("break, continue и return без значения не входят в лимит, return со значением входит", async () => {
+    // Терминаторы подпрограммы, ромбы while и if, 1994 шага, «Начало» и «Конец» — 2000 блоков.
+    const program = (exit: string) =>
+      "def f():\n    while x:\n        if a:\n            continue\n        break\n" +
+      `    ${exit}\n` +
+      "x = 1\n".repeat(1994);
+    expect((await convert(program("return"))).ok).toBe(true);
+    expect(await convert(program("return 1"))).toMatchObject({
+      ok: false,
+      errors: [{ message: expect.stringContaining("больше 2000 блоков") }],
+    });
   });
 });

@@ -1,0 +1,109 @@
+// Тексты и размеры фигур до раскладки: общая высота блоков и ромбов, ширины по тексту.
+import type { Shape } from "../drawing.ts";
+import type { Program, Step } from "../structure.ts";
+import { joinText } from "../text.ts";
+import type { LayoutOptions } from "./options.ts";
+import {
+  allSteps,
+  blockKind,
+  blockText,
+  isBlock,
+  type BlockKind,
+  type BlockStep,
+} from "./steps.ts";
+import { blockHeight, blockWidth, decisionSize, symbolLines, type TextLine } from "./symbols.ts";
+
+/** Блок, ещё не поставленный: размеры известны, ширина колонки — нет. */
+export interface PendingBlock {
+  readonly kind: BlockKind;
+  readonly lines: readonly TextLine[];
+  readonly height: number;
+  readonly width: number;
+  readonly extra: Pick<Shape, "dashed" | "role" | "sourceLine" | "axisId">;
+}
+
+/** Ширины колонок одной вертикальной оси. */
+export interface AxisWidths {
+  readonly id: number;
+  readonly processAndTerminator: number;
+  readonly data: number;
+}
+
+export class Measurements {
+  readonly #options: Pick<LayoutOptions, "style" | "rules">;
+  readonly #lines = new Map<Step, readonly TextLine[]>();
+  readonly #blocks = new Map<BlockStep, PendingBlock>();
+  /** Общая высота процессов, данных и терминаторов. */
+  readonly blockHeight: number;
+  readonly decisionHeight: number;
+  /** «Начало» основной программы, затем подпрограмм в порядке `program.subprograms`. */
+  readonly starts: readonly PendingBlock[];
+  readonly end: PendingBlock;
+
+  constructor(options: Pick<LayoutOptions, "style" | "rules">, program: Program) {
+    this.#options = options;
+    const { style, rules } = options;
+    const subprograms = program.subprograms ?? [];
+    const startLines = [
+      joinText("Начало"),
+      ...subprograms.map((part) => joinText("Начало", [{ kind: "break" }], part.signature)),
+    ].map((text) => symbolLines("terminator", text, style, rules));
+    const endLines = symbolLines("terminator", joinText("Конец"), style, rules);
+    let maxBlockHeight = Math.max(
+      ...startLines.map((lines) => blockHeight(lines, style, rules)),
+      blockHeight(endLines, style, rules),
+    );
+    let maxDecisionHeight = rules.decisionMinHeight;
+    for (const { body } of [program, ...subprograms]) {
+      for (const step of allSteps(body)) {
+        if (isBlock(step)) {
+          const lines = symbolLines(blockKind(step), blockText(step), style, rules);
+          this.#lines.set(step, lines);
+          maxBlockHeight = Math.max(maxBlockHeight, blockHeight(lines, style, rules));
+        } else if (step.kind === "if" || step.kind === "while") {
+          const lines = symbolLines("decision", step.condition, style, rules);
+          this.#lines.set(step, lines);
+          maxDecisionHeight = Math.max(maxDecisionHeight, decisionSize(lines, style, rules).height);
+        }
+      }
+    }
+    this.blockHeight = maxBlockHeight;
+    this.decisionHeight = maxDecisionHeight;
+    this.starts = startLines.map((lines) => this.#terminator(lines, "start"));
+    this.end = this.#terminator(endLines, "end");
+  }
+
+  linesFor(step: Step): readonly TextLine[] {
+    const lines = this.#lines.get(step);
+    if (!lines) throw new Error("текст шага не подготовлен");
+    return lines;
+  }
+
+  pending(step: BlockStep): PendingBlock {
+    const cached = this.#blocks.get(step);
+    if (cached) return cached;
+    const { style, rules } = this.#options;
+    const kind = blockKind(step);
+    const lines = this.linesFor(step);
+    const block = {
+      kind,
+      lines,
+      height: this.blockHeight,
+      width: blockWidth(kind, lines, this.blockHeight, style, rules),
+      extra: { dashed: step.kind === "unsupported", sourceLine: step.line },
+    };
+    this.#blocks.set(step, block);
+    return block;
+  }
+
+  #terminator(lines: readonly TextLine[], role: "start" | "end"): PendingBlock {
+    const { style, rules } = this.#options;
+    return {
+      kind: "terminator",
+      lines,
+      height: this.blockHeight,
+      width: blockWidth("terminator", lines, this.blockHeight, style, rules),
+      extra: { dashed: false, role },
+    };
+  }
+}

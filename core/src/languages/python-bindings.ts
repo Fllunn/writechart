@@ -40,9 +40,26 @@ type Binding =
   | typeof mathModule
   | typeof mathFunction;
 
+/** Строка и столбец в коде, с 0. */
+type Position = SyntaxNode["startPosition"];
+
+/** Привязка имени действует с позиции `from`: после всей инструкции, которая её создаёт. */
+interface BindingEntry {
+  readonly from: Position;
+  readonly binding: Binding;
+}
+
+/**
+ * Имена одной области видимости (модуль или функция) в порядке кода.
+ * Ссылка в той же области видит последнюю привязку до неё; ссылка из вложенной функции
+ * выполняется позже и видит последнюю привязку области.
+ */
 export interface PythonBindings {
-  readonly names: ReadonlyMap<string, Binding>;
-  readonly wildcard: boolean;
+  readonly names: ReadonlyMap<string, readonly BindingEntry[]>;
+  /** Позиции `from … import *`: после них любое имя может оказаться чужим. */
+  readonly wildcards: readonly Position[];
+  /** В функции имя с привязкой где угодно в теле локально во всём теле. */
+  readonly isFunction: boolean;
   readonly enclosing?: PythonBindings;
 }
 
@@ -56,6 +73,11 @@ const collections = new Set([
   "tuple_pattern",
 ]);
 
+const start: Position = { row: -1, column: -1 };
+
+const before = (a: Position, b: Position) =>
+  a.row < b.row || (a.row === b.row && a.column < b.column);
+
 function bindTarget(node: SyntaxNode, bind: (name: string) => void): void {
   if (node.type === "identifier") bind(node.text);
   if (collections.has(node.type)) {
@@ -63,22 +85,33 @@ function bindTarget(node: SyntaxNode, bind: (name: string) => void): void {
   }
 }
 
+function importBinding(from: SyntaxNode | null, imported: string): Binding {
+  if (!from && imported === "builtins") return builtinsModule;
+  if (!from && imported === "math") return mathModule;
+  if (from?.text === "math" && mathNames.has(imported)) return mathFunction;
+  if (from?.text === "builtins" && builtinNames.has(imported)) return imported;
+  return local;
+}
+
 export function collectBindings(
   body: SyntaxNode,
   enclosing?: PythonBindings,
   parameters?: SyntaxNode,
 ): PythonBindings {
-  const names = new Map<string, Binding>();
-  let wildcard = false;
-  const bind = (name: string, value: Binding = local) => {
-    const previous = names.get(name);
-    names.set(name, previous === undefined || previous === value ? value : local);
-  };
+  const names = new Map<string, BindingEntry[]>();
+  const wildcards: Position[] = [];
+  const bindAt =
+    (from: Position, binding: Binding = local) =>
+    (name: string) => {
+      const entries = names.get(name) ?? [];
+      entries.push({ from, binding });
+      names.set(name, entries);
+    };
 
   for (const parameter of parameters?.namedChildren ?? []) {
     bindTarget(
       parameter.childForFieldName("name") ?? parameter.namedChildren[0] ?? parameter,
-      bind,
+      bindAt(start),
     );
   }
 
@@ -87,7 +120,7 @@ export function collectBindings(
     switch (node.type) {
       case "function_definition":
       case "class_definition":
-        bind(field(node, "name").text);
+        bindAt(node.endPosition)(field(node, "name").text);
         continue;
       case "lambda":
         continue;
@@ -102,43 +135,58 @@ export function collectBindings(
         );
         for (const item of from?.type === "dotted_name" ? imports.slice(1) : imports) {
           if (item.type === "wildcard_import") {
-            wildcard = true;
+            wildcards.push(node.endPosition);
             continue;
           }
           const imported = (item.childForFieldName("name") ?? item).text;
           const name = item.childForFieldName("alias")?.text ?? imported.split(".")[0] ?? imported;
-          if (!from && imported === "builtins") bind(name, builtinsModule);
-          else if (!from && imported === "math") bind(name, mathModule);
-          else if (from?.text === "math" && mathNames.has(imported)) bind(name, mathFunction);
-          else if (from?.text === "builtins" && builtinNames.has(imported)) bind(name, imported);
-          else bind(name);
+          bindAt(node.endPosition, importBinding(from, imported))(name);
         }
         continue;
       }
       case "assignment":
       case "augmented_assignment":
+        bindTarget(field(node, "left"), bindAt(node.endPosition));
+        break;
       case "for_statement":
-        bindTarget(field(node, "left"), bind);
+        bindTarget(field(node, "left"), bindAt(field(node, "right").endPosition));
         break;
       case "named_expression":
-        bind(field(node, "name").text);
+        bindAt(node.endPosition)(field(node, "name").text);
         break;
       case "as_pattern": {
         const alias = node.childForFieldName("alias");
-        if (alias) bindTarget(alias, bind);
+        if (alias) bindTarget(alias, bindAt(alias.endPosition));
         break;
       }
     }
     for (const child of node.namedChildren) pending.push(child);
   }
-  return { names, wildcard, enclosing };
+  for (const entries of names.values()) entries.sort((a, b) => (before(a.from, b.from) ? -1 : 1));
+  wildcards.sort((a, b) => (before(a, b) ? -1 : 1));
+  return { names, wildcards, isFunction: parameters !== undefined, enclosing };
 }
 
-function resolve(name: string, scope: PythonBindings): Binding | undefined {
+/** Последняя привязка области до позиции `at`; без `at` — последняя в области. */
+function bindingIn(scope: PythonBindings, name: string, at?: Position): Binding | undefined {
+  const visible = (from: Position) => at === undefined || before(from, at);
+  const entries = scope.names.get(name) ?? [];
+  const entry = entries.findLast(({ from }) => visible(from));
+  const wildcard = scope.wildcards.findLast(visible);
+  if (wildcard && (!entry || before(entry.from, wildcard))) return local;
+  if (entry) return entry.binding;
+  // Присваивание в теле функции делает имя локальным и до него.
+  if (scope.isFunction && entries.length > 0) return local;
+  return undefined;
+}
+
+function resolve(reference: SyntaxNode, scope: PythonBindings): Binding | undefined {
+  const name = reference.text;
+  let at: Position | undefined = reference.startPosition;
   for (let current: PythonBindings | undefined = scope; current; current = current.enclosing) {
-    if (current.wildcard) return local;
-    const binding = current.names.get(name);
+    const binding = bindingIn(current, name, at);
     if (binding !== undefined) return binding;
+    at = undefined;
   }
   return builtinNames.has(name) ? name : undefined;
 }
@@ -167,7 +215,7 @@ export function standardFunction(
 ): string | typeof mathFunction | undefined {
   const callee = unwrapParentheses(reference);
   if (callee.type === "identifier") {
-    const binding = resolve(callee.text, scope);
+    const binding = resolve(callee, scope);
     if (binding === mathFunction) return binding;
     if (typeof binding === "string") return mathBuiltins.has(binding) ? mathFunction : binding;
     return undefined;
@@ -176,7 +224,7 @@ export function standardFunction(
   const object = unwrapParentheses(field(callee, "object"));
   const name = field(callee, "attribute").text;
   if (object.type === "identifier") {
-    const module = resolve(object.text, scope);
+    const module = resolve(object, scope);
     if (module === mathModule && mathNames.has(name)) return mathFunction;
     if (module === builtinsModule && builtinNames.has(name)) {
       return mathBuiltins.has(name) ? mathFunction : name;

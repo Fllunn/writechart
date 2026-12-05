@@ -71,6 +71,7 @@ const at = (line: number, message: string): Diagnostic => ({
 });
 const firstLine = (node: SyntaxNode): string => (node.text.split("\n")[0] ?? "").trim();
 const locationKey = ({ startPosition: { row, column } }: SyntaxNode): string => `${row}:${column}`;
+const isAsync = (node: SyntaxNode) => node.children.some((child) => child.type === "async");
 
 function unsupported(node: SyntaxNode, keyword: string, context: Context): Step {
   const line = lineOf(node);
@@ -127,21 +128,32 @@ function readInteger(node: SyntaxNode): bigint | undefined {
   return integerLiteral.test(digits) ? sign * BigInt(digits) : undefined;
 }
 
+/** Целое в подписи диапазона: минус — знак U+2212, как в `n − 1`. */
+const signed = (value: bigint): string => (value < 0n ? `−${-value}` : String(value));
+
+/** `выражение ± число` в подписи: `n + 0` → `n`, `n + -2` → `n − 2`. */
+function offsetText(label: Text, offset: bigint): Text {
+  if (offset === 0n) return label;
+  return joinText(label, offset > 0n ? " + " : " − ", String(offset > 0n ? offset : -offset));
+}
+
+/** Включительная верхняя граница `stop − 1`. Целое слагаемое `n ± k` сворачивается: `n + 1` → `n`, `n - 1` → `n − 2`. */
 function inclusiveStop(stop: SyntaxNode): Text {
   const value = readInteger(stop);
-  if (value !== undefined) return joinText(String(value - 1n));
+  if (value !== undefined) return joinText(signed(value - 1n));
   const bound = unwrapParentheses(stop);
-  if (
-    bound.type === "binary_operator" &&
-    field(bound, "operator").text === "+" &&
-    readInteger(field(bound, "right")) === 1n
-  ) {
-    return expression(field(bound, "left"));
+  if (bound.type === "binary_operator") {
+    const operator = field(bound, "operator").text;
+    const addend = readInteger(field(bound, "right"));
+    if (addend !== undefined && (operator === "+" || operator === "-")) {
+      const offset = (operator === "+" ? addend : -addend) - 1n;
+      return offsetText(expression(field(bound, "left")), offset);
+    }
   }
   const label = expression(bound);
   return ["identifier", "call", "attribute", "subscript"].includes(bound.type)
-    ? joinText(label, " − 1")
-    : joinText("(", label, ") − 1");
+    ? offsetText(label, -1n)
+    : offsetText(joinText("(", label, ")"), -1n);
 }
 
 function rangeHeading(
@@ -161,7 +173,8 @@ function rangeHeading(
       args.some((arg) => ["list_splat", "dictionary_splat", "keyword_argument"].includes(arg.type))
     )
       return undefined;
-    const start = second ? (readInteger(first)?.toString() ?? expression(first)) : "0";
+    const startValue = readInteger(first);
+    const start = !second ? "0" : startValue === undefined ? expression(first) : signed(startValue);
     return joinText(target, " от ", start, " до ", inclusiveStop(second ?? first));
   }
   const [start, stop, step] = args.map(readInteger);
@@ -173,7 +186,7 @@ function rangeHeading(
   const distance = forward ? stop - start : start - stop;
   if (distance <= 0n) return undefined;
   const last = start + ((distance - 1n) / (forward ? step : -step)) * step;
-  return joinText(`${target} от ${start} до ${last}, шаг ${step}`);
+  return joinText(`${target} от ${signed(start)} до ${signed(last)}, шаг ${signed(step)}`);
 }
 
 function forStatement(node: SyntaxNode, depth: number, context: Context): ForStep {
@@ -218,17 +231,18 @@ function statement(
 ): Step | readonly Step[] | undefined {
   if (skipped.has(node.type)) return undefined;
   const definition = node.type === "decorated_definition" ? field(node, "definition") : node;
-  if (definition.type === "function_definition") {
+  if (definition.type === "function_definition" && !isAsync(definition)) {
     subprogram(definition, depth, context);
     return undefined;
   }
   if (node.type === "if_statement") return ifStatement(node, depth, context);
-  countBlocks(context);
   const transferKind = transferKinds.get(node.type);
   if (transferKind) {
     const targetLine = context.transferTargets.get(locationKey(node));
     if (targetLine === undefined) throw new Error("У перехода нет цели");
     const value = node.namedChildren.find((child) => child.type !== "comment");
+    // break, continue и return без значения рисуются только линией.
+    if (value) countBlocks(context);
     const transfer: TransferStep = {
       kind: transferKind,
       line: lineOf(node),
@@ -237,12 +251,14 @@ function statement(
     };
     return transfer;
   }
+  countBlocks(context);
+  if (definition.type === "function_definition") return unsupported(node, "async def", context);
   switch (node.type) {
     case "expression_statement":
       return expressionStatement(node, context.bindings);
     case "for_statement":
-      return node.children.some((child) => child.type === "async")
-        ? unsupported(node, "for", context)
+      return isAsync(node)
+        ? unsupported(node, "async for", context)
         : forStatement(node, depth, context);
     case "while_statement": {
       if (node.childForFieldName("alternative")) return unsupported(node, "while … else", context);

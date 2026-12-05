@@ -89,6 +89,7 @@ function withChildren(
       return child && replace(child);
     },
     startPosition: node.startPosition,
+    endPosition: node.endPosition,
     hasError: node.hasError,
     isMissing: node.isMissing,
   };
@@ -128,6 +129,7 @@ function inputDescription(
         children: [],
         namedChildren: [],
         startPosition: part.startPosition,
+        endPosition: part.endPosition,
         hasError: false,
         isMissing: false,
         childForFieldName: () => null,

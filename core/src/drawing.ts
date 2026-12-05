@@ -62,6 +62,17 @@ export interface Drawing {
   readonly labelScale: number;
 }
 
+const epsilon = 0.001;
+
+/** Отрезок проходит через внутренность фигуры (касание края не считается). */
+export function segmentThroughShape([p, q]: readonly [Point, Point], shape: Shape): boolean {
+  const [left, right] = [shape.x + epsilon, shape.x + shape.width - epsilon];
+  const [top, bottom] = [shape.y + epsilon, shape.y + shape.height - epsilon];
+  const [x1, x2] = [Math.min(p.x, q.x), Math.max(p.x, q.x)];
+  const [y1, y2] = [Math.min(p.y, q.y), Math.max(p.y, q.y)];
+  return x2 > left && x1 < right && y2 > top && y1 < bottom;
+}
+
 /** Правило стрелок: ставить ли стрелку в конце отрезка `from` → `to`. */
 export type ArrowRule = (from: Point, to: Point) => boolean;
 

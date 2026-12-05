@@ -38,7 +38,6 @@ export interface IfStep extends StepBase {
 export interface WhileStep extends StepBase {
   readonly kind: "while";
   readonly condition: Text;
-  readonly conditionSteps?: readonly Step[];
   readonly body: readonly Step[];
 }
 
@@ -47,8 +46,6 @@ export interface ForStep extends StepBase {
   readonly target: string;
   readonly iterable: string;
   readonly text: Text;
-  /** Вычисления перед первым входом в цикл. */
-  readonly iterableSteps?: readonly Step[];
   readonly body: readonly Step[];
   readonly else: readonly Step[];
 }
