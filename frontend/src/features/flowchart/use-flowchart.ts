@@ -1,4 +1,4 @@
-import type { Diagnostic } from "@writechart/core/flowchart";
+import type { Diagnostic, FlowchartSheet } from "@writechart/core/flowchart";
 import { useEffect, useRef, useState } from "react";
 import type { FlowchartRequest, FlowchartResponse } from "./flowchart-protocol";
 
@@ -10,9 +10,9 @@ export const timeoutMessage = "Построение схемы заняло сл
 export interface FlowchartState {
   /** Редактор ждёт первый результат после запуска парсера. */
   readonly preparing: boolean;
-  /** Последняя удачная схема (SVG ядра, ещё не очищенный). */
-  readonly svg: string | null;
-  /** В текущем коде ошибка: `svg` — от прежнего кода. */
+  /** Листы последней удачной схемы (SVG ядра, ещё не очищенные). */
+  readonly sheets: readonly FlowchartSheet[] | null;
+  /** В текущем коде ошибка: `sheets` — от прежнего кода. */
   readonly stale: boolean;
   readonly errors: readonly Diagnostic[];
   readonly warnings: readonly Diagnostic[];
@@ -20,7 +20,7 @@ export interface FlowchartState {
 
 const initialState: FlowchartState = {
   preparing: true,
-  svg: null,
+  sheets: null,
   stale: false,
   errors: [],
   warnings: [],
@@ -29,7 +29,7 @@ const initialState: FlowchartState = {
 type Outcome =
   | {
       readonly kind: "result";
-      readonly svg: string | null;
+      readonly sheets: readonly FlowchartSheet[] | null;
       readonly errors: readonly Diagnostic[];
       readonly warnings: readonly Diagnostic[];
     }
@@ -91,7 +91,7 @@ class FlowchartClient {
         this.#busy = false;
         this.#onOutcome({
           kind: "result",
-          svg: response.svg,
+          sheets: response.sheets,
           errors: response.errors,
           warnings: response.warnings,
         });
@@ -120,11 +120,14 @@ class FlowchartClient {
 export interface FlowchartOptions {
   /** Рисовать комментарии `#` из кода; по умолчанию нет. */
   readonly comments?: boolean;
+  /** Разбивать схему на листы для отчёта; по умолчанию нет. */
+  readonly splitSheets?: boolean;
 }
 
 /** Схема по коду: строится в воркере на каждое изменение кода или параметров, код не покидает браузер. */
 export function useFlowchart(code: string, options: FlowchartOptions = {}): FlowchartState {
   const comments = options.comments === true;
+  const splitSheets = options.splitSheets === true;
   const [state, setState] = useState<FlowchartState>(initialState);
   const client = useRef<FlowchartClient | null>(null);
 
@@ -133,18 +136,18 @@ export function useFlowchart(code: string, options: FlowchartOptions = {}): Flow
       setState((previous) => {
         if (outcome.kind === "failure") {
           return {
-            svg: previous.svg,
+            sheets: previous.sheets,
             preparing: false,
-            stale: previous.svg !== null,
+            stale: previous.sheets !== null,
             errors: [{ message: outcome.message }],
             warnings: [],
           };
         }
         return {
-          svg: outcome.svg ?? previous.svg,
+          sheets: outcome.sheets ?? previous.sheets,
           preparing: false,
-          stale: outcome.svg === null && previous.svg !== null,
-          errors: outcome.svg === null ? outcome.errors : [],
+          stale: outcome.sheets === null && previous.sheets !== null,
+          errors: outcome.sheets === null ? outcome.errors : [],
           warnings: outcome.warnings,
         };
       }),
@@ -157,8 +160,8 @@ export function useFlowchart(code: string, options: FlowchartOptions = {}): Flow
   }, []);
 
   useEffect(() => {
-    client.current?.request({ code, comments });
-  }, [code, comments]);
+    client.current?.request({ code, comments, splitSheets });
+  }, [code, comments, splitSheets]);
 
   return state;
 }

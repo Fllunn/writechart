@@ -5,6 +5,8 @@ export interface FlowchartRequest {
   readonly code: string;
   /** Рисовать комментарии `#` из кода. */
   readonly comments: boolean;
+  /** Разбивать схему на листы для отчёта. */
+  readonly splitSheets: boolean;
 }
 
 export type FlowchartResponse =
