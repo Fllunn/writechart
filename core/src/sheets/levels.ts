@@ -1,6 +1,5 @@
 // Места разреза части: свободные уровни по горизонтали и линии, которые их пересекают (design, решение 1).
-import type { Drawing, Point } from "../drawing.ts";
-import { textWidth } from "../layout/fonts/font-metrics.ts";
+import { labelRect, type Drawing, type Point } from "../drawing.ts";
 
 const epsilon = 0.001;
 
@@ -39,24 +38,6 @@ interface Span {
   readonly bottom: number;
 }
 
-export interface Rect {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
-
-/** Прямоугольник подписи «да»/«нет»: от верха заглавной до низа строки. */
-export function labelRect(drawing: Drawing, label: Drawing["labels"][number]): Rect {
-  const size = drawing.style.size * drawing.labelScale;
-  return {
-    x: label.x,
-    y: label.y - 0.75 * size,
-    width: textWidth(drawing.style.font, label.text, size),
-    height: size,
-  };
-}
-
 /** Размеры соединителей разреза. */
 export interface ConnectorSizes {
   readonly diameter: number;
@@ -86,17 +67,49 @@ export const connectorSpace = (crossings: readonly Crossing[], sizes: ConnectorS
     ? 0
     : sizes.diameter + Math.max(...crossings.map((c) => c.stair)) * (sizes.diameter + sizes.gap);
 
+/** Элемент части: края по высоте и по ширине. */
+export interface Extent {
+  readonly top: number;
+  readonly bottom: number;
+  readonly minX: number;
+  readonly maxX: number;
+}
+
+/** Края фигур, комментариев, подписей и отрезков линий части, по возрастанию верха. */
+export function extentsOf(part: Drawing): Extent[] {
+  const result: Extent[] = [];
+  for (const s of part.shapes)
+    result.push({ top: s.y, bottom: s.y + s.height, minX: s.x, maxX: s.x + s.width });
+  for (const c of part.comments) {
+    const xs = [c.x, c.x + c.width, ...c.leader.map((p) => p.x)];
+    result.push({ top: c.y, bottom: c.y + c.height, minX: Math.min(...xs), maxX: Math.max(...xs) });
+  }
+  for (const label of part.labels) {
+    const r = labelRect(part, label);
+    result.push({ top: r.y, bottom: r.y + r.height, minX: r.x, maxX: r.x + r.width });
+  }
+  for (const line of part.lines) {
+    line.points.forEach((q, i) => {
+      const p = line.points[i - 1];
+      if (!p) return;
+      result.push({
+        top: Math.min(p.y, q.y),
+        bottom: Math.max(p.y, q.y),
+        minX: Math.min(p.x, q.x),
+        maxX: Math.max(p.x, q.x),
+      });
+    });
+  }
+  return result.sort((a, b) => a.top - b.top);
+}
+
 /** Края содержимого части по высоте. */
 export function contentSpan(drawing: Drawing): Span {
-  const ys: number[] = [];
-  for (const shape of drawing.shapes) ys.push(shape.y, shape.y + shape.height);
-  for (const comment of drawing.comments) ys.push(comment.y, comment.y + comment.height);
-  for (const line of drawing.lines) for (const point of line.points) ys.push(point.y);
-  for (const label of drawing.labels) {
-    const rect = labelRect(drawing, label);
-    ys.push(rect.y, rect.y + rect.height);
-  }
-  return { top: Math.min(...ys), bottom: Math.max(...ys) };
+  const extents = extentsOf(drawing);
+  return {
+    top: Math.min(...extents.map((e) => e.top)),
+    bottom: Math.max(...extents.map((e) => e.bottom)),
+  };
 }
 
 /** Где резать нельзя: фигуры, комментарии, подписи, горизонтальные отрезки и выходы «да». */

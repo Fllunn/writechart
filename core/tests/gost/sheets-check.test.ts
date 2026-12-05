@@ -49,4 +49,10 @@ describe("проверка листов", () => {
     if (!first || !second) throw new Error("нужно два листа");
     expect(rules([first, { ...second, scale: 0.5, own: "tall" }])).toEqual([]);
   });
+
+  test("свой масштаб у листа, который помещается при шрифте 2,5 мм", async () => {
+    const [first, second] = await base;
+    if (!first || !second) throw new Error("нужно два листа");
+    expect(rules([first, { ...second, own: "wide" }])).toEqual(["common-scale"]);
+  });
 });

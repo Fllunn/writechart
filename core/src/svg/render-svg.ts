@@ -15,6 +15,8 @@ const ink = "#000";
 const paper = "#fff";
 const textInk = "#222";
 const dash = "2 1";
+/** Базовая линия текста ниже середины строки на треть кегля: так по середине — центр заглавных букв. */
+const capCenter = 0.35;
 
 const pointKey = (point: Point) => `${n(point.x)},${n(point.y)}`;
 const points = (list: readonly Point[]) => list.map(pointKey).join(" ");
@@ -97,7 +99,7 @@ function shapeText(shape: Shape, drawing: Drawing): SvgNode[] {
   const top = shape.y + shape.height / 2 - (shape.lines.length * lineHeight) / 2;
   return shape.lines.map((line, i) => {
     // Базовая линия: середина строки плюс треть кегля — центр заглавных букв.
-    const baseline = top + (i + 0.5) * lineHeight + size * 0.35;
+    const baseline = top + (i + 0.5) * lineHeight + size * capCenter;
     const children: SvgChild[] = line.map((part) =>
       part.kind === "sup"
         ? el("tspan", { "baseline-shift": "super", "font-size": size * supScale }, [part.text])
@@ -113,7 +115,7 @@ function commentText(comment: Comment, drawing: Drawing): SvgNode[] {
   const left = comment.x + commentPaddingX(drawing.rules);
   const top = comment.y + comment.height / 2 - (comment.lines.length * lineHeight) / 2;
   return comment.lines.map((line, i) => {
-    const baseline = top + (i + 0.5) * lineHeight + size * 0.35;
+    const baseline = top + (i + 0.5) * lineHeight + size * capCenter;
     const children: SvgChild[] = line.map((part) =>
       part.kind === "sup"
         ? el("tspan", { "baseline-shift": "super", "font-size": size * supScale }, [part.text])
@@ -138,7 +140,11 @@ function commentOutline(comment: Comment, drawing: Drawing): SvgNode[] {
 }
 
 /** Окружность соединителя двумя дугами `path`, как полуокружности терминатора, и метка по центру. */
-function connector(item: Connector, drawing: Drawing): SvgNode[] {
+function connector(
+  item: Connector,
+  drawing: Drawing,
+  text: (nodes: SvgNode[]) => SvgNode,
+): SvgNode {
   const { x, y, diameter } = item;
   const r = diameter / 2;
   const d = [
@@ -147,17 +153,14 @@ function connector(item: Connector, drawing: Drawing): SvgNode[] {
     `A ${n(r)} ${n(r)} 0 0 1 ${n(x - r)} ${n(y)}`,
     "Z",
   ].join(" ");
-  return [
+  const baseline = y + drawing.style.size * capCenter;
+  return el("g", {}, [
     el("g", { fill: paper, stroke: ink, "stroke-width": 2 * drawing.strokeWidth }, [
       el("path", { d }),
     ]),
-  ];
-}
-
-const connectorText = (item: Connector, drawing: Drawing): SvgNode =>
-  el("text", { x: item.x, y: item.y + drawing.style.size * 0.35, "text-anchor": "middle" }, [
-    item.label,
+    text([el("text", { x, y: baseline, "text-anchor": "middle" }, [item.label])]),
   ]);
+}
 
 /** Отрезок со стрелкой заканчивается у выреза. На повороте линия продолжает идти от угла. */
 function flowLine(
@@ -266,9 +269,7 @@ export function renderSvg(drawing: Drawing, scale = 1): string {
             text(commentText(comment, drawing)),
           ]),
         ),
-        ...drawing.connectors.map((item) =>
-          el("g", {}, [...connector(item, drawing), text([connectorText(item, drawing)])]),
-        ),
+        ...drawing.connectors.map((item) => connector(item, drawing, (nodes) => text(nodes))),
         ...(drawing.labels.length > 0
           ? [
               text(

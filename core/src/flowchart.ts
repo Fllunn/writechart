@@ -38,6 +38,7 @@ export interface FlowchartResult {
   readonly errors: readonly Diagnostic[];
 }
 
+/** Размер листа с тем же округлением, что `width`/`height` в его SVG: числа и разметка совпадают. */
 const size = (value: number) => Number(formatNumber(value));
 
 /** Схема по корню дерева разбора. Ошибка в коде или лимит — ошибки и нет листов. */

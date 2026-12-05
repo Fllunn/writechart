@@ -1,5 +1,5 @@
 // Проверка набора листов: пары соединителей, рамка страницы отчёта, шрифт и общий масштаб (design, решение 9).
-import { frameOf, reportFont, type Sheet } from "../sheets/sheets.ts";
+import { fontText, frameOf, reportFont, type Sheet } from "../sheets/sheets.ts";
 
 export type SheetRule = "connector-pairs" | "sheet-fits" | "sheet-font" | "common-scale";
 
@@ -10,6 +10,7 @@ export interface SheetViolation {
   readonly message: string;
 }
 
+/** Допуск сравнений размеров, мм. */
 const epsilon = 0.001;
 
 /** Нарушения правил листов; пустой список — листы по правилам. */
@@ -51,11 +52,24 @@ export function checkSheets(sheets: readonly Sheet[]): SheetViolation[] {
         name,
         `Лист ${width.toFixed(1)} × ${height.toFixed(1)} мм не помещается в ${frame.width} × ${frame.height} мм`,
       );
-    if (sheet.own) return;
     const font = sheet.drawing.style.size * sheet.scale;
+    if (sheet.own) {
+      // Свой масштаб — только у куска, который не помещается в лист при наименьшем шрифте.
+      if (font >= reportFont.min - epsilon)
+        add(
+          "common-scale",
+          name,
+          `Свой масштаб у листа, который помещается при шрифте ${fontText(reportFont.min)}`,
+        );
+      return;
+    }
     if (font < reportFont.min - epsilon)
-      add("sheet-font", name, `Шрифт в отчёте ${font.toFixed(2)} мм, нужно не меньше 2,5 мм`);
-    if (common !== undefined && Math.abs(sheet.scale - common) > 1e-9)
+      add(
+        "sheet-font",
+        name,
+        `Шрифт в отчёте ${font.toFixed(2)} мм, нужно не меньше ${fontText(reportFont.min)}`,
+      );
+    if (common !== undefined && Math.abs(sheet.scale - common) > epsilon / 1000)
       add("common-scale", name, `Масштаб ${sheet.scale}, у остальных листов ${common}`);
   });
   return violations;

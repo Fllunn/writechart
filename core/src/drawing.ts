@@ -1,4 +1,5 @@
 // Чертёж: фигуры и линии с координатами в мм. Его рисует render-svg и проверяет gost-check.
+import { textWidth } from "./layout/fonts/font-metrics.ts";
 import type { SymbolKind, SymbolRules } from "./layout/symbol-geometry.ts";
 import type { TextLine, TextStyle } from "./layout/symbols.ts";
 
@@ -90,6 +91,25 @@ export interface Drawing {
   readonly strokeWidth: number;
   /** Кегль подписей «да»/«нет» относительно основного. */
   readonly labelScale: number;
+}
+
+/** Прямоугольник на чертеже, мм. */
+export interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Прямоугольник подписи «да»/«нет»: от верха заглавной до низа строки. */
+export function labelRect(drawing: Drawing, label: Label): Rect {
+  const size = drawing.style.size * drawing.labelScale;
+  return {
+    x: label.x,
+    y: label.y - 0.75 * size,
+    width: textWidth(drawing.style.font, label.text, size),
+    height: size,
+  };
 }
 
 const epsilon = 0.001;

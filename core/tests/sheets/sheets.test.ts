@@ -109,8 +109,12 @@ describe("кусок, который нельзя разрезать", () => {
         .join("\n");
     const { sheets, warnings, input } = await sheetsOf(`${branch(3)}\n${assignments(80)}`);
     expect(input.whole.width).toBeGreaterThan(360);
-    expect(sheets.every((s) => s.own === "wide")).toBe(true);
-    expect(warnings[0]?.message).toBe("Лист 1: шрифт меньше 2,5 мм — схема слишком широкая");
+    // Свой масштаб — только у листа с широким куском; остальные колонки на листах с общим масштабом.
+    expect(sheets[0]?.own).toBe("wide");
+    expect(warnings).toEqual([{ message: "Лист 1: шрифт меньше 2,5 мм — схема слишком широкая" }]);
+    const common = sheets.filter((s) => !s.own);
+    expect(common.length).toBeGreaterThan(0);
+    expect(new Set(common.map((s) => s.scale)).size).toBe(1);
     for (const sheet of sheets)
       expect(sheet.drawing.width * sheet.scale).toBeLessThanOrEqual(257 + 1e-6);
   });

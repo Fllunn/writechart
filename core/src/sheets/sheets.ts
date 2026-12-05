@@ -1,17 +1,10 @@
 // Укладка схемы в страницу отчёта: чертёж → разрезы → листы (design, решения 5 и 6; ADR-0021).
-import type { Drawing, Shape } from "../drawing.ts";
+import type { Comment, Connector, Drawing, FlowLine, Label, Shape } from "../drawing.ts";
 import type { LayoutParts } from "../layout/layout.ts";
 import type { Diagnostic } from "../structure.ts";
-import {
-  buildColumns,
-  columnWidths,
-  extentsOf,
-  type Boundary,
-  type Column,
-  type Extent,
-} from "./column.ts";
+import { buildColumns, columnWidths, type Boundary, type Column } from "./column.ts";
 import { connectorLabel } from "./labels.ts";
-import { contentSpan, cutLevels, type ConnectorSizes } from "./levels.ts";
+import { contentSpan, cutLevels, extentsOf, type ConnectorSizes, type Extent } from "./levels.ts";
 import { partition, type PartCuts } from "./partition.ts";
 
 export type Orientation = "portrait" | "landscape";
@@ -20,6 +13,19 @@ export type Orientation = "portrait" | "landscape";
 export const reportPage = { width: 165, height: 257 } as const;
 /** Наименьший и наибольший кегль схемы в отчёте, мм. */
 export const reportFont = { min: 2.5, max: 3.5 } as const;
+
+/** Промежуток между колонками листа, мм. */
+const columnGap = 10;
+/** Проб двоичного поиска масштаба: шаг (1 − 0,714) / 2¹⁴ < 0,00002. */
+const scaleSearchSteps = 14;
+/** Допуск сравнений размеров, мм и доли масштаба. */
+const tolerance = 1e-9;
+
+/** Кегль в отчёте как пишут в тексте: «2,5 мм». */
+export const fontText = (size: number) => `${String(size).replace(".", ",")} мм`;
+
+/** Лист с куском, который нельзя разрезать: шире или выше листа при наименьшем шрифте. */
+export type OwnScale = "wide" | "tall";
 
 export const frameOf = (orientation: Orientation) =>
   orientation === "portrait"
@@ -33,7 +39,7 @@ export interface Sheet {
   readonly scale: number;
   readonly orientation: Orientation;
   /** Лист с куском, который нельзя разрезать: свой масштаб, шрифт меньше 2,5 мм. */
-  readonly own?: "wide" | "tall";
+  readonly own?: OwnScale;
 }
 
 export interface SheetsResult {
@@ -46,8 +52,6 @@ interface Part {
   readonly cuts: PartCuts;
   readonly extents: readonly Extent[];
   readonly orientation: Orientation;
-  /** Шире альбомного листа при наименьшем шрифте: свои листы со своим масштабом. */
-  readonly wide: boolean;
 }
 
 /** Колонка в плане листов: часть, границы и флаг куска без разреза. */
@@ -63,12 +67,11 @@ interface PlannedColumn {
 interface PlannedSheet {
   readonly orientation: Orientation;
   readonly columns: PlannedColumn[];
-  readonly own?: "wide" | "tall";
+  readonly own?: OwnScale;
 }
 
 interface Settings {
   readonly margin: number;
-  readonly columnGap: number;
   readonly sizes: ConnectorSizes;
   readonly minScale: number;
 }
@@ -77,7 +80,8 @@ const boundaryOf = (part: Part, node: number): Boundary => {
   if (node < 0) return { y: part.cuts.top };
   if (node >= part.cuts.levels.length) return { y: part.cuts.bottom };
   const level = part.cuts.levels[node];
-  return level ? { y: level.y, level } : { y: part.cuts.top };
+  if (!level) throw new Error("нет места разреза");
+  return { y: level.y, level };
 };
 
 /** Колонки части при наибольшей высоте колонки `limit`. */
@@ -102,7 +106,7 @@ function plan(
       bottom: nodes[i + 1] ?? -1,
       width: widths[i] ?? 0,
       height,
-      tall: (overflow[i] ?? false) && height > tallLimit + 1e-9,
+      tall: (overflow[i] ?? false) && height > tallLimit + tolerance,
     };
   });
 }
@@ -113,36 +117,31 @@ function planSheets(
   scale: number,
   settings: Settings,
 ): PlannedSheet[] | undefined {
-  const { margin, columnGap, minScale } = settings;
+  const { margin, minScale } = settings;
   const sheets: PlannedSheet[] = [];
   let current: PlannedSheet | undefined;
   let used = 0;
   for (const [index, part] of parts.entries()) {
-    if (part.wide) {
-      current = undefined;
-      const own = Math.min(1, reportPage.height / part.drawing.width);
-      const limit = reportPage.width / own - 2 * margin;
-      for (const column of plan(part, index, limit, limit, settings)) {
-        sheets.push({ orientation: "landscape", columns: [column], own: "wide" });
-      }
-      continue;
-    }
     const frame = frameOf(part.orientation);
     const limit = frame.height / scale - 2 * margin;
     const tallLimit = frame.height / minScale - 2 * margin;
     const room = frame.width / scale - 2 * margin;
+    const widest = frame.width / minScale - 2 * margin;
     for (const column of plan(part, index, limit, tallLimit, settings)) {
-      if (column.tall) {
+      // Кусок, который не помещается в лист и при наименьшем шрифте, — свой лист со своим масштабом.
+      const own: OwnScale | undefined =
+        column.width > widest + tolerance ? "wide" : column.tall ? "tall" : undefined;
+      if (own) {
         current = undefined;
-        sheets.push({ orientation: part.orientation, columns: [column], own: "tall" });
+        sheets.push({ orientation: part.orientation, columns: [column], own });
         continue;
       }
       // Кусок выше колонки, который помещается при меньшем шрифте, или колонка шире листа.
-      if (column.height > limit + 1e-9 || column.width > room + 1e-9) return undefined;
+      if (column.height > limit + tolerance || column.width > room + tolerance) return undefined;
       if (
         current &&
         current.orientation === part.orientation &&
-        used + columnGap + column.width <= room + 1e-9
+        used + columnGap + column.width <= room + tolerance
       ) {
         current.columns.push(column);
         used += columnGap + column.width;
@@ -157,13 +156,12 @@ function planSheets(
 }
 
 /** Чертёж листа: колонки слева направо с промежутком, у каждой своя ось фигур. */
-function drawSheet(columns: readonly Column[], template: Drawing, settings: Settings): Drawing {
-  const { margin, columnGap } = settings;
+function drawSheet(columns: readonly Column[], template: Drawing, margin: number): Drawing {
   const shapes: Shape[] = [];
-  const lines: Drawing["lines"][number][] = [];
-  const labels: Drawing["labels"][number][] = [];
-  const comments: Drawing["comments"][number][] = [];
-  const connectors: Drawing["connectors"][number][] = [];
+  const lines: FlowLine[] = [];
+  const labels: Label[] = [];
+  const comments: Comment[] = [];
+  const connectors: Connector[] = [];
   const axes = new Map<string, number>();
   let left = margin;
   let height = 0;
@@ -214,19 +212,18 @@ export function splitSheets(input: LayoutParts): SheetsResult {
   const minScale = reportFont.min / k;
   const settings: Settings = {
     margin: options.margin,
-    columnGap: (20 / 7) * k,
     sizes: { diameter: 2 * k, step: options.step, gap: options.gap },
     minScale,
   };
 
   // Весь чертёж помещается в один лист.
   const portrait = fitScale(whole, "portrait");
-  if (portrait >= minScale - 1e-9) {
+  if (portrait >= minScale - tolerance) {
     return { sheets: [{ drawing: whole, scale: portrait, orientation: "portrait" }], warnings: [] };
   }
   if (whole.width > reportPage.width / minScale) {
     const landscape = fitScale(whole, "landscape");
-    if (landscape >= minScale - 1e-9)
+    if (landscape >= minScale - tolerance)
       return {
         sheets: [{ drawing: whole, scale: landscape, orientation: "landscape" }],
         warnings: [],
@@ -246,7 +243,6 @@ export function splitSheets(input: LayoutParts): SheetsResult {
       },
       extents: extentsOf(drawing),
       orientation: width > reportPage.width / minScale ? "landscape" : "portrait",
-      wide: width > reportPage.height / minScale,
     };
   });
 
@@ -263,7 +259,7 @@ export function splitSheets(input: LayoutParts): SheetsResult {
   } else {
     let low = minScale;
     let high = 1;
-    for (let step = 0; step < 14; step++) {
+    for (let step = 0; step < scaleSearchSteps; step++) {
       const middle = (low + high) / 2;
       const sheets = evaluate(middle);
       if (sheets && sheets.length === count) {
@@ -319,12 +315,14 @@ export function splitSheets(input: LayoutParts): SheetsResult {
       if (!result) throw new Error("нет колонки");
       return result;
     });
-    const drawing = drawSheet(columns, whole, settings);
+    const drawing = drawSheet(columns, whole, settings.margin);
     if (!planned.own) return { drawing, scale: best.scale, orientation: planned.orientation };
     const scale = fitScale(drawing, planned.orientation);
-    if (scale < minScale - 1e-9) {
+    if (scale < minScale - tolerance) {
       const what = planned.own === "wide" ? "широкая" : "высокая";
-      warnings.push({ message: `Лист ${index + 1}: шрифт меньше 2,5 мм — схема слишком ${what}` });
+      warnings.push({
+        message: `Лист ${index + 1}: шрифт меньше ${fontText(reportFont.min)} — схема слишком ${what}`,
+      });
     }
     return { drawing, scale, orientation: planned.orientation, own: planned.own };
   });

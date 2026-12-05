@@ -8,10 +8,11 @@ import {
   type Drawing,
   type FlowLine,
   type Label,
+  labelRect,
   type Point,
   type Shape,
 } from "../drawing.ts";
-import { labelRect, type ConnectorSizes, type CutLevel } from "./levels.ts";
+import type { ConnectorSizes, CutLevel, Extent } from "./levels.ts";
 
 const epsilon = 0.001;
 
@@ -125,44 +126,8 @@ function connectorsOf(boundary: Boundary, sizes: ConnectorSizes, direction: 1 | 
   });
 }
 
-/** Элемент части для быстрого подсчёта ширины колонок: края по высоте и по ширине. */
-export interface Extent {
-  readonly top: number;
-  readonly bottom: number;
-  readonly minX: number;
-  readonly maxX: number;
-}
-
-/** Края фигур, комментариев, подписей и отрезков линий части, по возрастанию верха. */
-export function extentsOf(part: Drawing): Extent[] {
-  const result: Extent[] = [];
-  for (const s of part.shapes)
-    result.push({ top: s.y, bottom: s.y + s.height, minX: s.x, maxX: s.x + s.width });
-  for (const c of part.comments) {
-    const xs = [c.x, c.x + c.width, ...c.leader.map((p) => p.x)];
-    result.push({ top: c.y, bottom: c.y + c.height, minX: Math.min(...xs), maxX: Math.max(...xs) });
-  }
-  for (const label of part.labels) {
-    const r = labelRect(part, label);
-    result.push({ top: r.y, bottom: r.y + r.height, minX: r.x, maxX: r.x + r.width });
-  }
-  for (const line of part.lines) {
-    line.points.forEach((q, i) => {
-      const p = line.points[i - 1];
-      if (!p) return;
-      result.push({
-        top: Math.min(p.y, q.y),
-        bottom: Math.max(p.y, q.y),
-        minX: Math.min(p.x, q.x),
-        maxX: Math.max(p.x, q.x),
-      });
-    });
-  }
-  return result.sort((a, b) => a.top - b.top);
-}
-
 /**
- * Ширины колонок между границами `ys` (сверху вниз) одним проходом — те же, что у `buildColumn`,
+ * Ширины колонок между соседними границами `boundaries` (сверху вниз) одним проходом — те же, что у `buildColumn`,
  * без сборки колонок: так подбор масштаба не строит колонки на каждой пробе.
  */
 export function columnWidths(

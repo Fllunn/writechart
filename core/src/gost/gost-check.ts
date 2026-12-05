@@ -6,12 +6,13 @@ import {
   type Comment,
   type Drawing,
   type FlowLine,
+  labelRect,
   type Point,
+  type Rect,
   segmentThroughShape,
   type Shape,
 } from "../drawing.ts";
 import { commentPaddingX } from "../layout/comments.ts";
-import { textWidth } from "../layout/fonts/font-metrics.ts";
 import {
   dataSkew,
   decisionWidth,
@@ -93,13 +94,6 @@ function overlap(a: Shape, b: Shape): boolean {
   );
 }
 
-interface Rect {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
-
 const rectsOverlap = (a: Rect, b: Rect) =>
   a.x + epsilon < b.x + b.width &&
   b.x + epsilon < a.x + a.width &&
@@ -177,14 +171,8 @@ function checkComments(
   drawing: Drawing,
   add: (rule: GostRule, target: string, message: string) => void,
 ) {
-  const { style, rules, labelScale } = drawing;
-  const labelSize = style.size * labelScale;
-  const labelRects: Rect[] = drawing.labels.map((label) => ({
-    x: label.x,
-    y: label.y - 0.75 * labelSize,
-    width: textWidth(style.font, label.text, labelSize),
-    height: labelSize,
-  }));
+  const { style, rules } = drawing;
+  const labelRects = drawing.labels.map((label) => labelRect(drawing, label));
   const name = (comment: Comment, index: number) => `comment ${index + 1} (${comment.target})`;
   drawing.comments.forEach((comment, index) => {
     const id = name(comment, index);
@@ -249,6 +237,12 @@ function checkConnectors(
   const first = drawing.connectors[0];
   drawing.connectors.forEach((connector, index) => {
     const id = `connector ${connector.label} (${connector.role})`;
+    if (!near(connector.diameter, 2 * drawing.style.size))
+      add(
+        "connector-size",
+        id,
+        `Диаметр ${connector.diameter} мм, нужно два кегля (${2 * drawing.style.size} мм)`,
+      );
     if (first && !near(connector.diameter, first.diameter))
       add("connector-size", id, `Диаметр ${connector.diameter} мм, у первого ${first.diameter} мм`);
     const r = connector.diameter / 2;
