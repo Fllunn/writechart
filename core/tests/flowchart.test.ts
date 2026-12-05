@@ -213,3 +213,34 @@ describe("SVG безопасен", () => {
     expect(svg).not.toContain("\u202E");
   });
 });
+
+describe("параметр comments", () => {
+  const withComments = [
+    "# сумма чисел",
+    "s = 0  # начальное значение",
+    "for i in range(3):  # три раза",
+    "    s = s + i",
+    "if s > 0:  # проверка",
+    "    print(s)  # вывод",
+  ].join("\n");
+  const plain = [
+    "",
+    "s = 0",
+    "for i in range(3):",
+    "    s = s + i",
+    "if s > 0:",
+    "    print(s)",
+  ].join("\n");
+
+  test("без параметра SVG совпадает с SVG кода без комментариев байт в байт", async () => {
+    const root = await parsePython(withComments);
+    expect(flowchart(root).svg).toBe(await svgOf(plain));
+    expect(flowchart(root, { comments: false }).svg).toBe(await svgOf(plain));
+  });
+
+  test("с параметром в SVG есть комментарии", async () => {
+    const svg = flowchart(await parsePython(withComments), { comments: true }).svg ?? "";
+    expect(textContent(svg)).toContain("начальное значение");
+    expect(svg.match(/data-comment-for=/g)?.length).toBe(4);
+  });
+});

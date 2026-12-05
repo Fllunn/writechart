@@ -5,10 +5,17 @@ import { CodeInput } from "@/features/flowchart/code-input";
 import { FlowchartView } from "@/features/flowchart/flowchart-view";
 import { sampleCode } from "@/features/flowchart/sample-code";
 import { useFlowchart } from "@/features/flowchart/use-flowchart";
+import { useStoredFlag } from "@/features/flowchart/use-stored-flag";
+
+/** Ключ галочки «Показывать комментарии» в `localStorage`. */
+export const showCommentsKey = "writechart:show-comments";
 
 export function HomePage() {
   const [code, setCode] = useState(sampleCode);
-  const { svg, stale, preparing, errors, warnings } = useFlowchart(code);
+  const [showComments, setShowComments] = useStoredFlag(showCommentsKey, false);
+  const { svg, stale, preparing, errors, warnings } = useFlowchart(code, {
+    comments: showComments,
+  });
   const errorLines = useMemo(
     () => new Set(errors.flatMap((error) => (error.line === undefined ? [] : [error.line]))),
     [errors],
@@ -19,12 +26,23 @@ export function HomePage() {
       <h1 className="text-3xl font-bold">Writechart</h1>
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="flex flex-col gap-2">
-          <label className="flex items-center gap-2 text-sm">
-            Язык
-            <select className="rounded-md border bg-background px-2 py-1" defaultValue="python">
-              <option value="python">Python</option>
-            </select>
-          </label>
+          <div className="flex flex-wrap items-center gap-4 text-sm">
+            <label className="flex items-center gap-2">
+              Язык
+              <select className="rounded-md border bg-background px-2 py-1" defaultValue="python">
+                <option value="python">Python</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
+                checked={showComments}
+                onChange={(event) => setShowComments(event.target.checked)}
+              />
+              Показывать комментарии
+            </label>
+          </div>
           <CodeInput
             value={code}
             onChange={setCode}

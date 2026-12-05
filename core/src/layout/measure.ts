@@ -2,6 +2,7 @@
 import type { Shape } from "../drawing.ts";
 import type { Program, Step } from "../structure.ts";
 import { joinText } from "../text.ts";
+import { commentSize, type CommentSize } from "./comments.ts";
 import type { LayoutOptions } from "./options.ts";
 import {
   allSteps,
@@ -33,6 +34,7 @@ export class Measurements {
   readonly #options: Pick<LayoutOptions, "style" | "rules">;
   readonly #lines = new Map<Step, readonly TextLine[]>();
   readonly #blocks = new Map<BlockStep, PendingBlock>();
+  readonly #comments = new Map<readonly string[], CommentSize>();
   /** Общая высота процессов, данных и терминаторов. */
   readonly blockHeight: number;
   readonly decisionHeight: number;
@@ -77,6 +79,17 @@ export class Measurements {
     const lines = this.#lines.get(step);
     if (!lines) throw new Error("текст шага не подготовлен");
     return lines;
+  }
+
+  /** Размер комментария шага или подпрограммы; нет комментария — `undefined`. */
+  comment(item: { readonly comment?: readonly string[] }): CommentSize | undefined {
+    const text = item.comment;
+    if (!text) return undefined;
+    const cached = this.#comments.get(text);
+    if (cached) return cached;
+    const size = commentSize(this.#options, text);
+    this.#comments.set(text, size);
+    return size;
   }
 
   pending(step: BlockStep): PendingBlock {

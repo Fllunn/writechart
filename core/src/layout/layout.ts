@@ -20,11 +20,12 @@ function programPart(
   body: readonly Step[],
   start: PendingBlock,
   targetLine?: number,
+  startComment?: { readonly comment?: readonly string[] },
 ): Box {
   const { options, measure } = context;
   const { gap } = options;
   const widths = axisWidths(context, body, [start, measure.end]);
-  const result = column(context, body, widths, [start]);
+  const result = column(context, body, widths, [start], startComment);
   const end = context.block(measure.end, widths);
   const returns = targetLine === undefined ? [] : takeJumps(result, targetLine, "return");
   const [onlyReturn] = returns;
@@ -60,10 +61,10 @@ function drawProgram(context: LayoutContext, program: Program): Drawing {
     if (!start) throw new Error("нет терминатора начала");
     const targetLine = "line" in part ? part.line : undefined;
     const box = layoutWithBestPlacements(context, part.body, () =>
-      programPart(context, part.body, start, targetLine),
+      programPart(context, part.body, start, targetLine, "line" in part ? part : undefined),
     );
-    place(moved, box, margin - box.minX, top);
-    top += box.height + 2 * margin;
+    place(moved, box, margin - box.minX, top + box.overhangTop);
+    top += box.overhangTop + box.height + 2 * margin;
     width = Math.max(width, box.maxX - box.minX + 2 * margin);
   }
   return {
@@ -72,6 +73,7 @@ function drawProgram(context: LayoutContext, program: Program): Drawing {
     shapes: moved.shapes,
     lines: moved.lines.map((draft) => ({ ...draft, arrows: arrowsOf(draft.points, arrowRule) })),
     labels: moved.labels,
+    comments: moved.comments,
     style,
     rules,
     strokeWidth,

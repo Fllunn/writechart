@@ -33,7 +33,7 @@ parserPromise.then(
 
 scope.onmessage = (event) => {
   void parserPromise.then((parser) => {
-    const { code } = event.data;
+    const { code, comments } = event.data;
     const tooLong = checkCodeLength(code);
     if (tooLong) {
       scope.postMessage({
@@ -55,7 +55,7 @@ scope.onmessage = (event) => {
       return;
     }
     try {
-      scope.postMessage({ type: "result", ...flowchart(tree.rootNode) });
+      scope.postMessage({ type: "result", ...flowchart(tree.rootNode, { comments }) });
     } finally {
       tree.delete();
     }

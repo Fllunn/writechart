@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest";
-import type { Drawing, FlowLine, Shape } from "../../src/drawing.ts";
+import type { Comment, Drawing, FlowLine, Shape } from "../../src/drawing.ts";
 import { gostCheck, type GostRule } from "../../src/gost/gost-check.ts";
 import { convertPython } from "../../src/languages/python.ts";
 import { layout } from "../../src/layout/layout.ts";
-import { labExamples, scenarioExamples } from "../test-support/examples.ts";
+import { commentExamples, labExamples, scenarioExamples } from "../test-support/examples.ts";
 import { parsePython } from "../test-support/parse-python.ts";
 
 async function drawingOf(code: string): Promise<Drawing> {
@@ -158,6 +158,75 @@ describe("находит каждое правило на испорченном
       ...shape,
       lines: [[{ kind: "text", text: "очень длинная строка, которая не влезет в символ" }]],
     }));
+    expect(rules(drawing)).toContain("text-fits");
+  });
+});
+
+describe("правила комментариев", () => {
+  async function commented(code: string): Promise<Drawing> {
+    const result = convertPython(await parsePython(code), { comments: true });
+    if (!result.ok) throw new Error(result.errors.map((e) => e.message).join("\n"));
+    return layout(result.program);
+  }
+
+  test.each(Object.entries(commentExamples))("%s — ноль нарушений", async (_name, code) => {
+    expect(gostCheck(await commented(code))).toEqual([]);
+  });
+
+  const base = commented("x = 1  # начальное значение\nif x > 0:  # проверка\n    print(x)\ny = 2");
+  const mapComment = (drawing: Drawing, change: (c: Comment) => Comment): Drawing => ({
+    ...drawing,
+    comments: drawing.comments.map((c, i) => (i === 0 ? change(c) : c)),
+  });
+
+  test("пунктир не начинается на контуре фигуры", async () => {
+    const drawing = mapComment(await base, (c) => ({
+      ...c,
+      leader: c.leader.map((p, i) => (i === 0 ? { x: p.x + 2, y: p.y } : p)),
+    }));
+    expect(rules(drawing)).toEqual(["comment-attached"]);
+  });
+
+  test("пунктир не доходит до середины скобки", async () => {
+    const drawing = mapComment(await base, (c) => ({ ...c, y: c.y + 1 }));
+    expect(rules(drawing)).toContain("comment-attached");
+  });
+
+  test("комментарий накрывает фигуру", async () => {
+    const drawing = await base;
+    const target = drawing.shapes.find((s) => s.id === drawing.comments[0]?.target);
+    const moved = mapComment(drawing, (c) => ({
+      ...c,
+      x: (target?.x ?? 0) + 1,
+      leader: c.leader.map((p, i) => (i === 1 ? { x: (target?.x ?? 0) + 1, y: p.y } : p)),
+    }));
+    expect(rules(moved)).toContain("comment-overlap");
+  });
+
+  test("комментарий накрывает другой комментарий", async () => {
+    const drawing = await base;
+    const [first, second] = drawing.comments;
+    if (!first || !second) throw new Error("нужно два комментария");
+    const stacked: Drawing = { ...drawing, comments: [first, { ...first, target: second.target }] };
+    expect(rules(stacked)).toContain("comment-overlap");
+  });
+
+  test("линия проходит через комментарий", async () => {
+    const drawing = await base;
+    const c = drawing.comments[0];
+    if (!c) throw new Error("нет комментария");
+    const line = {
+      points: [
+        { x: c.x + c.width / 2, y: c.y - 5 },
+        { x: c.x + c.width / 2, y: c.y + c.height + 5 },
+      ],
+      arrows: [],
+    };
+    expect(rules({ ...drawing, lines: [...drawing.lines, line] })).toEqual(["comment-overlap"]);
+  });
+
+  test("текст не помещается в комментарий", async () => {
+    const drawing = mapComment(await base, (c) => ({ ...c, width: 2 }));
     expect(rules(drawing)).toContain("text-fits");
   });
 });

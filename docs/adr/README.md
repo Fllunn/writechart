@@ -22,4 +22,5 @@
 | [0016](0016-core-package.md) | Ядро схем в пакете `core` без DOM и Node | принято |
 | [0017](0017-parser-tree-sitter.md) | Парсер кода — tree-sitter | принято |
 | [0018](0018-flowchart-pipeline.md) | Схема: структура → чертёж → SVG, своя раскладка | принято |
-| [0019](0019-team-process.md) | Командный процесс: Issues, доска, ревью | принято |
+| [0019](0019-team-process.md) | Командный процесс: Issues, доска, ревью | принято; обязательный approve отменён ADR-0020 |
+| [0020](0020-optional-approval.md) | Approve на PR не обязателен | принято |

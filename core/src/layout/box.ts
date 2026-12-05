@@ -1,5 +1,5 @@
 // Коробка конструкции: фигуры, линии и подписи в своих координатах, переходы без цели.
-import type { FlowLine, Label, Point, Shape } from "../drawing.ts";
+import type { Comment, FlowLine, Label, Point, Shape } from "../drawing.ts";
 import type { TransferStep } from "../structure.ts";
 import { exitLabel, type Branch, type Side } from "./branch.ts";
 
@@ -26,6 +26,7 @@ export interface Box {
   readonly shapes: Shape[];
   readonly lines: DraftLine[];
   readonly labels: Label[];
+  readonly comments: Comment[];
   jumps: Jump[];
   /** Края всего содержимого. */
   minX: number;
@@ -34,6 +35,9 @@ export interface Box {
   shapeMinX: number;
   shapeMaxX: number;
   height: number;
+  /** Комментарии выступают выше верха (y = 0) и ниже низа (y = height) коробки, мм. */
+  overhangTop: number;
+  overhangBottom: number;
   fallsThrough: boolean;
   /** Фигура, верх которой — вход коробки. */
   entry?: string;
@@ -47,12 +51,15 @@ export const emptyBox = (): Box => ({
   shapes: [],
   lines: [],
   labels: [],
+  comments: [],
   jumps: [],
   minX: 0,
   maxX: 0,
   shapeMinX: 0,
   shapeMaxX: 0,
   height: 0,
+  overhangTop: 0,
+  overhangBottom: 0,
   fallsThrough: true,
 });
 
@@ -84,6 +91,14 @@ export function place(target: Box, child: Box, dx: number, dy: number): void {
   }
   for (const label of child.labels)
     target.labels.push({ ...label, x: label.x + dx, y: label.y + dy });
+  for (const comment of child.comments) {
+    target.comments.push({
+      ...comment,
+      x: comment.x + dx,
+      y: comment.y + dy,
+      leader: comment.leader.map((p) => shift(p, dx, dy)),
+    });
+  }
   for (const jump of child.jumps) target.jumps.push({ ...jump, start: shift(jump.start, dx, dy) });
   target.minX = Math.min(target.minX, child.minX + dx);
   target.maxX = Math.max(target.maxX, child.maxX + dx);

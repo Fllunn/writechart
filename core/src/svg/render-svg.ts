@@ -1,5 +1,6 @@
 // Чертёж → строка SVG. Только через строитель svg-builder.ts.
-import type { Drawing, FlowLine, Point, Shape } from "../drawing.ts";
+import type { Comment, Drawing, FlowLine, Point, Shape } from "../drawing.ts";
+import { bracketArm, commentPaddingX } from "../layout/comments.ts";
 import { dataSkew, predefinedInset, preparationSkew } from "../layout/symbol-geometry.ts";
 import {
   el,
@@ -106,6 +107,36 @@ function shapeText(shape: Shape, drawing: Drawing): SvgNode[] {
   });
 }
 
+/** Строки текста по левому краю внутри скобки, по центру по высоте. */
+function commentText(comment: Comment, drawing: Drawing): SvgNode[] {
+  const { size, lineHeight, supScale } = drawing.style;
+  const left = comment.x + commentPaddingX(drawing.rules);
+  const top = comment.y + comment.height / 2 - (comment.lines.length * lineHeight) / 2;
+  return comment.lines.map((line, i) => {
+    const baseline = top + (i + 0.5) * lineHeight + size * 0.35;
+    const children: SvgChild[] = line.map((part) =>
+      part.kind === "sup"
+        ? el("tspan", { "baseline-shift": "super", "font-size": size * supScale }, [part.text])
+        : part.text,
+    );
+    return el("text", { x: left, y: baseline }, children);
+  });
+}
+
+/** Скобка «[» и пунктир без стрелок; пунктир `3 3` в пикселях draw.io (пиксель — кегль / 12). */
+function commentOutline(comment: Comment, drawing: Drawing): SvgNode[] {
+  const { x, y, height: h, leader } = comment;
+  const arm = bracketArm(drawing.style.size);
+  const px = drawing.style.size / 12;
+  return [
+    el("path", { d: `M ${n(x + arm)} ${n(y)} H ${n(x)} V ${n(y + h)} H ${n(x + arm)}` }),
+    el("path", {
+      d: leader.map((p, i) => `${i === 0 ? "M" : "L"} ${n(p.x)} ${n(p.y)}`).join(" "),
+      "stroke-dasharray": `${n(3 * px)} ${n(3 * px)}`,
+    }),
+  ];
+}
+
 /** Отрезок со стрелкой заканчивается у выреза. На повороте линия продолжает идти от угла. */
 function flowLine(
   line: FlowLine,
@@ -197,6 +228,16 @@ export function renderSvg(drawing: Drawing): string {
               outline(shape),
             ),
             text(shapeText(shape, drawing)),
+          ]),
+        ),
+        ...drawing.comments.map((comment) =>
+          el("g", { "data-comment-for": comment.target }, [
+            el(
+              "g",
+              { fill: "none", stroke: ink, "stroke-width": drawing.strokeWidth },
+              commentOutline(comment, drawing),
+            ),
+            text(commentText(comment, drawing)),
           ]),
         ),
         ...(drawing.labels.length > 0

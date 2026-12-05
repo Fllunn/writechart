@@ -3,6 +3,7 @@ import { checkCodeLength, limitMessages, limits } from "../limits.ts";
 import type { Diagnostic, ForStep, Program, Step, Subprogram, TransferStep } from "../structure.ts";
 import { joinText, type Text } from "../text.ts";
 import { expression } from "./notation.ts";
+import { attachComments } from "./python-comments.ts";
 import {
   standardCall,
   collectBindings,
@@ -394,8 +395,13 @@ function inspectProgram(root: SyntaxNode) {
   return { diagnostics, transferTargets };
 }
 
+export interface ConvertOptions {
+  /** Привязать комментарии `#` к шагам. Без этого комментарии не собираются. */
+  readonly comments?: boolean;
+}
+
 /** Структура программы по корню дерева `module`, или ошибки: синтаксис, лимиты. */
-export function convertPython(root: SyntaxNode): PythonResult {
+export function convertPython(root: SyntaxNode, options: ConvertOptions = {}): PythonResult {
   const tooLong = checkCodeLength(root.text);
   if (tooLong) return { ok: false, errors: [{ message: tooLong }] };
   if (root.hasError) return { ok: false, errors: syntaxErrors(root) };
@@ -412,7 +418,11 @@ export function convertPython(root: SyntaxNode): PythonResult {
     const body = block(root, 0, context);
     const subprograms = context.subprograms.sort((a, b) => a.line - b.line);
     const program = subprograms.length > 0 ? { body, subprograms } : { body };
-    return { ok: true, program, warnings: context.warnings };
+    return {
+      ok: true,
+      program: options.comments ? attachComments(program, root) : program,
+      warnings: context.warnings,
+    };
   } catch (error) {
     if (error instanceof LimitError) return { ok: false, errors: [{ message: error.message }] };
     throw error;
