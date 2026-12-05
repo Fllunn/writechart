@@ -1,6 +1,7 @@
 // Шаги одной оси → коробка: последовательность, ширины колонок, коробка каждого шага.
 import type { Step } from "../structure.ts";
 import { axisLine, emptyBox, place, type Box } from "./box.ts";
+import { attachBlockComment, attachConstructComment } from "./comments.ts";
 import type { LayoutContext } from "./context.ts";
 import { ifBox } from "./if-box.ts";
 import { downLabel } from "./labels.ts";
@@ -9,18 +10,35 @@ import type { AxisWidths, PendingBlock } from "./measure.ts";
 import { axisSteps, ifBranches, isBlock } from "./steps.ts";
 import { columnWidths } from "./symbol-geometry.ts";
 
-/** Коробки одна под другой. Переход без блока продолжает последнюю фигуру. */
+/**
+ * Коробки одна под другой. Переход без блока продолжает последнюю фигуру.
+ * Выступы комментариев раздвигают соседей; выступ первой и последней коробки становится
+ * отрезком линии внутри последовательности, кроме выступа над «Началом».
+ */
 export function sequence(context: LayoutContext, boxes: readonly Box[]): Box {
   const { options } = context;
   const result = emptyBox();
   result.entry = boxes[0]?.entry;
+  let previousOverhang = 0;
   for (const [index, box] of boxes.entries()) {
     const bareJump = box.height === 0 && box.jumps[0];
     if (bareJump) {
       result.jumps.push({ ...bareJump, from: result.exit, start: { x: 0, y: result.height } });
     } else {
       const exitBranch = box.entry === undefined ? undefined : boxes[index - 1]?.exitBranch;
-      const top = result.height + (exitBranch ? options.exitGap : index > 0 ? options.gap : 0);
+      const overhang = previousOverhang + box.overhangTop;
+      if (index === 0 && overhang > 0) {
+        const startsProgram = box.shapes.some((s) => s.id === box.entry && s.role === "start");
+        if (startsProgram) {
+          result.overhangTop = overhang;
+        } else {
+          result.lines.push(axisLine(0, overhang, undefined, box.entry));
+          result.height = overhang;
+          result.entry = undefined;
+        }
+      }
+      const spacing = exitBranch ? options.exitGap : index > 0 ? options.gap : 0;
+      const top = result.height + spacing + (index > 0 ? overhang : 0);
       if (index > 0) {
         result.lines.push(axisLine(result.height, top, result.exit, box.entry, exitBranch));
         if (exitBranch) result.labels.push(downLabel(options, result.height, top, exitBranch));
@@ -30,12 +48,18 @@ export function sequence(context: LayoutContext, boxes: readonly Box[]): Box {
     }
     result.exit = box.exit;
     result.fallsThrough = box.fallsThrough;
+    if (!bareJump) previousOverhang = box.overhangBottom;
     if (!result.fallsThrough) break;
+    const last = index === boxes.length - 1;
     if (box.exitBranch && boxes[index + 1]?.entry === undefined) {
-      const bottom = result.height + options.exitGap;
+      const bottom = result.height + Math.max(options.exitGap, last ? previousOverhang : 0);
       result.lines.push(axisLine(result.height, bottom, result.exit, undefined, box.exitBranch));
       result.labels.push(downLabel(options, result.height, bottom, box.exitBranch));
       result.height = bottom;
+      result.exit = undefined;
+    } else if (last && previousOverhang > 0) {
+      result.lines.push(axisLine(result.height, result.height + previousOverhang, result.exit));
+      result.height += previousOverhang;
       result.exit = undefined;
     }
   }
@@ -73,11 +97,37 @@ export function column(
   steps: readonly Step[],
   widths: AxisWidths,
   before: readonly PendingBlock[] = [],
+  beforeComment?: { readonly comment?: readonly string[] },
 ): Box {
   return sequence(context, [
-    ...before.map((block) => context.block(block, widths)),
+    ...before.map((block, i) => {
+      const box = context.block(block, widths);
+      return i === 0 && beforeComment ? withBlockComment(context, box, beforeComment) : box;
+    }),
     ...steps.map((step) => stepBox(context, step, widths)),
   ]);
+}
+
+/** Коробка блока с комментарием справа (design, решение 3). */
+function withBlockComment(
+  context: LayoutContext,
+  box: Box,
+  item: { readonly comment?: readonly string[] },
+): Box {
+  const size = context.measure.comment(item);
+  const [shape] = box.shapes;
+  if (size && shape) attachBlockComment(context.options, box, shape, size);
+  return box;
+}
+
+/** Комментарий ромба или шестиугольника — после сборки конструкции. */
+function withConstructComment(context: LayoutContext, box: Box, step: Step): Box {
+  const size = context.measure.comment(step);
+  const shape = box.shapes.find(
+    (s) => s.sourceLine === step.line && (s.kind === "decision" || s.kind === "preparation"),
+  );
+  if (size && shape) attachConstructComment(context.options, box, shape, size);
+  return box;
 }
 
 /** Коробка одного шага. Порядок построения задаёт номера фигур и осей. */
@@ -89,24 +139,41 @@ function stepBox(context: LayoutContext, step: Step, widths: AxisWidths): Box {
       const down = column(context, branches.down, widths);
       const aside = column(context, branches.aside, axisWidths(context, branches.aside));
       context.placements.observe(step, down, aside);
-      return ifBox(context, step, down, aside, placement);
+      return withConstructComment(context, ifBox(context, step, down, aside, placement), step);
     }
     case "while": {
       const body = column(context, step.body, widths);
-      return whileBox(context, step, context.decision(step), body);
+      return withConstructComment(
+        context,
+        whileBox(context, step, context.decision(step), body),
+        step,
+      );
     }
     case "for":
-      return forBox(
+      return withConstructComment(
         context,
+        forBox(
+          context,
+          step,
+          context.block(context.measure.pending(step), widths),
+          column(context, step.body, widths),
+          column(context, step.else, axisWidths(context, step.else)),
+        ),
         step,
-        context.block(context.measure.pending(step), widths),
-        column(context, step.body, widths),
-        column(context, step.else, axisWidths(context, step.else)),
       );
     case "return":
     case "break":
     case "continue": {
-      const box = isBlock(step) ? context.block(context.measure.pending(step), widths) : emptyBox();
+      const box = isBlock(step)
+        ? withBlockComment(context, context.block(context.measure.pending(step), widths), step)
+        : emptyBox();
+      // Переход уходит из-под комментария: выступ снизу — отрезок линии в коробке.
+      if (box.overhangBottom > 0) {
+        box.lines.push(axisLine(box.height, box.height + box.overhangBottom, box.exit));
+        box.height += box.overhangBottom;
+        box.overhangBottom = 0;
+        box.exit = undefined;
+      }
       box.jumps.push({
         kind: step.kind,
         targetLine: step.targetLine,
@@ -118,6 +185,6 @@ function stepBox(context: LayoutContext, step: Step, widths: AxisWidths): Box {
       return box;
     }
     default:
-      return context.block(context.measure.pending(step), widths);
+      return withBlockComment(context, context.block(context.measure.pending(step), widths), step);
   }
 }

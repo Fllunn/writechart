@@ -94,4 +94,21 @@ test.describe("схема на главной", () => {
     await expect(chart.locator("img")).toHaveCount(0);
     await expect.poll(() => dialogs).toEqual([]);
   });
+
+  test("галочка «Показывать комментарии» добавляет комментарий и запоминается", async ({
+    page,
+  }) => {
+    const chart = page.getByRole("figure", { name: "Блок-схема" });
+    const toggle = page.getByRole("checkbox", { name: "Показывать комментарии" });
+    await page.getByRole("textbox", { name: "Код программы" }).fill("x = 1  # начальное значение");
+    await expect(chart.getByText("x = 1", { exact: true })).toBeVisible();
+    await expect(toggle).not.toBeChecked();
+    await expect(chart.getByText("начальное значение")).toBeHidden();
+
+    await toggle.check();
+    await expect(chart.getByText("начальное значение", { exact: true })).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByRole("checkbox", { name: "Показывать комментарии" })).toBeChecked();
+  });
 });

@@ -13,6 +13,8 @@ export interface FlowchartOptions {
   /** Язык дерева разбора. В этой версии только Python. */
   readonly language?: "python";
   readonly layout?: Partial<LayoutOptions>;
+  /** Показывать комментарии `#` из кода. По умолчанию выключено: SVG как без комментариев. */
+  readonly comments?: boolean;
 }
 
 export interface FlowchartResult {
@@ -24,7 +26,7 @@ export interface FlowchartResult {
 
 /** Схема по корню дерева разбора. Ошибка в коде или лимит — ошибки и нет SVG. */
 export function flowchart(root: SyntaxNode, options: FlowchartOptions = {}): FlowchartResult {
-  const structure = convertPython(root);
+  const structure = convertPython(root, { comments: options.comments === true });
   if (!structure.ok) return { svg: null, warnings: [], errors: structure.errors };
   return {
     svg: renderSvg(layout(structure.program, options.layout)),

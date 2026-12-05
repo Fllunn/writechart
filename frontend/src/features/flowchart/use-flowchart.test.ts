@@ -9,14 +9,16 @@ class FakeWorker {
   onmessage: ((event: { data: FlowchartResponse }) => void) | null = null;
   onerror: (() => void) | null = null;
   sent: string[] = [];
+  requests: { code: string; comments: boolean }[] = [];
   terminated = false;
 
   constructor() {
     FakeWorker.instances.push(this);
   }
 
-  postMessage(request: { code: string }) {
+  postMessage(request: { code: string; comments: boolean }) {
     this.sent.push(request.code);
+    this.requests.push(request);
   }
 
   terminate() {
@@ -134,5 +136,24 @@ describe("useFlowchart", () => {
     rerender({ code: "b" });
     second.reply({ type: "ready" });
     expect(second.sent).toEqual(["b"]);
+  });
+
+  test("смена флага комментариев перестраивает схему тем же путём, что смена кода", () => {
+    const { rerender } = renderHook(({ comments }) => useFlowchart("x = 1  # c", { comments }), {
+      initialProps: { comments: false },
+    });
+    const worker = lastWorker();
+    worker.reply({ type: "ready" });
+    expect(worker.requests).toEqual([{ code: "x = 1  # c", comments: false }]);
+    worker.reply({ type: "result", svg: "<svg>1</svg>", warnings: [], errors: [] });
+    rerender({ comments: true });
+    expect(worker.requests.at(-1)).toEqual({ code: "x = 1  # c", comments: true });
+  });
+
+  test("без параметров комментарии выключены", () => {
+    renderHook(() => useFlowchart("a"));
+    const worker = lastWorker();
+    worker.reply({ type: "ready" });
+    expect(worker.requests).toEqual([{ code: "a", comments: false }]);
   });
 });

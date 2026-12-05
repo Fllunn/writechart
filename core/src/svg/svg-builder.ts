@@ -25,6 +25,7 @@ const attributes = new Set([
   "viewBox",
   "xmlns",
   "data-block-id",
+  "data-comment-for",
 ]);
 
 export type SvgElementName = typeof elements extends Set<infer T> ? T : never;

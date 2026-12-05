@@ -3,6 +3,8 @@ import type { FlowchartResult } from "@writechart/core/flowchart";
 
 export interface FlowchartRequest {
   readonly code: string;
+  /** Рисовать комментарии `#` из кода. */
+  readonly comments: boolean;
 }
 
 export type FlowchartResponse =

@@ -3,19 +3,23 @@ import {
   arrowOnLeftOrUp,
   arrowsOf,
   type ArrowRule,
+  type Comment,
   type Drawing,
   type FlowLine,
   type Point,
   segmentThroughShape,
   type Shape,
 } from "../drawing.ts";
+import { textWidth } from "../layout/fonts/font-metrics.ts";
 import {
+  dataSkew,
   decisionWidth,
   minBlockWidth,
+  preparationSkew,
   processWidthOnDataAxis,
   type SymbolKind,
 } from "../layout/symbol-geometry.ts";
-import { textFits } from "../layout/symbols.ts";
+import { lineWidth, textFits } from "../layout/symbols.ts";
 
 export type GostRule =
   | "allowed-symbol"
@@ -30,7 +34,9 @@ export type GostRule =
   | "arrows"
   | "shapes-overlap"
   | "line-through-shape"
-  | "text-fits";
+  | "text-fits"
+  | "comment-attached"
+  | "comment-overlap";
 
 export interface GostViolation {
   readonly rule: GostRule;
@@ -39,7 +45,10 @@ export interface GostViolation {
   readonly message: string;
 }
 
-/** Символы, которые ГОСТ 19.701-90 (раздел 5) разрешает в схеме программы и которые есть в этой версии. */
+/**
+ * Символы, которые ГОСТ 19.701-90 (раздел 5) разрешает в схеме программы и которые есть в этой версии.
+ * «Комментарий» тоже разрешён; он хранится отдельно от фигур (`drawing.comments`) и проверяется своими правилами.
+ */
 const allowedSymbols: ReadonlySet<string> = new Set<SymbolKind>([
   "terminator",
   "process",
@@ -78,6 +87,144 @@ function overlap(a: Shape, b: Shape): boolean {
     a.y + epsilon < b.y + b.height &&
     b.y + epsilon < a.y + a.height
   );
+}
+
+interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+const rectsOverlap = (a: Rect, b: Rect) =>
+  a.x + epsilon < b.x + b.width &&
+  b.x + epsilon < a.x + a.width &&
+  a.y + epsilon < b.y + b.height &&
+  b.y + epsilon < a.y + a.height;
+
+/** Отрезок заходит внутрь прямоугольника (касание края не считается). */
+const segmentThroughRect = ([p, q]: readonly [Point, Point], r: Rect) =>
+  segmentThroughShape([p, q], { ...r, id: "", kind: "process", lines: [], dashed: false });
+
+function onSegment(p: Point, a: Point, b: Point): boolean {
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  if (length < epsilon) return Math.hypot(p.x - a.x, p.y - a.y) < epsilon;
+  const cross = Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / length;
+  const dot = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (length * length);
+  return cross < 0.01 && dot > -epsilon && dot < 1 + epsilon;
+}
+
+/** Точка лежит на контуре фигуры. */
+function onOutline(shape: Shape, p: Point): boolean {
+  const { x, y, width: w, height: h } = shape;
+  const polygon = (corners: Point[]) =>
+    corners.some((a, i) => onSegment(p, a, corners[(i + 1) % corners.length] ?? a));
+  switch (shape.kind) {
+    case "process":
+    case "predefined":
+      return polygon([
+        { x, y },
+        { x: x + w, y },
+        { x: x + w, y: y + h },
+        { x, y: y + h },
+      ]);
+    case "data": {
+      const s = dataSkew(w);
+      return polygon([
+        { x: x + s, y },
+        { x: x + w, y },
+        { x: x + w - s, y: y + h },
+        { x, y: y + h },
+      ]);
+    }
+    case "decision":
+      return polygon([
+        { x: x + w / 2, y },
+        { x: x + w, y: y + h / 2 },
+        { x: x + w / 2, y: y + h },
+        { x, y: y + h / 2 },
+      ]);
+    case "preparation": {
+      const s = preparationSkew(h);
+      return polygon([
+        { x: x + s, y },
+        { x: x + w - s, y },
+        { x: x + w, y: y + h / 2 },
+        { x: x + w - s, y: y + h },
+        { x: x + s, y: y + h },
+        { x, y: y + h / 2 },
+      ]);
+    }
+    case "terminator": {
+      const r = h / 2;
+      const arc = (cx: number) => Math.abs(Math.hypot(p.x - cx, p.y - (y + r)) - r) < 0.01;
+      return (
+        (p.x <= x + r + epsilon && arc(x + r)) ||
+        (p.x >= x + w - r - epsilon && arc(x + w - r)) ||
+        onSegment(p, { x: x + r, y }, { x: x + w - r, y }) ||
+        onSegment(p, { x: x + r, y: y + h }, { x: x + w - r, y: y + h })
+      );
+    }
+  }
+}
+
+/** Правила комментариев: пунктир от контура своей фигуры к середине скобки, без наложений. */
+function checkComments(
+  drawing: Drawing,
+  add: (rule: GostRule, target: string, message: string) => void,
+) {
+  const { style, rules, labelScale } = drawing;
+  const labelSize = style.size * labelScale;
+  const labelRects: Rect[] = drawing.labels.map((label) => ({
+    x: label.x,
+    y: label.y - 0.75 * labelSize,
+    width: textWidth(style.font, label.text, labelSize),
+    height: labelSize,
+  }));
+  const name = (comment: Comment, index: number) => `comment ${index + 1} (${comment.target})`;
+  drawing.comments.forEach((comment, index) => {
+    const id = name(comment, index);
+    const target = drawing.shapes.find((shape) => shape.id === comment.target);
+    const first = comment.leader[0];
+    const last = comment.leader.at(-1);
+    const leaderOk =
+      target !== undefined &&
+      first !== undefined &&
+      last !== undefined &&
+      onOutline(target, first) &&
+      near(last.x, comment.x) &&
+      near(last.y, comment.y + comment.height / 2);
+    if (!leaderOk)
+      add("comment-attached", id, "Пунктир не соединяет контур фигуры и середину скобки");
+
+    const leader = comment.leader
+      .slice(1)
+      .map((point, i): [Point, Point] => [comment.leader[i] ?? point, point]);
+    for (const shape of drawing.shapes) {
+      if (rectsOverlap(comment, shape))
+        add("comment-overlap", id, `Комментарий накрывает ${shape.id}`);
+      if (shape.id !== comment.target && leader.some((s) => segmentThroughShape(s, shape))) {
+        add("comment-overlap", id, `Пунктир проходит через ${shape.id}`);
+      }
+    }
+    if (labelRects.some((label) => rectsOverlap(comment, label)))
+      add("comment-overlap", id, "Комментарий накрывает подпись");
+    drawing.comments.forEach((other, j) => {
+      if (j > index && rectsOverlap(comment, other))
+        add("comment-overlap", id, `Комментарий накрывает ${name(other, j)}`);
+    });
+    drawing.lines.forEach((line, j) => {
+      if (segments(line).some((s) => segmentThroughRect(s, comment)))
+        add("comment-overlap", id, `Линия ${j + 1} проходит через комментарий`);
+    });
+
+    const fits =
+      comment.lines.length * style.lineHeight + 2 * rules.paddingY <= comment.height + epsilon &&
+      comment.lines.every(
+        (line) => lineWidth(line, style) + 2 * rules.paddingX <= comment.width + epsilon,
+      );
+    if (!fits) add("text-fits", id, "Текст не помещается в комментарий");
+  });
 }
 
 /** У шестиугольника основной вход сверху, возврат слева и два подписанных выхода. */
@@ -214,5 +361,6 @@ export function gostCheck(
     }
   });
 
+  checkComments(drawing, add);
   return violations;
 }

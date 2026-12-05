@@ -40,6 +40,20 @@ export interface FlowLine {
   readonly exit?: ExitLabel;
 }
 
+/** Комментарий ГОСТ: скобка «[» с текстом и пунктир к фигуре. */
+export interface Comment {
+  /** Фигура, к которой ведёт пунктир. */
+  readonly target: string;
+  /** Левый верхний угол; по левому краю стоит скобка, мм. */
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly lines: readonly TextLine[];
+  /** Пунктир: от контура фигуры к середине скобки, без стрелок. */
+  readonly leader: readonly Point[];
+}
+
 /** Подпись выхода ромба; `x`, `y` — левый край и базовая линия текста. */
 export interface Label {
   readonly x: number;
@@ -53,6 +67,7 @@ export interface Drawing {
   readonly shapes: readonly Shape[];
   readonly lines: readonly FlowLine[];
   readonly labels: readonly Label[];
+  readonly comments: readonly Comment[];
   readonly style: TextStyle;
   /** Правила размеров, по которым построен чертёж: их проверяет gost-check. */
   readonly rules: SymbolRules;

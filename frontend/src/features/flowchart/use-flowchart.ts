@@ -43,7 +43,7 @@ class FlowchartClient {
   #worker: Worker | undefined;
   #ready = false;
   #busy = false;
-  #pending: string | null = null;
+  #pending: FlowchartRequest | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
   readonly #onOutcome: (outcome: Outcome) => void;
 
@@ -52,8 +52,8 @@ class FlowchartClient {
     this.#start();
   }
 
-  request(code: string): void {
-    this.#pending = code;
+  request(request: FlowchartRequest): void {
+    this.#pending = request;
     this.#flush();
   }
 
@@ -102,7 +102,7 @@ class FlowchartClient {
 
   #flush(): void {
     if (!this.#worker || !this.#ready || this.#busy || this.#pending === null) return;
-    const request: FlowchartRequest = { code: this.#pending };
+    const request = this.#pending;
     this.#pending = null;
     this.#busy = true;
     this.#worker.postMessage(request);
@@ -117,8 +117,14 @@ class FlowchartClient {
   }
 }
 
-/** Схема по коду: строится в воркере на каждое изменение, код не покидает браузер. */
-export function useFlowchart(code: string): FlowchartState {
+export interface FlowchartOptions {
+  /** Рисовать комментарии `#` из кода; по умолчанию нет. */
+  readonly comments?: boolean;
+}
+
+/** Схема по коду: строится в воркере на каждое изменение кода или параметров, код не покидает браузер. */
+export function useFlowchart(code: string, options: FlowchartOptions = {}): FlowchartState {
+  const comments = options.comments === true;
   const [state, setState] = useState<FlowchartState>(initialState);
   const client = useRef<FlowchartClient | null>(null);
 
@@ -151,8 +157,8 @@ export function useFlowchart(code: string): FlowchartState {
   }, []);
 
   useEffect(() => {
-    client.current?.request(code);
-  }, [code]);
+    client.current?.request({ code, comments });
+  }, [code, comments]);
 
   return state;
 }
