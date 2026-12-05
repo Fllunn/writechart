@@ -1,5 +1,5 @@
 // Чертёж → строка SVG. Только через строитель svg-builder.ts.
-import type { Comment, Drawing, FlowLine, Point, Shape } from "../drawing.ts";
+import type { Comment, Connector, Drawing, FlowLine, Point, Shape } from "../drawing.ts";
 import { bracketArm, commentPaddingX } from "../layout/comments.ts";
 import { dataSkew, predefinedInset, preparationSkew } from "../layout/symbol-geometry.ts";
 import {
@@ -137,6 +137,28 @@ function commentOutline(comment: Comment, drawing: Drawing): SvgNode[] {
   ];
 }
 
+/** Окружность соединителя двумя дугами `path`, как полуокружности терминатора, и метка по центру. */
+function connector(item: Connector, drawing: Drawing): SvgNode[] {
+  const { x, y, diameter } = item;
+  const r = diameter / 2;
+  const d = [
+    `M ${n(x - r)} ${n(y)}`,
+    `A ${n(r)} ${n(r)} 0 0 1 ${n(x + r)} ${n(y)}`,
+    `A ${n(r)} ${n(r)} 0 0 1 ${n(x - r)} ${n(y)}`,
+    "Z",
+  ].join(" ");
+  return [
+    el("g", { fill: paper, stroke: ink, "stroke-width": 2 * drawing.strokeWidth }, [
+      el("path", { d }),
+    ]),
+  ];
+}
+
+const connectorText = (item: Connector, drawing: Drawing): SvgNode =>
+  el("text", { x: item.x, y: item.y + drawing.style.size * 0.35, "text-anchor": "middle" }, [
+    item.label,
+  ]);
+
 /** Отрезок со стрелкой заканчивается у выреза. На повороте линия продолжает идти от угла. */
 function flowLine(
   line: FlowLine,
@@ -188,8 +210,12 @@ function flowLine(
   return [el("path", { d: commands.join(" "), "stroke-linecap": lineCap }), ...arrows];
 }
 
-/** SVG чертежа: размеры в мм, `viewBox` в мм — печать в масштабе 100 % даёт те же размеры. */
-export function renderSvg(drawing: Drawing): string {
+/**
+ * SVG чертежа: `viewBox` в мм чертежа (1:1), размеры — в мм с масштабом `scale`.
+ * Лист для отчёта получает размер, с которым его вставляют в документ; при `scale = 1`
+ * печать в масштабе 100 % даёт размеры чертежа.
+ */
+export function renderSvg(drawing: Drawing, scale = 1): string {
   const { style } = drawing;
   const arrowEndpoints = new Set<string>();
   for (const line of drawing.lines) {
@@ -206,8 +232,8 @@ export function renderSvg(drawing: Drawing): string {
       "svg",
       {
         xmlns: "http://www.w3.org/2000/svg",
-        width: `${n(drawing.width)}mm`,
-        height: `${n(drawing.height)}mm`,
+        width: `${n(drawing.width * scale)}mm`,
+        height: `${n(drawing.height * scale)}mm`,
         viewBox: `0 0 ${n(drawing.width)} ${n(drawing.height)}`,
       },
       [
@@ -239,6 +265,9 @@ export function renderSvg(drawing: Drawing): string {
             ),
             text(commentText(comment, drawing)),
           ]),
+        ),
+        ...drawing.connectors.map((item) =>
+          el("g", {}, [...connector(item, drawing), text([connectorText(item, drawing)])]),
         ),
         ...(drawing.labels.length > 0
           ? [

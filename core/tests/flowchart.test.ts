@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { flowchart } from "../src/flowchart.ts";
+import { convertPython } from "../src/languages/python.ts";
 import { layout } from "../src/layout/layout.ts";
 import { renderSvg } from "../src/svg/render-svg.ts";
 import { pythonLoopsAndFunctionsExamples } from "./test-support/examples.ts";
@@ -11,8 +12,8 @@ async function build(code: string) {
 
 async function svgOf(code: string): Promise<string> {
   const result = await build(code);
-  if (result.svg === null) throw new Error(result.errors.map((e) => e.message).join("\n"));
-  return result.svg;
+  if (result.sheets === null) throw new Error(result.errors.map((e) => e.message).join("\n"));
+  return result.sheets[0]?.svg ?? "";
 }
 
 /** Текстовые фрагменты сгенерированного SVG, соединённые без разделителей. */
@@ -129,14 +130,14 @@ describe("flowchart", () => {
 
   test("ошибка в коде — ошибки и нет схемы", async () => {
     const result = await build("if x > 0\n    print(x)");
-    expect(result.svg).toBeNull();
+    expect(result.sheets).toBeNull();
     expect(result.errors.map((e) => e.message)).toEqual(["Строка 1: не хватает «:»"]);
   });
 
   test("неподдерживаемая конструкция — схема и предупреждение", async () => {
     const result = await build("x = 1\nwith open(path) as file:\n    print(file)");
-    expect(textContent(result.svg ?? "")).toMatch(/пока не\s*поддерживается/);
-    expect(result.svg).toContain('stroke-dasharray="');
+    expect(textContent(result.sheets?.[0]?.svg ?? "")).toMatch(/пока не\s*поддерживается/);
+    expect(result.sheets?.[0]?.svg).toContain('stroke-dasharray="');
     expect(result.warnings.map((w) => w.message)).toEqual([
       "Строка 2: with пока не поддерживается",
     ]);
@@ -147,7 +148,7 @@ describe("SVG циклов и подпрограмм", () => {
   test("for рисуется одним шестиугольником без заглушки", async () => {
     const result = await build(pythonLoopsAndFunctionsExamples.numericFor);
     expect(result.warnings).toEqual([]);
-    const loop = outlineFor(result.svg ?? "", "i от 0 до 5");
+    const loop = outlineFor(result.sheets?.[0]?.svg ?? "", "i от 0 до 5");
     const polygons = [...loop.matchAll(/<polygon\b[^>]*\bpoints="([^"]+)"/g)];
     expect(polygons).toHaveLength(1);
     expect(polygons[0]?.[1]?.trim().split(/\s+/)).toHaveLength(6);
@@ -234,13 +235,50 @@ describe("параметр comments", () => {
 
   test("без параметра SVG совпадает с SVG кода без комментариев байт в байт", async () => {
     const root = await parsePython(withComments);
-    expect(flowchart(root).svg).toBe(await svgOf(plain));
-    expect(flowchart(root, { comments: false }).svg).toBe(await svgOf(plain));
+    expect(flowchart(root).sheets?.[0]?.svg).toBe(await svgOf(plain));
+    expect(flowchart(root, { comments: false }).sheets?.[0]?.svg).toBe(await svgOf(plain));
   });
 
   test("с параметром в SVG есть комментарии", async () => {
-    const svg = flowchart(await parsePython(withComments), { comments: true }).svg ?? "";
+    const svg =
+      flowchart(await parsePython(withComments), { comments: true }).sheets?.[0]?.svg ?? "";
     expect(textContent(svg)).toContain("начальное значение");
     expect(svg.match(/data-comment-for=/g)?.length).toBe(4);
+  });
+});
+
+describe("параметр splitSheets", () => {
+  const long = [
+    `print("${"широкая строка ".repeat(5)}")`,
+    ...Array.from({ length: 58 }, (_, i) => `x${i} = ${i}`),
+  ].join("\n");
+
+  test("без параметра — один лист, SVG прежний байт в байт, размер в мм чертежа", async () => {
+    const root = await parsePython(long);
+    const result = flowchart(root);
+    expect(result.sheets).toHaveLength(1);
+    const structure = convertPython(root);
+    if (!structure.ok) throw new Error("ошибка разбора");
+    const drawing = layout(structure.program);
+    expect(result.sheets?.[0]?.svg).toBe(renderSvg(drawing));
+    expect(flowchart(root, { splitSheets: false })).toEqual(result);
+    expect(result.sheets?.[0]?.height).toBeCloseTo(drawing.height, 2);
+  });
+
+  test("с параметром — листы в размере отчёта, viewBox 1:1", async () => {
+    const result = flowchart(await parsePython(long), { splitSheets: true });
+    expect(result.sheets?.length).toBe(2);
+    for (const sheet of result.sheets ?? []) {
+      expect(sheet.width).toBeLessThanOrEqual(165);
+      expect(sheet.height).toBeLessThanOrEqual(257);
+      expect(sheet.svg).toContain(`width="${sheet.width}mm"`);
+      const viewBox = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(sheet.svg);
+      expect(Number(viewBox?.[1])).toBeGreaterThan(sheet.width);
+    }
+  });
+
+  test("повторная генерация с разбиением даёт те же листы", async () => {
+    const root = await parsePython(long);
+    expect(flowchart(root, { splitSheets: true })).toEqual(flowchart(root, { splitSheets: true }));
   });
 });

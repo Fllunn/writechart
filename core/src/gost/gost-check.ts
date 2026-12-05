@@ -37,7 +37,9 @@ export type GostRule =
   | "line-through-shape"
   | "text-fits"
   | "comment-attached"
-  | "comment-overlap";
+  | "comment-overlap"
+  | "connector-size"
+  | "line-through-connector";
 
 export interface GostViolation {
   readonly rule: GostRule;
@@ -48,7 +50,8 @@ export interface GostViolation {
 
 /**
  * Символы, которые ГОСТ 19.701-90 (раздел 5) разрешает в схеме программы и которые есть в этой версии.
- * «Комментарий» тоже разрешён; он хранится отдельно от фигур (`drawing.comments`) и проверяется своими правилами.
+ * «Комментарий» и «Соединитель» тоже разрешены; они хранятся отдельно от фигур (`drawing.comments`,
+ * `drawing.connectors`) и проверяются своими правилами.
  */
 const allowedSymbols: ReadonlySet<string> = new Set<SymbolKind>([
   "terminator",
@@ -228,6 +231,53 @@ function checkComments(
   });
 }
 
+/** Расстояние от точки до отрезка. */
+function distanceToSegment(p: Point, [a, b]: readonly [Point, Point]): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const length2 = dx * dx + dy * dy;
+  const t =
+    length2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length2));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+/** Соединители: один диаметр, не накрывают фигуры и друг друга, линии не заходят внутрь окружности. */
+function checkConnectors(
+  drawing: Drawing,
+  add: (rule: GostRule, target: string, message: string) => void,
+) {
+  const first = drawing.connectors[0];
+  drawing.connectors.forEach((connector, index) => {
+    const id = `connector ${connector.label} (${connector.role})`;
+    if (first && !near(connector.diameter, first.diameter))
+      add("connector-size", id, `Диаметр ${connector.diameter} мм, у первого ${first.diameter} мм`);
+    const r = connector.diameter / 2;
+    const box: Rect = { x: connector.x - r, y: connector.y - r, width: 2 * r, height: 2 * r };
+    for (const shape of drawing.shapes) {
+      if (rectsOverlap(box, shape)) add("shapes-overlap", id, `Соединитель накрывает ${shape.id}`);
+    }
+    for (const comment of drawing.comments) {
+      if (rectsOverlap(box, comment))
+        add("shapes-overlap", id, "Соединитель накрывает комментарий");
+    }
+    drawing.connectors.forEach((other, j) => {
+      if (
+        j > index &&
+        Math.hypot(other.x - connector.x, other.y - connector.y) < r + other.diameter / 2 - epsilon
+      )
+        add("shapes-overlap", id, `Соединитель накрывает соединитель ${other.label}`);
+    });
+    drawing.lines.forEach((line, j) => {
+      if (segments(line).some((s) => distanceToSegment(connector, s) < r - epsilon))
+        add(
+          "line-through-connector",
+          lineName(j),
+          `Линия проходит через соединитель ${connector.label}`,
+        );
+    });
+  });
+}
+
 /** У шестиугольника основной вход сверху, возврат слева и два подписанных выхода. */
 function loopPortsFit(
   shape: Shape,
@@ -363,5 +413,6 @@ export function gostCheck(
   });
 
   checkComments(drawing, add);
+  checkConnectors(drawing, add);
   return violations;
 }

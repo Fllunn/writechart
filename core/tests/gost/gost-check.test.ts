@@ -2,8 +2,15 @@ import { describe, expect, test } from "vitest";
 import type { Comment, Drawing, FlowLine, Shape } from "../../src/drawing.ts";
 import { gostCheck, type GostRule } from "../../src/gost/gost-check.ts";
 import { convertPython } from "../../src/languages/python.ts";
-import { layout } from "../../src/layout/layout.ts";
-import { commentExamples, labExamples, scenarioExamples } from "../test-support/examples.ts";
+import { checkSheets } from "../../src/gost/sheets-check.ts";
+import { layout, layoutParts } from "../../src/layout/layout.ts";
+import { splitSheets } from "../../src/sheets/sheets.ts";
+import {
+  commentExamples,
+  labExamples,
+  scenarioExamples,
+  sheetExamples,
+} from "../test-support/examples.ts";
 import { parsePython } from "../test-support/parse-python.ts";
 
 async function drawingOf(code: string): Promise<Drawing> {
@@ -228,5 +235,89 @@ describe("правила комментариев", () => {
   test("текст не помещается в комментарий", async () => {
     const drawing = mapComment(await base, (c) => ({ ...c, width: 2 }));
     expect(rules(drawing)).toContain("text-fits");
+  });
+});
+
+describe("правила соединителей", () => {
+  // Две линии: прямая x = 10 и поворот; соединитель ставим справа от всех фигур.
+  const base = drawingOf("x = 1\ny = 2");
+  const right = (drawing: Drawing) => Math.max(...drawing.shapes.map((s) => s.x + s.width)) + 20;
+  const withConnectors = (drawing: Drawing, connectors: Drawing["connectors"]): Drawing => ({
+    ...drawing,
+    connectors,
+  });
+
+  test("правильно стоящий соединитель на конце линии — ноль нарушений", async () => {
+    const drawing = await base;
+    const x = right(drawing);
+    const line: FlowLine = {
+      points: [
+        { x, y: 0 },
+        { x, y: 10 },
+      ],
+      arrows: [],
+    };
+    const result = withConnectors({ ...drawing, lines: [...drawing.lines, line] }, [
+      { x, y: 13.5, diameter: 7, label: "А", role: "out" },
+    ]);
+    expect(gostCheck(result)).toEqual([]);
+  });
+
+  test("разный диаметр", async () => {
+    const drawing = await base;
+    const x = right(drawing);
+    const result = withConnectors(drawing, [
+      { x, y: 10, diameter: 7, label: "А", role: "out" },
+      { x: x + 20, y: 10, diameter: 6, label: "Б", role: "out" },
+    ]);
+    expect(rules(result)).toEqual(["connector-size"]);
+  });
+
+  test("линия проходит через соединитель", async () => {
+    const drawing = await base;
+    const x = right(drawing);
+    const line: FlowLine = {
+      points: [
+        { x, y: 0 },
+        { x, y: 30 },
+      ],
+      arrows: [],
+    };
+    const result = withConnectors({ ...drawing, lines: [...drawing.lines, line] }, [
+      { x, y: 10, diameter: 7, label: "А", role: "out" },
+    ]);
+    expect(rules(result)).toEqual(["line-through-connector"]);
+  });
+
+  test("соединитель накрывает фигуру и другой соединитель", async () => {
+    const drawing = await base;
+    const shape = drawing.shapes[1];
+    if (!shape) throw new Error("нет фигуры");
+    const x = right(drawing);
+    expect(
+      rules(
+        withConnectors(drawing, [
+          { x: shape.x + 1, y: shape.y + 1, diameter: 7, label: "А", role: "out" },
+        ]),
+      ),
+    ).toEqual(["shapes-overlap"]);
+    expect(
+      rules(
+        withConnectors(drawing, [
+          { x, y: 10, diameter: 7, label: "А", role: "out" },
+          { x: x + 3, y: 10, diameter: 7, label: "Б", role: "in" },
+        ]),
+      ),
+    ).toEqual(["shapes-overlap"]);
+  });
+});
+
+describe("листы примеров разбиения — ноль нарушений", () => {
+  test.each(Object.entries(sheetExamples))("%s", async (_name, code) => {
+    const result = convertPython(await parsePython(code));
+    if (!result.ok) throw new Error(result.errors.map((e) => e.message).join("\n"));
+    const { sheets } = splitSheets(layoutParts(result.program));
+    for (const sheet of sheets) expect(gostCheck(sheet.drawing)).toEqual([]);
+    expect(checkSheets(sheets)).toEqual([]);
   });
 });

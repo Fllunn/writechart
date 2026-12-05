@@ -61,6 +61,19 @@ export interface Label {
   readonly text: ExitLabel;
 }
 
+/**
+ * Соединитель ГОСТ: окружность с меткой там, где линия разорвана разрезом листа.
+ * `out` — линия по направлению потока входит в соединитель, `in` — выходит из него.
+ */
+export interface Connector {
+  /** Центр окружности, мм. */
+  readonly x: number;
+  readonly y: number;
+  readonly diameter: number;
+  readonly label: string;
+  readonly role: "out" | "in";
+}
+
 export interface Drawing {
   readonly width: number;
   readonly height: number;
@@ -68,6 +81,8 @@ export interface Drawing {
   readonly lines: readonly FlowLine[];
   readonly labels: readonly Label[];
   readonly comments: readonly Comment[];
+  /** Соединители разрезов; без разбиения на листы список пуст. */
+  readonly connectors: readonly Connector[];
   readonly style: TextStyle;
   /** Правила размеров, по которым построен чертёж: их проверяет gost-check. */
   readonly rules: SymbolRules;

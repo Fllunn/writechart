@@ -2,6 +2,7 @@
 // Их проверяет gost-check, по ним сняты эталонные SVG (src/__snapshots__/).
 
 import { sampleCode } from "../../src/sample-code.ts";
+import { randomProgram } from "./random-program.ts";
 
 export const pythonLoopsAndFunctionsExamples = {
   numericFor: "for i in range(6):\n    print(i)\nprint(7)",
@@ -141,4 +142,37 @@ export const commentExamples: Readonly<Record<string, string>> = {
     "c = 3  # короткий",
     "d = 4",
   ].join("\n"),
+};
+
+/** Программа ровно из `lines` строк (или чуть короче) от генератора с фиксированным seed. */
+function programOfLines(seed: number, lines: number): string {
+  for (let statements = lines; statements > 0; statements--) {
+    const code = randomProgram(seed, { statements, functions: true });
+    if (code.trimEnd().split("\n").length <= lines) return code;
+  }
+  return "";
+}
+
+/** Цикл с телом выше колонки листа и вложенным for. */
+const deepLoop = [
+  "n = int(input())",
+  "s = 0",
+  "i = 0",
+  "while i < n:",
+  ...Array.from({ length: 30 }, (_, k) =>
+    k % 10 === 5
+      ? "    for j in range(n):\n        s = s + j\n        print(s)"
+      : `    s = s + ${k}`,
+  ),
+  "    i += 1",
+  "print(s)",
+].join("\n");
+
+// Разбиение на листы (spec «Длинная схема режется на колонки и листы»): эталоны каждого листа.
+export const sheetExamples: Readonly<Record<string, string>> = {
+  "sheets-40": programOfLines(40, 40),
+  "sheets-80": programOfLines(80, 80),
+  "sheets-150": programOfLines(150, 150),
+  "sheets-wide": labExamples["lab-quadratic"] ?? "",
+  "sheets-deep-loop": deepLoop,
 };
