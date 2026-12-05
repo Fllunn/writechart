@@ -50,19 +50,25 @@ function programPart(
   return result;
 }
 
-/** Основная программа и подпрограммы одна под другой. */
-function drawProgram(context: LayoutContext, program: Program): Drawing {
-  const { margin, arrowRule, style, rules, strokeWidth, labelScale } = context.options;
-  const moved = emptyBox();
-  let top = margin;
-  let width = 0;
-  for (const [index, part] of [program, ...(program.subprograms ?? [])].entries()) {
+/** Коробки основной программы и подпрограмм в порядке кода. */
+function partBoxes(context: LayoutContext, program: Program): Box[] {
+  return [program, ...(program.subprograms ?? [])].map((part, index) => {
     const start = context.measure.starts[index];
     if (!start) throw new Error("нет терминатора начала");
     const targetLine = "line" in part ? part.line : undefined;
-    const box = layoutWithBestPlacements(context, part.body, () =>
+    return layoutWithBestPlacements(context, part.body, () =>
       programPart(context, part.body, start, targetLine, "line" in part ? part : undefined),
     );
+  });
+}
+
+/** Коробки одна под другой с полями: основная программа и подпрограммы на одном чертеже. */
+function drawBoxes(options: LayoutOptions, boxes: readonly Box[]): Drawing {
+  const { margin, arrowRule, style, rules, strokeWidth, labelScale } = options;
+  const moved = emptyBox();
+  let top = margin;
+  let width = 0;
+  for (const box of boxes) {
     place(moved, box, margin - box.minX, top + box.overhangTop);
     top += box.overhangTop + box.height + 2 * margin;
     width = Math.max(width, box.maxX - box.minX + 2 * margin);
@@ -74,6 +80,7 @@ function drawProgram(context: LayoutContext, program: Program): Drawing {
     lines: moved.lines.map((draft) => ({ ...draft, arrows: arrowsOf(draft.points, arrowRule) })),
     labels: moved.labels,
     comments: moved.comments,
+    connectors: [],
     style,
     rules,
     strokeWidth,
@@ -81,10 +88,9 @@ function drawProgram(context: LayoutContext, program: Program): Drawing {
   };
 }
 
-/** Чертёж программы. Одинаковая структура даёт одинаковый чертёж. */
-export function layout(program: Program, options: Partial<LayoutOptions> = {}): Drawing {
+function layoutContext(program: Program, options: Partial<LayoutOptions>): LayoutContext {
   const scale = (options.style?.size ?? defaultFontSize) / defaultFontSize;
-  const context = new LayoutContext(
+  return new LayoutContext(
     {
       ...defaultLayoutOptions,
       gap: defaultLayoutOptions.gap * scale,
@@ -93,5 +99,28 @@ export function layout(program: Program, options: Partial<LayoutOptions> = {}): 
     },
     program,
   );
-  return drawProgram(context, program);
+}
+
+/** Чертёж программы. Одинаковая структура даёт одинаковый чертёж. */
+export function layout(program: Program, options: Partial<LayoutOptions> = {}): Drawing {
+  const context = layoutContext(program, options);
+  return drawBoxes(context.options, partBoxes(context, program));
+}
+
+/** Чертёж программы целиком и чертёж каждой части отдельно — для разбиения на листы. */
+export interface LayoutParts {
+  readonly whole: Drawing;
+  readonly parts: readonly Drawing[];
+  readonly options: LayoutOptions;
+}
+
+/** То же, что `layout`, плюс чертежи частей: основная программа и каждая подпрограмма со своими полями. */
+export function layoutParts(program: Program, options: Partial<LayoutOptions> = {}): LayoutParts {
+  const context = layoutContext(program, options);
+  const boxes = partBoxes(context, program);
+  return {
+    whole: drawBoxes(context.options, boxes),
+    parts: boxes.map((box) => drawBoxes(context.options, [box])),
+    options: context.options,
+  };
 }

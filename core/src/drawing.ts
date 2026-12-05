@@ -1,4 +1,5 @@
 // Чертёж: фигуры и линии с координатами в мм. Его рисует render-svg и проверяет gost-check.
+import { textWidth } from "./layout/fonts/font-metrics.ts";
 import type { SymbolKind, SymbolRules } from "./layout/symbol-geometry.ts";
 import type { TextLine, TextStyle } from "./layout/symbols.ts";
 
@@ -61,6 +62,19 @@ export interface Label {
   readonly text: ExitLabel;
 }
 
+/**
+ * Соединитель ГОСТ: окружность с меткой там, где линия разорвана разрезом листа.
+ * `out` — линия по направлению потока входит в соединитель, `in` — выходит из него.
+ */
+export interface Connector {
+  /** Центр окружности, мм. */
+  readonly x: number;
+  readonly y: number;
+  readonly diameter: number;
+  readonly label: string;
+  readonly role: "out" | "in";
+}
+
 export interface Drawing {
   readonly width: number;
   readonly height: number;
@@ -68,6 +82,8 @@ export interface Drawing {
   readonly lines: readonly FlowLine[];
   readonly labels: readonly Label[];
   readonly comments: readonly Comment[];
+  /** Соединители разрезов; без разбиения на листы список пуст. */
+  readonly connectors: readonly Connector[];
   readonly style: TextStyle;
   /** Правила размеров, по которым построен чертёж: их проверяет gost-check. */
   readonly rules: SymbolRules;
@@ -75,6 +91,25 @@ export interface Drawing {
   readonly strokeWidth: number;
   /** Кегль подписей «да»/«нет» относительно основного. */
   readonly labelScale: number;
+}
+
+/** Прямоугольник на чертеже, мм. */
+export interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Прямоугольник подписи «да»/«нет»: от верха заглавной до низа строки. */
+export function labelRect(drawing: Drawing, label: Label): Rect {
+  const size = drawing.style.size * drawing.labelScale;
+  return {
+    x: label.x,
+    y: label.y - 0.75 * size,
+    width: textWidth(drawing.style.font, label.text, size),
+    height: size,
+  };
 }
 
 const epsilon = 0.001;

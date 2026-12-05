@@ -33,12 +33,12 @@ parserPromise.then(
 
 scope.onmessage = (event) => {
   void parserPromise.then((parser) => {
-    const { code, comments } = event.data;
+    const { code, comments, splitSheets } = event.data;
     const tooLong = checkCodeLength(code);
     if (tooLong) {
       scope.postMessage({
         type: "result",
-        svg: null,
+        sheets: null,
         warnings: [],
         errors: [{ message: tooLong }],
       });
@@ -48,14 +48,14 @@ scope.onmessage = (event) => {
     if (!tree) {
       scope.postMessage({
         type: "result",
-        svg: null,
+        sheets: null,
         warnings: [],
         errors: [{ message: "Ошибка в коде" }],
       });
       return;
     }
     try {
-      scope.postMessage({ type: "result", ...flowchart(tree.rootNode, { comments }) });
+      scope.postMessage({ type: "result", ...flowchart(tree.rootNode, { comments, splitSheets }) });
     } finally {
       tree.delete();
     }

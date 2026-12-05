@@ -308,7 +308,7 @@ describe("подпрограммы и переходы", () => {
   test("для допустимых break и continue строится SVG без предупреждений", async () => {
     const root = await parsePython("while ready:\n    if done:\n        break\n    continue");
     const result = flowchart(root);
-    expect(result.svg).toContain("<svg");
+    expect(result.sheets?.[0]?.svg).toContain("<svg");
     expect(result.errors).toEqual([]);
     expect(result.warnings).toEqual([]);
   });
@@ -329,7 +329,7 @@ describe("подпрограммы и переходы", () => {
   ])("%j → построчная ошибка без SVG", async (code, line, message) => {
     const result = flowchart(await parsePython(code));
     expect(result).toEqual({
-      svg: null,
+      sheets: null,
       warnings: [],
       errors: [{ line, message: `Строка ${line}: ${message}` }],
     });

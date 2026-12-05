@@ -3,20 +3,23 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { FlowchartResponse } from "./flowchart-protocol";
 import { flowchartTimeoutMs, timeoutMessage, useFlowchart } from "./use-flowchart";
 
+/** Лист ответа ядра; размеры в тесте хука не важны. */
+const sheet = (svg: string) => ({ svg, width: 100, height: 100 });
+
 /** Воркер, которым управляет тест: отвечает, когда скажут. */
 class FakeWorker {
   static instances: FakeWorker[] = [];
   onmessage: ((event: { data: FlowchartResponse }) => void) | null = null;
   onerror: (() => void) | null = null;
   sent: string[] = [];
-  requests: { code: string; comments: boolean }[] = [];
+  requests: { code: string; comments: boolean; splitSheets: boolean }[] = [];
   terminated = false;
 
   constructor() {
     FakeWorker.instances.push(this);
   }
 
-  postMessage(request: { code: string; comments: boolean }) {
+  postMessage(request: { code: string; comments: boolean; splitSheets: boolean }) {
     this.sent.push(request.code);
     this.requests.push(request);
   }
@@ -63,7 +66,7 @@ describe("useFlowchart", () => {
     expect(worker.terminated).toBe(false);
     worker.reply({ type: "ready" });
     expect(worker.sent).toEqual(["b"]);
-    worker.reply({ type: "result", svg: "<svg/>", warnings: [], errors: [] });
+    worker.reply({ type: "result", sheets: [sheet("<svg/>")], warnings: [], errors: [] });
     expect(result.current.preparing).toBe(false);
   });
 
@@ -73,25 +76,29 @@ describe("useFlowchart", () => {
     });
     const worker = lastWorker();
     worker.reply({ type: "ready" });
-    worker.reply({ type: "result", svg: "<svg>1</svg>", warnings: [], errors: [] });
-    expect(result.current).toMatchObject({ svg: "<svg>1</svg>", stale: false });
+    worker.reply({ type: "result", sheets: [sheet("<svg>1</svg>")], warnings: [], errors: [] });
+    expect(result.current).toMatchObject({ sheets: [sheet("<svg>1</svg>")], stale: false });
 
     rerender({ code: "b" });
     worker.reply({
       type: "result",
-      svg: null,
+      sheets: null,
       warnings: [],
       errors: [{ line: 1, message: "Строка 1: ошибка в коде" }],
     });
     expect(result.current).toMatchObject({
-      svg: "<svg>1</svg>",
+      sheets: [sheet("<svg>1</svg>")],
       stale: true,
       errors: [{ line: 1 }],
     });
 
     rerender({ code: "c" });
-    worker.reply({ type: "result", svg: "<svg>2</svg>", warnings: [], errors: [] });
-    expect(result.current).toMatchObject({ svg: "<svg>2</svg>", stale: false, errors: [] });
+    worker.reply({ type: "result", sheets: [sheet("<svg>2</svg>")], warnings: [], errors: [] });
+    expect(result.current).toMatchObject({
+      sheets: [sheet("<svg>2</svg>")],
+      stale: false,
+      errors: [],
+    });
   });
 
   test("ошибка с самого начала: схемы нет, есть сообщение", () => {
@@ -99,11 +106,11 @@ describe("useFlowchart", () => {
     lastWorker().reply({ type: "ready" });
     lastWorker().reply({
       type: "result",
-      svg: null,
+      sheets: null,
       warnings: [],
       errors: [{ line: 1, message: "Строка 1: ошибка в коде" }],
     });
-    expect(result.current).toMatchObject({ svg: null, stale: false, errors: [{ line: 1 }] });
+    expect(result.current).toMatchObject({ sheets: null, stale: false, errors: [{ line: 1 }] });
   });
 
   test("пока воркер занят, уходит только последний код", () => {
@@ -114,7 +121,7 @@ describe("useFlowchart", () => {
     worker.reply({ type: "ready" });
     rerender({ code: "b" });
     rerender({ code: "c" });
-    worker.reply({ type: "result", svg: "<svg/>", warnings: [], errors: [] });
+    worker.reply({ type: "result", sheets: [sheet("<svg/>")], warnings: [], errors: [] });
     expect(worker.sent).toEqual(["a", "c"]);
   });
 
@@ -144,16 +151,39 @@ describe("useFlowchart", () => {
     });
     const worker = lastWorker();
     worker.reply({ type: "ready" });
-    expect(worker.requests).toEqual([{ code: "x = 1  # c", comments: false }]);
-    worker.reply({ type: "result", svg: "<svg>1</svg>", warnings: [], errors: [] });
+    expect(worker.requests).toEqual([{ code: "x = 1  # c", comments: false, splitSheets: false }]);
+    worker.reply({ type: "result", sheets: [sheet("<svg>1</svg>")], warnings: [], errors: [] });
     rerender({ comments: true });
-    expect(worker.requests.at(-1)).toEqual({ code: "x = 1  # c", comments: true });
+    expect(worker.requests.at(-1)).toEqual({
+      code: "x = 1  # c",
+      comments: true,
+      splitSheets: false,
+    });
   });
 
-  test("без параметров комментарии выключены", () => {
+  test("без параметров комментарии и разбиение на листы выключены", () => {
     renderHook(() => useFlowchart("a"));
     const worker = lastWorker();
     worker.reply({ type: "ready" });
-    expect(worker.requests).toEqual([{ code: "a", comments: false }]);
+    expect(worker.requests).toEqual([{ code: "a", comments: false, splitSheets: false }]);
+  });
+
+  test("смена флага листов перестраивает схему; листы ответа приходят в состояние", () => {
+    const { result, rerender } = renderHook(
+      ({ splitSheets }) => useFlowchart("a", { splitSheets }),
+      { initialProps: { splitSheets: true } },
+    );
+    const worker = lastWorker();
+    worker.reply({ type: "ready" });
+    expect(worker.requests.at(-1)?.splitSheets).toBe(true);
+    worker.reply({
+      type: "result",
+      sheets: [sheet("<svg>1</svg>"), sheet("<svg>2</svg>")],
+      warnings: [],
+      errors: [],
+    });
+    expect(result.current.sheets).toHaveLength(2);
+    rerender({ splitSheets: false });
+    expect(worker.requests.at(-1)?.splitSheets).toBe(false);
   });
 });

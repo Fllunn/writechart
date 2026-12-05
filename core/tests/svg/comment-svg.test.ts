@@ -4,8 +4,8 @@ import { parsePython } from "../test-support/parse-python.ts";
 
 async function svgOf(code: string): Promise<string> {
   const result = flowchart(await parsePython(code), { comments: true });
-  if (result.svg === null) throw new Error(result.errors.map((e) => e.message).join("\n"));
-  return result.svg;
+  if (result.sheets === null) throw new Error(result.errors.map((e) => e.message).join("\n"));
+  return result.sheets[0]?.svg ?? "";
 }
 
 const commentGroups = (svg: string) => [

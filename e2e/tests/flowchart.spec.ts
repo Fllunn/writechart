@@ -111,4 +111,28 @@ test.describe("схема на главной", () => {
     await page.reload();
     await expect(page.getByRole("checkbox", { name: "Показывать комментарии" })).toBeChecked();
   });
+
+  test("длинный код разбит на листы; без галочки — одна картинка, выбор запоминается", async ({
+    page,
+  }) => {
+    const chart = page.getByRole("figure", { name: "Блок-схема" });
+    const toggle = page.getByRole("checkbox", { name: "Разбивать на листы" });
+    const long = [
+      `print("${"широкая строка ".repeat(5)}")`,
+      ...Array.from({ length: 90 }, (_, i) => `x${i} = ${i}`),
+    ].join("\n");
+    await page.getByRole("textbox", { name: "Код программы" }).fill(long);
+    await expect(toggle).toBeChecked();
+    await expect(chart.getByText("Лист 1", { exact: true })).toBeVisible();
+    await expect(chart.getByText("Лист 2", { exact: true })).toBeVisible();
+    await expect(chart.getByText("А", { exact: true }).first()).toBeVisible();
+
+    await toggle.uncheck();
+    await expect(chart.getByText("Лист 1", { exact: true })).toBeHidden();
+    await expect(chart.getByTestId("flowchart-sheet")).toHaveCount(1);
+    await expect(chart.getByText("x89 = 89", { exact: true })).toBeAttached();
+
+    await page.reload();
+    await expect(page.getByRole("checkbox", { name: "Разбивать на листы" })).not.toBeChecked();
+  });
 });

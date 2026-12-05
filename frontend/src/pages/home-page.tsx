@@ -10,11 +10,16 @@ import { useStoredFlag } from "@/features/flowchart/use-stored-flag";
 /** Ключ галочки «Показывать комментарии» в `localStorage`. */
 export const showCommentsKey = "writechart:show-comments";
 
+/** Ключ галочки «Разбивать на листы» в `localStorage`. */
+export const splitSheetsKey = "writechart:split-sheets";
+
 export function HomePage() {
   const [code, setCode] = useState(sampleCode);
   const [showComments, setShowComments] = useStoredFlag(showCommentsKey, false);
-  const { svg, stale, preparing, errors, warnings } = useFlowchart(code, {
+  const [splitSheets, setSplitSheets] = useStoredFlag(splitSheetsKey, true);
+  const { sheets, stale, preparing, errors, warnings } = useFlowchart(code, {
     comments: showComments,
+    splitSheets,
   });
   const errorLines = useMemo(
     () => new Set(errors.flatMap((error) => (error.line === undefined ? [] : [error.line]))),
@@ -42,6 +47,15 @@ export function HomePage() {
               />
               Показывать комментарии
             </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
+                checked={splitSheets}
+                onChange={(event) => setSplitSheets(event.target.checked)}
+              />
+              Разбивать на листы
+            </label>
           </div>
           <CodeInput
             value={code}
@@ -51,7 +65,7 @@ export function HomePage() {
           />
         </section>
         <section className="flex flex-col gap-2">
-          <FlowchartView svg={svg} stale={stale} preparing={preparing} />
+          <FlowchartView sheets={sheets} stale={stale} preparing={preparing} />
           {errors.length > 0 && (
             <ul aria-label="Ошибки" className="flex flex-col gap-1 text-sm text-destructive">
               {errors.map((error) => (
