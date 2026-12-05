@@ -5,7 +5,7 @@ import { joinText, type TextPart } from "../text.ts";
 import type { Box } from "./box.ts";
 import type { LayoutOptions } from "./options.ts";
 import { textWidth } from "./fonts/font-metrics.ts";
-import { dataSkew, preparationSkew } from "./symbol-geometry.ts";
+import { dataSkew, preparationSkew, type SymbolRules } from "./symbol-geometry.ts";
 import { lineWidth, wrapText, type TextLine } from "./symbols.ts";
 
 /** Ширина переноса комментария: 60 мм при кегле 3,5 мм. */
@@ -20,6 +20,9 @@ export interface CommentSize {
 type CommentOptions = Pick<LayoutOptions, "style" | "rules">;
 
 /** Строки и размер комментария: строка кода — строка текста, длинная переносится по словам. */
+/** Поле между скобкой и текстом: половина поля блока (≈ 2 мм при кегле 3,5 мм). */
+export const commentPaddingX = (rules: Pick<SymbolRules, "paddingX">) => rules.paddingX / 2;
+
 export function commentSize(
   { style, rules }: CommentOptions,
   text: readonly string[],
@@ -31,7 +34,7 @@ export function commentSize(
   const textWidth = Math.max(0, ...lines.map((line) => lineWidth(line, style)));
   return {
     lines,
-    width: textWidth + 2 * rules.paddingX,
+    width: textWidth + 2 * commentPaddingX(rules),
     height: lines.length * style.lineHeight + 2 * rules.paddingY,
   };
 }

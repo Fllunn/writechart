@@ -1,6 +1,6 @@
 // Чертёж → строка SVG. Только через строитель svg-builder.ts.
 import type { Comment, Drawing, FlowLine, Point, Shape } from "../drawing.ts";
-import { bracketArm } from "../layout/comments.ts";
+import { bracketArm, commentPaddingX } from "../layout/comments.ts";
 import { dataSkew, predefinedInset, preparationSkew } from "../layout/symbol-geometry.ts";
 import {
   el,
@@ -110,7 +110,7 @@ function shapeText(shape: Shape, drawing: Drawing): SvgNode[] {
 /** Строки текста по левому краю внутри скобки, по центру по высоте. */
 function commentText(comment: Comment, drawing: Drawing): SvgNode[] {
   const { size, lineHeight, supScale } = drawing.style;
-  const left = comment.x + drawing.rules.paddingX;
+  const left = comment.x + commentPaddingX(drawing.rules);
   const top = comment.y + comment.height / 2 - (comment.lines.length * lineHeight) / 2;
   return comment.lines.map((line, i) => {
     const baseline = top + (i + 0.5) * lineHeight + size * 0.35;

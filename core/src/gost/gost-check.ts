@@ -10,6 +10,7 @@ import {
   segmentThroughShape,
   type Shape,
 } from "../drawing.ts";
+import { commentPaddingX } from "../layout/comments.ts";
 import { textWidth } from "../layout/fonts/font-metrics.ts";
 import {
   dataSkew,
@@ -221,7 +222,7 @@ function checkComments(
     const fits =
       comment.lines.length * style.lineHeight + 2 * rules.paddingY <= comment.height + epsilon &&
       comment.lines.every(
-        (line) => lineWidth(line, style) + 2 * rules.paddingX <= comment.width + epsilon,
+        (line) => lineWidth(line, style) + 2 * commentPaddingX(rules) <= comment.width + epsilon,
       );
     if (!fits) add("text-fits", id, "Текст не помещается в комментарий");
   });
