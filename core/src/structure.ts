@@ -12,6 +12,11 @@ export interface ProcessStep extends StepBase {
   readonly text: Text;
 }
 
+export interface PredefinedStep extends StepBase {
+  readonly kind: "predefined";
+  readonly text: Text;
+}
+
 export interface InputStep extends StepBase {
   readonly kind: "input";
   readonly text: Text;
@@ -36,18 +41,50 @@ export interface WhileStep extends StepBase {
   readonly body: readonly Step[];
 }
 
+export interface ForStep extends StepBase {
+  readonly kind: "for";
+  readonly target: string;
+  readonly iterable: string;
+  readonly text: Text;
+  readonly body: readonly Step[];
+  readonly else: readonly Step[];
+}
+
+export interface TransferStep extends StepBase {
+  readonly kind: "break" | "continue" | "return";
+  /** Строка начала цикла или определения функции, к которому относится переход. */
+  readonly targetLine: number;
+  /** Выражение после return. Для перехода без значения текст пустой. */
+  readonly text: Text;
+}
+
 /** Конструкция, которой нет в этой версии: блок с первой строкой кода, без тела. */
 export interface UnsupportedStep extends StepBase {
   readonly kind: "unsupported";
-  /** Слово конструкции для предупреждения: `for`, `def`, `while … else`. */
+  /** Слово конструкции для предупреждения, например `while … else`. */
   readonly keyword: string;
   readonly firstLine: string;
 }
 
-export type Step = ProcessStep | InputStep | OutputStep | IfStep | WhileStep | UnsupportedStep;
+export type Step =
+  | ProcessStep
+  | PredefinedStep
+  | InputStep
+  | OutputStep
+  | IfStep
+  | WhileStep
+  | ForStep
+  | TransferStep
+  | UnsupportedStep;
+
+export interface Subprogram extends StepBase {
+  readonly signature: string;
+  readonly body: readonly Step[];
+}
 
 export interface Program {
   readonly body: readonly Step[];
+  readonly subprograms?: readonly Subprogram[];
 }
 
 /** Ошибка или предупреждение для пользователя. */

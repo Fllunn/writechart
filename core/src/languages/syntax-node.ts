@@ -10,6 +10,8 @@ export interface SyntaxNode {
   childForFieldName(fieldName: string): SyntaxNode | null;
   /** Строка и столбец, с 0. */
   readonly startPosition: { readonly row: number; readonly column: number };
+  /** Строка и столбец сразу за узлом, с 0. */
+  readonly endPosition: { readonly row: number; readonly column: number };
   /** Узел вставлен парсером на месте пропущенного символа. */
   readonly isMissing: boolean;
   /** В поддереве есть ошибка разбора. */

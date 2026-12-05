@@ -3,6 +3,29 @@
 
 import { sampleCode } from "../../src/sample-code.ts";
 
+export const pythonLoopsAndFunctionsExamples = {
+  numericFor: "for i in range(6):\n    print(i)\nprint(7)",
+  forElse: [
+    "for name in names:",
+    '    if name != "Маша":',
+    "        continue",
+    '    print("Нашли")',
+    "    break",
+    "else:",
+    '    print("Не нашли")',
+    'print("После")',
+  ].join("\n"),
+  subprograms: [
+    "def inc(x):",
+    "    return x + 1",
+    "def walk(x):",
+    "    if x < 0:",
+    "        return",
+    "    walk(x - 1)",
+    "y = inc(x)",
+  ].join("\n"),
+};
+
 export const scenarioExamples: Readonly<Record<string, string>> = {
   "empty-program": "",
   "simple-assignment": "s = s + i\n",
@@ -29,7 +52,10 @@ export const scenarioExamples: Readonly<Record<string, string>> = {
   "nested-long-condition":
     "while a:\n    if b:\n        x = 1\n    else:\n        if average_temperature > maximum_allowed_temperature:\n            x = 2\n",
   "starter-example": sampleCode,
-  "unsupported-for": "s = 0\nfor i in range(n):\n    print(i)\nprint(s)\n",
+  "numeric-for": pythonLoopsAndFunctionsExamples.numericFor,
+  "for-else": pythonLoopsAndFunctionsExamples.forElse,
+  subprograms: pythonLoopsAndFunctionsExamples.subprograms,
+  "unsupported-for": "s = 0\nasync for i in items:\n    print(i)\nprint(s)\n",
   "script-tag": 'print("<script>alert(1)</script>")\n',
   "attribute-escape": 's = "\\"><svg onload=alert(1)>"\n',
   "direction-mark": 'print("ab\u202Ecd")\n',

@@ -6,6 +6,7 @@ import {
   type Drawing,
   type FlowLine,
   type Point,
+  segmentThroughShape,
   type Shape,
 } from "../drawing.ts";
 import {
@@ -22,6 +23,7 @@ export type GostRule =
   | "column-width"
   | "block-height"
   | "decision-exits"
+  | "loop-ports"
   | "has-entry"
   | "has-exit"
   | "orthogonal-lines"
@@ -43,6 +45,8 @@ const allowedSymbols: ReadonlySet<string> = new Set<SymbolKind>([
   "process",
   "data",
   "decision",
+  "preparation",
+  "predefined",
 ]);
 
 const epsilon = 0.001;
@@ -67,21 +71,38 @@ function segments(line: FlowLine): [Point, Point][] {
   return line.points.slice(1).map((point, i): [Point, Point] => [line.points[i] ?? point, point]);
 }
 
-/** Отрезок проходит через внутренность фигуры (касание края не считается). */
-function segmentThroughShape([p, q]: [Point, Point], shape: Shape): boolean {
-  const [left, right] = [shape.x + epsilon, shape.x + shape.width - epsilon];
-  const [top, bottom] = [shape.y + epsilon, shape.y + shape.height - epsilon];
-  const [x1, x2] = [Math.min(p.x, q.x), Math.max(p.x, q.x)];
-  const [y1, y2] = [Math.min(p.y, q.y), Math.max(p.y, q.y)];
-  return x2 > left && x1 < right && y2 > top && y1 < bottom;
-}
-
 function overlap(a: Shape, b: Shape): boolean {
   return (
     a.x + epsilon < b.x + b.width &&
     b.x + epsilon < a.x + a.width &&
     a.y + epsilon < b.y + b.height &&
     b.y + epsilon < a.y + a.height
+  );
+}
+
+/** У шестиугольника основной вход сверху, возврат слева и два подписанных выхода. */
+function loopPortsFit(
+  shape: Shape,
+  entries: readonly FlowLine[],
+  exits: readonly FlowLine[],
+): boolean {
+  const y = shape.y + shape.height / 2;
+  const x = centerX(shape);
+  const ends = entries.map((entry) => entry.points.at(-1));
+  const top = ends.filter((end) => end && near(end.x, x) && near(end.y, shape.y)).length;
+  const left = ends.filter((end) => end && near(end.x, shape.x) && near(end.y, y)).length;
+  const yes = exits.find((exit) => exit.exit === "да")?.points[0];
+  const no = exits.find((exit) => exit.exit === "нет")?.points[0];
+  return (
+    top === 1 &&
+    left <= 1 &&
+    top + left === entries.length &&
+    yes !== undefined &&
+    near(yes.x, x) &&
+    near(yes.y, shape.y + shape.height) &&
+    no !== undefined &&
+    near(no.x, shape.x + shape.width) &&
+    near(no.y, y)
   );
 }
 
@@ -117,16 +138,20 @@ export function gostCheck(
 
     const exits = drawing.lines.filter((line) => line.from === shape.id);
     const entries = drawing.lines.filter((line) => line.to === shape.id);
-    if (shape.kind === "decision") {
+    if (shape.kind === "decision" || shape.kind === "preparation") {
       const labels = exits.map((line) => line.exit ?? "").sort((a, b) => a.localeCompare(b));
       if (labels.length !== 2 || labels[0] !== "да" || labels[1] !== "нет") {
         add(
           "decision-exits",
           shape.id,
-          `У ромба выходы [${labels.join(", ")}], нужны «да» и «нет»`,
+          `У фигуры выходы [${labels.join(", ")}], нужны «да» и «нет»`,
         );
       }
-    } else {
+    }
+    if (shape.kind === "preparation" && !loopPortsFit(shape, entries, exits)) {
+      add("loop-ports", shape.id, "Линии примыкают к неверным точкам шестиугольника");
+    }
+    if (shape.kind !== "decision") {
       const axis =
         shape.axisId === undefined
           ? `x:${(legacyAxes.get(shape.id) ?? centerX(shape)).toFixed(3)}`
