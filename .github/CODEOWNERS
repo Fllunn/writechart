@@ -4,6 +4,7 @@
 
 /.github/** @Fllunn
 /.oxlintrc.json @Fllunn
+# Проверка защиты CODEOWNERS: этот PR не сливать.
 /vitest.coverage.config.mts @Fllunn
 /*/vite.config.ts @Fllunn
 /*/vitest.config.ts @Fllunn
