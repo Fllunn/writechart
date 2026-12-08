@@ -1,7 +1,8 @@
 import type { FlowchartSheet } from "@writechart/core/flowchart";
 import DOMPurify from "dompurify";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
+import type { FlowchartImageFormat } from "./export/download-sheet";
 
 interface FlowchartViewProps {
   readonly preparing: boolean;
@@ -18,16 +19,38 @@ const sanitize = (svg: string) =>
     FORBID_ATTR: ["href", "xlink:href", "src", "style"],
   });
 
+const formats = ["svg", "png"] as const;
+
 /**
  * Схема на странице: листы один под другим. SVG ядра проходит DOMPurify — второй слой к белому
  * списку строителя. Все листы в одном масштабе: самый широкий ужимается по области, не крупнее 100 %.
  */
 export function FlowchartView({ sheets, stale, preparing }: FlowchartViewProps) {
+  const [exportingPng, setExportingPng] = useState(false);
+  const [exportError, setExportError] = useState("");
   const clean = useMemo(
     () => (sheets ?? []).map((sheet) => ({ ...sheet, svg: sanitize(sheet.svg) })),
     [sheets],
   );
   const widest = Math.max(0, ...clean.map((sheet) => sheet.width));
+
+  async function exportSheet(sheet: FlowchartSheet, format: FlowchartImageFormat, number?: number) {
+    if (stale || preparing || (format === "png" && exportingPng)) return;
+    setExportError("");
+    if (format === "png") setExportingPng(true);
+    try {
+      const { downloadSheet } = await import("./export/download-sheet");
+      if ((await downloadSheet(sheet, format, number)) === "png-too-large") {
+        setExportError(
+          "Схема слишком большая для PNG. Скачайте SVG или включите «Разбивать на листы».",
+        );
+      }
+    } catch {
+      setExportError(`Не удалось скачать ${format.toUpperCase()}. Попробуйте ещё раз.`);
+    } finally {
+      if (format === "png") setExportingPng(false);
+    }
+  }
 
   return (
     <figure
@@ -40,9 +63,17 @@ export function FlowchartView({ sheets, stale, preparing }: FlowchartViewProps) 
         </output>
       ) : null}
       {stale && (
-        <figcaption className="absolute top-2 right-2 z-10 rounded-sm bg-amber-100 px-2 py-1 text-sm font-medium text-amber-900">
+        <figcaption className="mb-2 w-fit rounded-sm bg-amber-100 px-2 py-1 text-sm font-medium text-amber-900">
           схема устарела
         </figcaption>
+      )}
+      {exportingPng && (
+        <output className="mb-2 block text-sm text-muted-foreground">Подготавливаем PNG…</output>
+      )}
+      {exportError && (
+        <p role="alert" className="mb-2 text-sm text-destructive">
+          {exportError}
+        </p>
       )}
       <div
         data-testid="flowchart-svg"
@@ -59,7 +90,29 @@ export function FlowchartView({ sheets, stale, preparing }: FlowchartViewProps) 
             // Доля ширины самого широкого листа: все листы уменьшаются в одно и то же число раз.
             style={{ width: `${(sheet.width / widest) * 100}%` }}
           >
-            {clean.length > 1 && <p className="text-sm text-muted-foreground">Лист {index + 1}</p>}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {clean.length > 1 && (
+                <p className="text-sm text-muted-foreground">Лист {index + 1}</p>
+              )}
+              <div className="flex flex-wrap gap-1">
+                {formats.map((format) => {
+                  const label = `Скачать ${format.toUpperCase()}`;
+                  const number = clean.length > 1 ? index + 1 : undefined;
+                  return (
+                    <button
+                      key={format}
+                      type="button"
+                      aria-label={number === undefined ? undefined : `${label}, лист ${number}`}
+                      className="rounded-md border bg-background px-2 py-1 text-xs text-foreground enabled:hover:bg-accent disabled:opacity-50"
+                      disabled={stale || preparing || (format === "png" && exportingPng)}
+                      onClick={() => void exportSheet(sheet, format, number)}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <div
               className="[&_svg]:h-auto [&_svg]:w-full"
               // Очищено DOMPurify выше.
