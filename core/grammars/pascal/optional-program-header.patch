@@ -1,0 +1,10 @@
+diff --git a/grammar.js b/grammar.js
+--- a/grammar.js
++++ b/grammar.js
+@@ -307,5 +307,5 @@
+ 		program:            $ => seq(
+-			$.kProgram, $.moduleName, ';',
++			optional(seq($.kProgram, $.moduleName, ';')),
+ 			optional($._definitions),
+ 			tr($,'block'),
+ 			$.kEndDot

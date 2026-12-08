@@ -13,6 +13,39 @@ test.describe("схема на главной", () => {
     await expect(chart.getByText("нет", { exact: true }).first()).toBeVisible();
   });
 
+  test("Pascal строит схему в браузере и сохраняет черновик при переключении", async ({ page }) => {
+    const code = page.getByRole("textbox", { name: "Код программы" });
+    const language = page.getByRole("combobox", { name: "Язык" });
+    const chart = page.getByRole("figure", { name: "Блок-схема" });
+    const errors = page.getByRole("list", { name: "Ошибки" });
+    const python = "score = 31";
+    await code.fill(python);
+    await expect(chart.getByText(python, { exact: true })).toBeVisible();
+
+    await language.selectOption("pascal");
+    await expect(code).toHaveValue(/program SumEven/);
+    await expect(chart.getByText("Ввод n", { exact: true })).toBeVisible();
+    await expect(chart.getByText(python, { exact: true })).toBeHidden();
+
+    const pascal = "begin\n  x := 17;\n  if x > 0 then writeln(x)\nend.";
+    await code.fill(pascal);
+    await expect(chart.getByText("x = 17", { exact: true })).toBeVisible();
+    await expect(chart.getByText("Вывод: x", { exact: true })).toBeVisible();
+    await code.fill(pascal.replace(" then", ""));
+    await expect(errors).toContainText("Строка 3");
+    await expect(chart.getByText("схема устарела")).toBeVisible();
+
+    await code.fill(pascal);
+    await expect(errors).toBeHidden();
+    await expect(chart.getByText("схема устарела")).toBeHidden();
+    await language.selectOption("python");
+    await expect(code).toHaveValue(python);
+    await expect(chart.getByText(python, { exact: true })).toBeVisible();
+    await language.selectOption("pascal");
+    await expect(code).toHaveValue(pascal);
+    await expect(chart.getByText("Вывод: x", { exact: true })).toBeVisible();
+  });
+
   test("без двоеточия схема устарела и есть сообщение со строкой; с двоеточием — снова обычная", async ({
     page,
   }) => {

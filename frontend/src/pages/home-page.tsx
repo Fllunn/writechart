@@ -2,8 +2,9 @@
 import "@fontsource/tinos/400.css";
 import { useMemo, useState } from "react";
 import { CodeInput } from "@/features/flowchart/code-input";
+import type { FlowchartLanguage } from "@/features/flowchart/flowchart-protocol";
 import { FlowchartView } from "@/features/flowchart/flowchart-view";
-import { sampleCode, starterTemplates } from "@/features/flowchart/sample-code";
+import { pascalSampleCode, sampleCode, starterTemplates } from "@/features/flowchart/sample-code";
 import { useFlowchart } from "@/features/flowchart/use-flowchart";
 import { useStoredFlag } from "@/features/flowchart/use-stored-flag";
 
@@ -14,11 +15,14 @@ export const showCommentsKey = "writechart:show-comments";
 export const splitSheetsKey = "writechart:split-sheets";
 
 export function HomePage() {
-  const [code, setCode] = useState(sampleCode);
+  const [language, setLanguage] = useState<FlowchartLanguage>("python");
+  const [drafts, setDrafts] = useState({ python: sampleCode, pascal: pascalSampleCode });
   const [showComments, setShowComments] = useStoredFlag(showCommentsKey, false);
   const [splitSheets, setSplitSheets] = useStoredFlag(splitSheetsKey, true);
-  const { sheets, stale, preparing, errors, warnings } = useFlowchart(code, {
-    comments: showComments,
+  const isPython = language === "python";
+  const { sheets, stale, preparing, errors, warnings } = useFlowchart(drafts[language], {
+    language,
+    comments: isPython && showComments,
     splitSheets,
   });
   const errorLines = useMemo(
@@ -34,15 +38,24 @@ export function HomePage() {
           <div className="flex flex-wrap items-center gap-4 text-sm">
             <label className="flex items-center gap-2">
               Язык
-              <select className="rounded-md border bg-background px-2 py-1" defaultValue="python">
+              <select
+                className="rounded-md border bg-background px-2 py-1"
+                value={language}
+                onChange={({ currentTarget }) =>
+                  setLanguage(currentTarget.value === "pascal" ? "pascal" : "python")
+                }
+              >
                 <option value="python">Python</option>
+                <option value="pascal">Pascal</option>
               </select>
             </label>
             <label className="flex items-center gap-2">
               <input
                 type="checkbox"
                 className="size-4 accent-primary"
-                checked={showComments}
+                checked={isPython && showComments}
+                disabled={!isPython}
+                aria-describedby={isPython ? undefined : "pascal-comments-hint"}
                 onChange={(event) => setShowComments(event.target.checked)}
               />
               Показывать комментарии
@@ -57,36 +70,45 @@ export function HomePage() {
               Разбивать на листы
             </label>
           </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            <label className="flex flex-wrap items-center gap-2">
-              Загрузить шаблон
-              <select
-                aria-describedby="template-replacement-hint"
-                className="rounded-md border bg-background px-2 py-1"
-                value=""
-                onChange={(event) => {
-                  const selectedId = event.currentTarget.value;
-                  const template = starterTemplates.find(({ id }) => id === selectedId);
-                  if (template) setCode(template.code);
-                }}
-              >
-                <option value="" disabled>
-                  Выбрать пример
-                </option>
-                {starterTemplates.map(({ id, title }) => (
-                  <option key={id} value={id}>
-                    {title}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p id="template-replacement-hint" className="text-xs text-muted-foreground">
-              Выбор шаблона заменит текущий код.
+          {!isPython && (
+            <p id="pascal-comments-hint" className="text-xs text-muted-foreground">
+              Выносные комментарии пока доступны только для Python.
             </p>
-          </div>
+          )}
+          {isPython && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              <label className="flex flex-wrap items-center gap-2">
+                Загрузить шаблон
+                <select
+                  aria-describedby="template-replacement-hint"
+                  className="rounded-md border bg-background px-2 py-1"
+                  value=""
+                  onChange={(event) => {
+                    const selectedId = event.currentTarget.value;
+                    const template = starterTemplates.find(({ id }) => id === selectedId);
+                    if (template) {
+                      setDrafts((previous) => ({ ...previous, python: template.code }));
+                    }
+                  }}
+                >
+                  <option value="" disabled>
+                    Выбрать пример
+                  </option>
+                  {starterTemplates.map(({ id, title }) => (
+                    <option key={id} value={id}>
+                      {title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p id="template-replacement-hint" className="text-xs text-muted-foreground">
+                Выбор шаблона заменит текущий код.
+              </p>
+            </div>
+          )}
           <CodeInput
-            value={code}
-            onChange={setCode}
+            value={drafts[language]}
+            onChange={(code) => setDrafts((previous) => ({ ...previous, [language]: code }))}
             errorLines={errorLines}
             label="Код программы"
           />
