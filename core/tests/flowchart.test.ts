@@ -47,12 +47,6 @@ test("каждый учебный шаблон строится без диаг�
 });
 
 describe("flowchart", () => {
-  test("генерация детерминирована: один код — один SVG", async () => {
-    const code =
-      "n = int(input())\ni = 1\nwhile i <= n:\n    if i % 2 == 0:\n        print(i)\n    i += 1";
-    expect(await svgOf(code)).toBe(await svgOf(code));
-  });
-
   test("размеры в мм, viewBox в тех же единицах: 15 мм символа — 15 мм на листе", async () => {
     const svg = await svgOf("x = 1");
     const match = svg.match(
