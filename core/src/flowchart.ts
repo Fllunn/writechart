@@ -1,4 +1,5 @@
-// Одна функция для фронта: дерево разбора → SVG листов схемы, предупреждения, ошибки.
+// Дерево разбора → SVG листов схемы, предупреждения, ошибки.
+import { convertCpp } from "./languages/cpp.ts";
 import { convertPascal } from "./languages/pascal.ts";
 import { convertPython } from "./languages/python.ts";
 import type { SyntaxNode } from "./languages/syntax-node.ts";
@@ -25,6 +26,11 @@ export interface FlowchartOptions {
   readonly splitSheets?: boolean;
 }
 
+export type CppFlowchartOptions = Omit<FlowchartOptions, "language" | "comments"> & {
+  /** Показывать строчные и блочные комментарии C++. По умолчанию выключено. */
+  readonly comments?: boolean;
+};
+
 /** Лист схемы: SVG и его размер в отчёте, мм. */
 export interface FlowchartSheet {
   readonly svg: string;
@@ -48,6 +54,18 @@ export function flowchart(root: SyntaxNode, options: FlowchartOptions = {}): Flo
     options.language === "pascal"
       ? convertPascal(root)
       : convertPython(root, { comments: options.comments === true });
+  return renderFlowchart(structure, options);
+}
+
+/** Схема по корню дерева разбора C++. */
+export function flowchartCpp(root: SyntaxNode, options: CppFlowchartOptions = {}): FlowchartResult {
+  return renderFlowchart(convertCpp(root, options), options);
+}
+
+function renderFlowchart(
+  structure: ReturnType<typeof convertCpp>,
+  options: Pick<FlowchartOptions, "layout" | "splitSheets">,
+): FlowchartResult {
   if (!structure.ok) return { sheets: null, warnings: [], errors: structure.errors };
   if (options.splitSheets !== true) {
     const drawing = layout(structure.program, options.layout);
