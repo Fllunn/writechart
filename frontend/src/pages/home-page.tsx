@@ -3,7 +3,7 @@ import "@fontsource/tinos/400.css";
 import { useMemo, useState } from "react";
 import { CodeInput } from "@/features/flowchart/code-input";
 import { FlowchartView } from "@/features/flowchart/flowchart-view";
-import { sampleCode } from "@/features/flowchart/sample-code";
+import { sampleCode, starterTemplates } from "@/features/flowchart/sample-code";
 import { useFlowchart } from "@/features/flowchart/use-flowchart";
 import { useStoredFlag } from "@/features/flowchart/use-stored-flag";
 
@@ -56,6 +56,33 @@ export function HomePage() {
               />
               Разбивать на листы
             </label>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            <label className="flex flex-wrap items-center gap-2">
+              Загрузить шаблон
+              <select
+                aria-describedby="template-replacement-hint"
+                className="rounded-md border bg-background px-2 py-1"
+                value=""
+                onChange={(event) => {
+                  const selectedId = event.currentTarget.value;
+                  const template = starterTemplates.find(({ id }) => id === selectedId);
+                  if (template) setCode(template.code);
+                }}
+              >
+                <option value="" disabled>
+                  Выбрать пример
+                </option>
+                {starterTemplates.map(({ id, title }) => (
+                  <option key={id} value={id}>
+                    {title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p id="template-replacement-hint" className="text-xs text-muted-foreground">
+              Выбор шаблона заменит текущий код.
+            </p>
           </div>
           <CodeInput
             value={code}

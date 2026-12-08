@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { sampleCode, starterTemplates } from "@/features/flowchart/sample-code";
 import { HomePage, showCommentsKey, splitSheetsKey } from "./home-page";
 
 /** Воркер, который запоминает запросы и сразу готов. */
@@ -47,6 +48,64 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   localStorage.clear();
+});
+
+describe("шаблоны схем", () => {
+  test("главная предлагает четыре шаблона и открывается со стартовым примером", () => {
+    render(<HomePage />);
+
+    const select = screen.getByRole<HTMLSelectElement>("combobox", { name: "Загрузить шаблон" });
+    const options = Array.from(select.options)
+      .filter((option) => !option.disabled)
+      .map((option) => option.text);
+    expect(options).toEqual(["Ветвление", "Цикл", "Поиск максимума", "Сортировка"]);
+    expect(select).toHaveAccessibleDescription("Выбор шаблона заменит текущий код.");
+    expect(screen.getByRole("textbox", { name: "Код программы" })).toHaveValue(sampleCode);
+  });
+
+  test("выбор заменяет текущий код и строит схему с текущими настройками", () => {
+    localStorage.setItem(showCommentsKey, "true");
+    localStorage.setItem(splitSheetsKey, "false");
+    render(<HomePage />);
+    ready();
+    reply();
+
+    const code = screen.getByRole("textbox", { name: "Код программы" });
+    fireEvent.change(code, { target: { value: "x = 5" } });
+    reply();
+
+    const template = starterTemplates[0];
+    const select = screen.getByRole("combobox", { name: "Загрузить шаблон" });
+    fireEvent.change(select, { target: { value: template.id } });
+
+    expect(code).toHaveValue(template.code);
+    expect(worker().requests.at(-1)).toEqual({
+      code: template.code,
+      comments: true,
+      splitSheets: false,
+    });
+  });
+
+  test("после правки можно повторно загрузить тот же шаблон", () => {
+    render(<HomePage />);
+    ready();
+    reply();
+
+    const template = starterTemplates[1];
+    const select = screen.getByRole("combobox", { name: "Загрузить шаблон" });
+    const code = screen.getByRole("textbox", { name: "Код программы" });
+    fireEvent.change(select, { target: { value: template.id } });
+    reply();
+
+    fireEvent.change(code, { target: { value: template.code + "print(total * 2)\n" } });
+    expect(code).toHaveValue(template.code + "print(total * 2)\n");
+    reply();
+
+    expect(select).toHaveValue("");
+    fireEvent.change(select, { target: { value: template.id } });
+    expect(code).toHaveValue(template.code);
+    expect(worker().requests.at(-1)?.code).toBe(template.code);
+  });
 });
 
 describe("галочка «Показывать комментарии»", () => {

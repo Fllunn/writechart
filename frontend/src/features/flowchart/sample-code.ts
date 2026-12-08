@@ -1,1 +1,1 @@
-export { sampleCode } from "@writechart/core/sample-code";
+export { sampleCode, starterTemplates } from "@writechart/core/sample-code";
