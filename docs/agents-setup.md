@@ -88,3 +88,5 @@ bearer_token_env_var = "CONTEXT7_API_KEY"
 | `vercel-react-best-practices`, `vercel-composition-patterns`, `shadcn`, `codebase-design`, `grilling` | агент берёт сам при работе с React, shadcn/ui, модулями | агент |
 
 В Codex скиллы вызываются через `$`: `$grill-me`.
+
+<!-- Проверка ruleset: обычный PR без файлов ворот. -->
