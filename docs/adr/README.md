@@ -23,6 +23,7 @@
 | [0017](0017-parser-tree-sitter.md) | Парсер кода — tree-sitter | принято |
 | [0018](0018-flowchart-pipeline.md) | Схема: структура → чертёж → SVG, своя раскладка | принято |
 | [0019](0019-team-process.md) | Командный процесс: Issues, доска, ревью | принято; обязательный approve отменён ADR-0020 |
-| [0020](0020-optional-approval.md) | Approve на PR не обязателен | принято |
+| [0020](0020-optional-approval.md) | Approve на PR не обязателен | принято; для файлов ворот approve владельца — ADR-0023 |
 | [0021](0021-report-page-layout.md) | Укладка схемы в страницу отчёта | принято |
 | [0022](0022-quality-gates.md) | Ворота качества в CI: покрытие, размер, сложность, границы модулей | принято |
+| [0023](0023-tests-and-ci-protection.md) | Защита тестов и CI от обхода: CODEOWNERS и quality-guard | принято |

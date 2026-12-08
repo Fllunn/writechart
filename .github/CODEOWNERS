@@ -1,0 +1,22 @@
+# Файлы ворот качества: правка требует approve владельца проекта (ADR-0023).
+# Тест scripts/codeowners.test.mjs проверяет, что каждый шаблон указывает на существующий файл.
+# Каждый шаблон начинается с `/` (путь от корня репозитория); `*` — часть одного сегмента, `**` — любая глубина.
+
+/.github/** @Fllunn
+/.oxlintrc.json @Fllunn
+/vitest.coverage.config.mts @Fllunn
+/*/vite.config.ts @Fllunn
+/*/vitest.config.ts @Fllunn
+/scripts/** @Fllunn
+/turbo.json @Fllunn
+/tsconfig*.json @Fllunn
+/*/tsconfig*.json @Fllunn
+/package.json @Fllunn
+/e2e/playwright.config.ts @Fllunn
+
+/AGENTS.md @Fllunn
+/*/AGENTS.md @Fllunn
+/CLAUDE.md @Fllunn
+/.claude/** @Fllunn
+/.agents/** @Fllunn
+/.codex/** @Fllunn

@@ -1,0 +1,87 @@
+name: Quality guard
+
+# Защита ворот качества от обхода (ADR-0023). Отдельный workflow: метка tests-removed
+# перезапускает только эту проверку, а не check и e2e.
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+concurrency:
+  group: quality-guard-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  quality-guard:
+    runs-on: ubuntu-latest
+
+    # Та же тестовая база, что в ci.yml: тестам бэка нужен PostgreSQL.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: writechart
+          POSTGRES_PASSWORD: writechart
+          POSTGRES_DB: writechart_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U writechart -d writechart_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL_TEST: postgresql://writechart:writechart@localhost:5432/writechart_test
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Базовый коммит PR — рядом, чтобы посчитать его тесты. Ruleset требует актуальную ветку,
+      # поэтому это текущий master.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+
+      # До setup-node: кэш Yarn должен вызвать Yarn 4 из packageManager, а не Yarn 1.
+      - run: corepack enable
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: yarn
+
+      - run: yarn install --immutable
+
+      - run: yarn install --immutable
+        working-directory: base
+
+      - name: Disable comments
+        run: node scripts/check-disable-comments.mjs
+
+      # Код возврата Vitest не важен: падающий тест ловит check, здесь нужен только счёт.
+      - name: Count tests in PR
+        run: yarn vitest run --config vitest.coverage.config.mts --reporter=json --outputFile="$RUNNER_TEMP/pr.json" || true
+
+      - name: Count tests in base
+        working-directory: base
+        run: yarn vitest run --config vitest.coverage.config.mts --reporter=json --outputFile="$RUNNER_TEMP/base.json" || true
+
+      - name: PR events
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --paginate --slurp "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/events" > "$RUNNER_TEMP/events.json"
+
+      - name: Test count
+        run: >-
+          node scripts/test-guard.mjs
+          --base "$RUNNER_TEMP/base.json"
+          --pr "$RUNNER_TEMP/pr.json"
+          --events "$RUNNER_TEMP/events.json"
+          --owner "${{ github.repository_owner }}"

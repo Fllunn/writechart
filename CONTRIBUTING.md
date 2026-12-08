@@ -35,14 +35,29 @@
 ## Ревью
 
 - Proposal утверждает **автор задачи** своему агенту, до кода. PR для этого не нужен.
-- Approve на PR **не обязателен**: ruleset `master` его не требует.
+- Approve на PR **не обязателен**: ruleset `master` его не требует. Исключение — PR, который меняет файлы ворот качества из [`.github/CODEOWNERS`](.github/CODEOWNERS): его утверждает владелец проекта ([ADR-0023](docs/adr/0023-tests-and-ci-protection.md)).
 - Нужен второй взгляд — попроси кого-нибудь из команды и дождись ответа перед слиянием.
+
+## Удаление тестов
+
+Проверка `quality-guard` не пропустит PR, в котором тестов в пакете стало меньше, чем в `master`. Если тесты удаляются вместе с функцией, попроси владельца проекта поставить метку `tests-removed`: проверка принимает её, только если метку поставил владелец. Перенос тестов между файлами одного пакета проходит без метки.
 
 ## Слияние
 
 1. CI зелёный, ветка актуальна («Update branch», если `master` ушёл вперёд); если просил ревью — оно пройдено.
 2. Автор архивирует изменение (`/opsx:archive <имя>`) в той же ветке и коммитит архив последним коммитом.
 3. **Сливает автор:** кнопка GitHub, режим merge commit.
+
+## Настройки ruleset `master` (владелец)
+
+Ruleset настраивает владелец репозитория вручную: Settings → Rules → Rulesets → `master`.
+
+- Require status checks to pass: `check`, `e2e`, `quality-guard`; Require branches to be up to date before merging.
+- Require a pull request before merging: Required approvals — 0; Require review from Code Owners; Dismiss stale pull request approvals when new commits are pushed; Require approval of the most recent reviewable push.
+- Block force pushes; Restrict deletions.
+- Bypass list — только владелец.
+
+Новые настройки сначала включаются в режиме **Evaluate**. Проверочный PR меняет файл из `.github/CODEOWNERS` и обычный файл кода: в Evaluate GitHub показывает, что для первого нужен approve владельца, а второй сливается без approve. После этого режим переключается в **Active**.
 
 ## Метки
 
