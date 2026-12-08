@@ -20,6 +20,8 @@ export default defineConfig(({ mode }) => ({
   },
   test: {
     environment: "node",
+    // Тест без expect падает (ADR-0022).
+    expect: { requireAssertions: true },
     // Vitest сам не кладёт `.env` в process.env; '' — все переменные, без префикса VITE_.
     env: loadEnv(mode, repoRoot, ""),
     globalSetup: ["./src/test-global-setup.ts"],
