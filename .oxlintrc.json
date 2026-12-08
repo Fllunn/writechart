@@ -1,13 +1,36 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "ignorePatterns": [".claude/", ".agents/"],
-  "plugins": ["typescript", "import", "react", "jsx-a11y"],
+  "plugins": ["typescript", "import", "react", "jsx-a11y", "vitest"],
   "categories": {
     "correctness": "error"
   },
   "rules": {
     "react/rules-of-hooks": "error",
-    "react/only-export-components": ["error", { "allowConstantExport": true }]
+    "react/only-export-components": ["error", { "allowConstantExport": true }],
+
+    "max-lines": ["error", { "max": 300, "skipBlankLines": true, "skipComments": true }],
+    "max-lines-per-function": [
+      "error",
+      { "max": 80, "skipBlankLines": true, "skipComments": true }
+    ],
+    "complexity": ["error", { "max": 20 }],
+    "max-depth": ["error", { "max": 4 }],
+    "max-nested-callbacks": ["error", { "max": 4 }],
+    "no-else-return": "error",
+
+    "import/no-cycle": "error",
+
+    "vitest/no-disabled-tests": "error",
+    "vitest/no-focused-tests": "error",
+    "vitest/expect-expect": "error",
+    "vitest/no-conditional-expect": "error",
+    "vitest/no-standalone-expect": "error",
+    // Правила из категории correctness плагина vitest, которые не входят в ворота (ADR-0022):
+    // valid-expect не знает второго аргумента expect(value, message) в Vitest, два других — стиль.
+    "vitest/valid-expect": "off",
+    "vitest/require-mock-type-parameters": "off",
+    "vitest/require-to-throw-message": "off"
   },
   "env": {
     "builtin": true
@@ -30,6 +53,59 @@
       "env": {
         "node": true
       }
-    }
+    },
+    {
+      "files": ["**/*.test.{ts,tsx,mjs}", "**/*.spec.ts", "**/tests/**"],
+      "rules": {
+        "max-lines-per-function": "off"
+      }
+    },
+    {
+      "files": ["core/src/layout/fonts/tinos.ts"],
+      "rules": {
+        "max-lines": "off"
+      }
+    },
+
+    // Существующие нарушения правил размера и сложности (ADR-0022). Список только сокращается:
+    // новый файл сюда не добавляется, разобранный файл удаляется из списка.
+    {
+      "files": ["core/src/gost/gost-check.ts"],
+      "rules": { "max-lines": "off", "max-lines-per-function": "off", "complexity": "off" }
+    },
+    { "files": ["core/src/languages/notation.ts"], "rules": { "complexity": "off" } },
+    {
+      "files": ["core/src/languages/pascal.ts"],
+      "rules": { "max-lines": "off", "complexity": "off" }
+    },
+    { "files": ["core/src/languages/python.ts"], "rules": { "max-lines": "off" } },
+    { "files": ["core/src/languages/python-bindings.ts"], "rules": { "complexity": "off" } },
+    { "files": ["core/src/layout/columns.ts"], "rules": { "complexity": "off" } },
+    {
+      "files": ["core/src/layout/if-box.ts"],
+      "rules": { "max-lines-per-function": "off", "complexity": "off" }
+    },
+    { "files": ["core/src/layout/loop-box.ts"], "rules": { "max-lines-per-function": "off" } },
+    {
+      "files": ["core/src/layout/placement.ts"],
+      "rules": { "max-lines-per-function": "off", "complexity": "off" }
+    },
+    { "files": ["core/src/sheets/partition.ts"], "rules": { "complexity": "off" } },
+    { "files": ["core/src/sheets/sheets.ts"], "rules": { "max-lines-per-function": "off" } },
+    {
+      "files": ["core/tests/layout/comments.test.ts"],
+      "rules": { "vitest/no-conditional-expect": "off" }
+    },
+    {
+      "files": ["core/tests/sheets/levels.test.ts"],
+      "rules": { "vitest/no-conditional-expect": "off" }
+    },
+    { "files": ["core/tests/languages/python.test.ts"], "rules": { "max-lines": "off" } },
+    { "files": ["core/tests/layout/layout.test.ts"], "rules": { "max-lines": "off" } },
+    {
+      "files": ["frontend/src/features/flowchart/flowchart-view.tsx"],
+      "rules": { "max-lines-per-function": "off" }
+    },
+    { "files": ["frontend/src/pages/home-page.tsx"], "rules": { "max-lines-per-function": "off" } }
   ]
 }

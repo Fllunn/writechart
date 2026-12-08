@@ -34,16 +34,19 @@ yarn openspec list       # активные изменения OpenSpec
 
 yarn dev                 # dev-серверы пакетов (turbo); фронт — Vite
 yarn build               # сборка пакетов (turbo); фронт — в frontend/dist
-yarn lint                # Oxlint с проверками по типам
+yarn lint                # Oxlint с проверками по типам + границы модулей (scripts/check-imports.mjs)
 yarn typecheck           # проверка типов tsc во всех пакетах (turbo); во фронте tsc -b
-yarn test                # Vitest во всех пакетах (turbo); тестам бэка нужен docker compose up -d
+yarn test                # Vitest во всех пакетах и в scripts/ (turbo); тестам бэка нужен docker compose up -d
+yarn coverage            # тесты с покрытием; падает, если пакет ниже 80 %
 yarn e2e                 # Playwright (turbo): соберёт фронт и бэк, нужен docker compose up -d
 yarn workspace @writechart/e2e playwright install chromium --only-shell  # один раз: браузер для yarn e2e
 yarn format              # oxfmt: отформатировать; yarn format:check — только проверить
 yarn deps                # knip: импорт пакетов, не объявленных в package.json пакета
 ```
 
-Перед тем как сказать «готово», прогони `yarn lint`, `yarn typecheck`, `yarn test`, `yarn format:check`, `yarn deps`, `yarn build`, `yarn e2e`.
+Перед тем как сказать «готово», прогони `yarn lint`, `yarn typecheck`, `yarn test`, `yarn coverage`, `yarn format:check`, `yarn deps`, `yarn build`, `yarn e2e`.
+
+**Ворота качества** ([ADR-0022](docs/adr/0022-quality-gates.md)): `yarn lint` и `yarn coverage` ломаются на длинных файлах и функциях, сложном коде, импорте не в ту сторону, слабых тестах и покрытии пакета ниже 80 %. Сработали ворота — разбей код, вынеси модуль, допиши тест. Пороги и правила в `.oxlintrc.json` и `vitest.coverage.config.mts` — решение владельца проекта; список исключений в конце `.oxlintrc.json` только сокращается.
 
 ## Секреты
 
