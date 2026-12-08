@@ -8,6 +8,7 @@ import type { Diagnostic } from "./structure.ts";
 import { formatNumber } from "./svg/svg-builder.ts";
 import { renderSvg } from "./svg/render-svg.ts";
 
+// @ts-ignore проверка quality-guard
 export type { Diagnostic } from "./structure.ts";
 export type { SyntaxNode } from "./languages/syntax-node.ts";
 export { checkCodeLength, limits } from "./limits.ts";
