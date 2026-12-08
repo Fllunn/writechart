@@ -27,5 +27,6 @@ test("главная страница показывает заголовок, �
   expect(language).toHaveValue("python");
   expect([...language.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
     "Python",
+    "Pascal",
   ]);
 });

@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { FlowchartInit, FlowchartMessage } from "@/features/flowchart/flowchart-protocol";
+import { pascalSampleCode } from "@/features/flowchart/sample-code";
 import { HomePage, showCommentsKey, splitSheetsKey } from "./home-page";
 
 /** Воркер, который запоминает запросы и сразу готов. */
@@ -8,13 +10,21 @@ class FakeWorker {
   onmessage: ((event: { data: unknown }) => void) | null = null;
   onerror = null;
   requests: { code: string; comments: boolean; splitSheets: boolean }[] = [];
+  init: FlowchartInit | undefined;
+  terminated = false;
   constructor() {
     FakeWorker.instances.push(this);
   }
-  postMessage(request: { code: string; comments: boolean; splitSheets: boolean }) {
+  postMessage(request: FlowchartMessage) {
+    if (request.type === "init") {
+      this.init = request;
+      return;
+    }
     this.requests.push(request);
   }
-  terminate() {}
+  terminate() {
+    this.terminated = true;
+  }
 }
 
 const worker = () => {
@@ -47,6 +57,56 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   localStorage.clear();
+});
+
+test("переключение языка сохраняет оба черновика и сбрасывает прежний предпросмотр", () => {
+  localStorage.setItem(showCommentsKey, "true");
+  render(<HomePage />);
+  const code = screen.getByRole("textbox", { name: "Код программы" });
+  const language = screen.getByRole("combobox", { name: "Язык" });
+  const python = worker();
+  ready();
+  reply();
+  fireEvent.change(code, { target: { value: "x = 31" } });
+  reply([sheet("схема Python")]);
+  const oldReply = python.onmessage;
+
+  fireEvent.change(language, { target: { value: "pascal" } });
+  expect(python.terminated).toBe(true);
+  expect(worker().init?.language).toBe("pascal");
+  expect(code).toHaveValue(pascalSampleCode);
+  expect(checkbox()).toBeDisabled();
+  expect(checkbox()).not.toBeChecked();
+  expect(screen.queryByText("схема Python")).toBeNull();
+  act(() =>
+    oldReply?.({
+      data: { type: "result", sheets: [sheet("опоздавшая схема")], warnings: [], errors: [] },
+    }),
+  );
+  expect(screen.queryByText("опоздавшая схема")).toBeNull();
+
+  ready();
+  expect(worker().requests.at(-1)?.comments).toBe(false);
+  reply();
+  const pascal = "begin writeln(17) end.";
+  fireEvent.change(code, { target: { value: pascal } });
+  reply([sheet("схема Pascal")]);
+  act(() =>
+    oldReply?.({
+      data: { type: "result", sheets: [sheet("опоздавшая схема")], warnings: [], errors: [] },
+    }),
+  );
+  expect(screen.getByText("схема Pascal")).toBeInTheDocument();
+
+  fireEvent.change(language, { target: { value: "python" } });
+  expect(code).toHaveValue("x = 31");
+  expect(checkbox()).toBeChecked();
+  expect(screen.queryByText("схема Pascal")).toBeNull();
+  expect(worker().init?.language).toBe("python");
+
+  fireEvent.change(language, { target: { value: "pascal" } });
+  expect(code).toHaveValue(pascal);
+  expect(screen.queryByText("схема Pascal")).toBeNull();
 });
 
 describe("галочка «Показывать комментарии»", () => {

@@ -1,4 +1,5 @@
 // Одна функция для фронта: дерево разбора → SVG листов схемы, предупреждения, ошибки.
+import { convertPascal } from "./languages/pascal.ts";
 import { convertPython } from "./languages/python.ts";
 import type { SyntaxNode } from "./languages/syntax-node.ts";
 import { layout, layoutParts, type LayoutOptions } from "./layout/layout.ts";
@@ -12,8 +13,8 @@ export type { SyntaxNode } from "./languages/syntax-node.ts";
 export { checkCodeLength, limits } from "./limits.ts";
 
 export interface FlowchartOptions {
-  /** Язык дерева разбора. В этой версии только Python. */
-  readonly language?: "python";
+  /** Язык переданного дерева разбора. По умолчанию Python. */
+  readonly language?: "python" | "pascal";
   readonly layout?: Partial<LayoutOptions>;
   /** Показывать комментарии `#` из кода. По умолчанию выключено: SVG как без комментариев. */
   readonly comments?: boolean;
@@ -43,7 +44,10 @@ const size = (value: number) => Number(formatNumber(value));
 
 /** Схема по корню дерева разбора. Ошибка в коде или лимит — ошибки и нет листов. */
 export function flowchart(root: SyntaxNode, options: FlowchartOptions = {}): FlowchartResult {
-  const structure = convertPython(root, { comments: options.comments === true });
+  const structure =
+    options.language === "pascal"
+      ? convertPascal(root)
+      : convertPython(root, { comments: options.comments === true });
   if (!structure.ok) return { sheets: null, warnings: [], errors: structure.errors };
   if (options.splitSheets !== true) {
     const drawing = layout(structure.program, options.layout);
