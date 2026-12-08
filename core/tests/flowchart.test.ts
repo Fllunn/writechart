@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { flowchart } from "../src/flowchart.ts";
 import { convertPython } from "../src/languages/python.ts";
 import { layout } from "../src/layout/layout.ts";
+import { starterTemplates } from "../src/sample-code.ts";
 import { renderSvg } from "../src/svg/render-svg.ts";
 import { pythonLoopsAndFunctionsExamples } from "./test-support/examples.ts";
 import { parsePython } from "./test-support/parse-python.ts";
@@ -31,6 +32,19 @@ function outlineFor(svg: string, label: string): string {
 }
 
 const allowedElements = new Set(["svg", "g", "rect", "path", "polygon", "text", "tspan"]);
+
+test("каждый учебный шаблон строится без диагностики в обоих режимах разбиения", async () => {
+  expect(starterTemplates).toHaveLength(4);
+  for (const { title, code } of starterTemplates) {
+    const root = await parsePython(code);
+    for (const splitSheets of [false, true]) {
+      const { sheets, errors, warnings } = flowchart(root, { splitSheets });
+      expect(errors, title).toEqual([]);
+      expect(warnings, title).toEqual([]);
+      expect(sheets?.[0]?.svg, title).toMatch(/^<svg /);
+    }
+  }
+});
 
 describe("flowchart", () => {
   test("генерация детерминирована: один код — один SVG", async () => {

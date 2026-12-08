@@ -8,3 +8,57 @@ while i <= n:
     i += 1
 print("Сумма чётных:", s)
 `;
+
+/** Готовые программы для списка шаблонов в редакторе. */
+export const starterTemplates = [
+  {
+    id: "branching",
+    title: "Ветвление",
+    code: `n = int(input("Введите число: "))
+if n > 0:
+    print("Положительное число")
+elif n < 0:
+    print("Отрицательное число")
+else:
+    print("Ноль")
+`,
+  },
+  {
+    id: "loop",
+    title: "Цикл",
+    code: `n = int(input("Введите n: "))
+total = 0
+for i in range(1, n + 1):
+    total += i
+print("Сумма:", total)
+`,
+  },
+  {
+    id: "maximum",
+    title: "Поиск максимума",
+    code: `numbers = [5, 2, 8, 1, 3]
+maximum = numbers[0]
+for number in numbers:
+    if number > maximum:
+        maximum = number
+print("Максимум:", maximum)
+`,
+  },
+  {
+    id: "sorting",
+    title: "Сортировка",
+    code: `numbers = [5, 2, 8, 1, 3]
+end = len(numbers) - 1
+while end > 0:
+    i = 0
+    while i < end:
+        if numbers[i] > numbers[i + 1]:
+            temporary = numbers[i]
+            numbers[i] = numbers[i + 1]
+            numbers[i + 1] = temporary
+        i += 1
+    end -= 1
+print("По возрастанию:", numbers)
+`,
+  },
+] as const;
