@@ -53,7 +53,7 @@
 Ruleset настраивает владелец репозитория вручную: Settings → Rules → Rulesets → `master`.
 
 - Require status checks to pass: `check`, `e2e`, `quality-guard`; Require branches to be up to date before merging.
-- Require a pull request before merging: Required approvals — 0; Require review from Code Owners; Dismiss stale pull request approvals when new commits are pushed; Require approval of the most recent reviewable push.
+- Require a pull request before merging: Required approvals — 0; Require review from Code Owners; Dismiss stale pull request approvals when new commits are pushed. Require approval of the most recent reviewable push не включать: с ней GitHub требует approve на каждый PR.
 - Block force pushes; Restrict deletions.
 - Bypass list — только владелец.
 
