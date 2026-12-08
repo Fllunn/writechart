@@ -1,5 +1,4 @@
-export { sampleCode } from "@writechart/core/sample-code";
-
+export { sampleCode, starterTemplates } from "@writechart/core/sample-code";
 export const pascalSampleCode = `program SumEven;
 var n, i, s: integer;
 begin
