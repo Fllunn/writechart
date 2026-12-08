@@ -2,6 +2,7 @@ import { checkCodeLength, limitMessages, limits } from "../limits.ts";
 import type { Diagnostic, Program, Step } from "../structure.ts";
 import { joinText } from "../text.ts";
 import { collectCppComments } from "./cpp-comments.ts";
+import { operation, spelling, withoutSemicolon } from "./cpp-expressions.ts";
 import { field, type SyntaxNode } from "./syntax-node.ts";
 
 type CppResult =
@@ -29,8 +30,6 @@ const at = (line: number, message: string): Diagnostic => ({
   line,
   message: `Строка ${line}: ${message}`,
 });
-const spelling = (node: SyntaxNode | null) => node?.text.trim() ?? "";
-const withoutSemicolon = (text: string) => text.replace(/;$/, "").trimEnd();
 const content = (node: SyntaxNode) => node.namedChildren.find(({ type }) => type !== "comment");
 
 function syntaxErrors(root: SyntaxNode): Diagnostic[] {
@@ -63,58 +62,6 @@ function warnUnsupported(node: SyntaxNode, warnings: Diagnostic[]) {
   const keyword = /^#?\w+/.exec(firstLine)?.[0] ?? node.type;
   warnings.push(at(line, `${keyword} пока не поддерживается`));
   return { kind: "unsupported" as const, line, keyword, firstLine };
-}
-
-function streamName(node: SyntaxNode): string | undefined {
-  if (node.type === "identifier") return node.text;
-  if (node.type === "qualified_identifier" && node.childForFieldName("scope")?.text === "std") {
-    return node.childForFieldName("name")?.text;
-  }
-  return undefined;
-}
-
-function stream(expression: SyntaxNode, line: number): Step | undefined {
-  if (expression.type !== "binary_expression") return undefined;
-  const operator = field(expression, "operator").type;
-  if (operator !== "<<" && operator !== ">>") return undefined;
-  const operands: string[] = [];
-  let head = expression;
-  while (head.type === "binary_expression" && field(head, "operator").type === operator) {
-    operands.push(spelling(field(head, "right")));
-    head = field(head, "left");
-  }
-  const name = streamName(head);
-  const text = operands.reverse().join(", ");
-  if (name === "cin" && operator === ">>")
-    return { kind: "input", line, text: joinText("Ввод ", text) };
-  if (name === "cout" && operator === "<<")
-    return { kind: "output", line, text: joinText("Вывод ", text) };
-  return undefined;
-}
-
-/** Прямой вызов известной функции, в том числе в правой части присваивания. */
-function callsFunction(node: SyntaxNode, functions: ReadonlySet<string>): boolean {
-  const pending = [node];
-  for (let part = pending.pop(); part; part = pending.pop()) {
-    if (part.type === "call_expression") {
-      const callee = part.childForFieldName("function");
-      if (callee?.type === "identifier" && functions.has(callee.text)) return true;
-    }
-    if (part.type === "lambda_expression") continue;
-    for (const child of part.namedChildren) pending.push(child);
-  }
-  return false;
-}
-
-function operation(node: SyntaxNode, line: number, context: Conversion): Step {
-  const expression = node.type === "expression_statement" ? content(node) : undefined;
-  const io = expression && stream(expression, line);
-  if (io) return io;
-  return {
-    kind: callsFunction(node, context.functions) ? "predefined" : "process",
-    line,
-    text: joinText(withoutSemicolon(spelling(node))),
-  };
 }
 
 function conditionOf(node: SyntaxNode): SyntaxNode | null {
@@ -153,7 +100,7 @@ function forHeader(node: SyntaxNode) {
   };
 }
 
-function statement(node: SyntaxNode, scope: Scope, context: Conversion): Step | undefined {
+function branchOrLoop(node: SyntaxNode, scope: Scope, context: Conversion): Step | undefined {
   const line = lineOf(node);
   const nested = { ...scope, depth: scope.depth + 1 };
   switch (node.type) {
@@ -190,6 +137,13 @@ function statement(node: SyntaxNode, scope: Scope, context: Conversion): Step | 
         else: [],
       };
     }
+  }
+  return undefined;
+}
+
+function statement(node: SyntaxNode, scope: Scope, context: Conversion): Step | undefined {
+  const line = lineOf(node);
+  switch (node.type) {
     case "continue_statement":
     case "break_statement": {
       const kind = node.type === "continue_statement" ? "continue" : "break";
@@ -207,7 +161,7 @@ function statement(node: SyntaxNode, scope: Scope, context: Conversion): Step | 
         text: joinText(content(node)?.text ?? ""),
       };
     case "expression_statement":
-      return content(node) ? operation(node, line, context) : undefined;
+      return operation(node, line, context.functions);
     case "declaration":
       if (isPrototype(node)) return undefined;
       if (
@@ -216,13 +170,13 @@ function statement(node: SyntaxNode, scope: Scope, context: Conversion): Step | 
         )
       )
         break;
-      return operation(node, line, context);
+      return operation(node, line, context.functions);
     case "using_declaration":
     case "alias_declaration":
     case "preproc_include":
       return undefined;
   }
-  return warnUnsupported(node, context.warnings);
+  return branchOrLoop(node, scope, context) ?? warnUnsupported(node, context.warnings);
 }
 
 function statements(node: SyntaxNode | null, scope: Scope, context: Conversion): Step[] {
