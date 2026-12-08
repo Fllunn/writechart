@@ -56,6 +56,9 @@ jobs:
       - run: yarn deps
       - run: yarn typecheck
       - run: yarn coverage
+      # Тесты правил ворот качества (ADR-0022): отдельно от покрытия, чтобы запуски oxlint
+      # не отнимали процессор у замеров времени в тестах core.
+      - run: yarn test:scripts
       - run: yarn build
 
   # E2E на Playwright: собранный фронт + бэк + база в Chromium. Идёт параллельно с check.

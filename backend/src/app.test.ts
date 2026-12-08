@@ -1,5 +1,6 @@
 import { ApiError, ValidationDetails } from "@writechart/shared/api-error";
 import pg from "pg";
+import { pino } from "pino";
 import request from "supertest";
 import { afterAll, describe, expect, test } from "vitest";
 import { z } from "zod";
@@ -83,4 +84,42 @@ describe("errors", () => {
 test("no X-Powered-By header", async () => {
   const res = await request(app).get("/api/health");
   expect(res.headers["x-powered-by"]).toBeUndefined();
+});
+
+describe("request log", () => {
+  // Логгер пишет строки JSON в массив, чтобы проверить, что попало в лог.
+  function appWithLog(): { app: ReturnType<typeof createApp>; lines: Record<string, unknown>[] } {
+    const lines: Record<string, unknown>[] = [];
+    const logger = pino(
+      { level: "info" },
+      { write: (line: string) => lines.push(JSON.parse(line)) },
+    );
+    return { app: createApp({ pool, logger }), lines };
+  }
+
+  function requestIds(lines: Record<string, unknown>[]): unknown[] {
+    return lines.map((line) => (line["req"] as { id?: unknown } | undefined)?.id);
+  }
+
+  test("keeps the client's X-Request-Id", async () => {
+    const { app, lines } = appWithLog();
+    const res = await request(app).get("/api/no-such-route").set("X-Request-Id", "client-id");
+    expect(res.headers["x-request-id"]).toBeUndefined();
+    expect(requestIds(lines)).toEqual(["client-id"]);
+  });
+
+  test("generates X-Request-Id when the client sends none or an empty one", async () => {
+    const { app, lines } = appWithLog();
+    const res = await request(app).get("/api/no-such-route").set("X-Request-Id", "");
+    const id = res.headers["x-request-id"];
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(requestIds(lines)).toEqual([id]);
+  });
+
+  test("does not log health checks, with or without a query", async () => {
+    const { app, lines } = appWithLog();
+    await request(app).get("/api/health");
+    await request(app).get("/api/health?probe=1");
+    expect(lines).toEqual([]);
+  });
 });
