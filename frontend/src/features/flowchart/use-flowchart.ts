@@ -6,8 +6,6 @@ import type { FlowchartLanguage, FlowchartRequest } from "./flowchart-protocol";
 export { flowchartTimeoutMs, timeoutMessage } from "./flowchart-client";
 
 interface FlowchartPreview {
-  /** Режим последнего успешного построения, даже если следующий запрос ещё в работе. */
-  readonly splitSheets: boolean;
   /** Редактор ждёт первый результат после запуска парсера. */
   readonly preparing: boolean;
   /** Листы последней удачной схемы (SVG ядра, ещё не очищенные). */
@@ -26,7 +24,6 @@ export interface FlowchartState extends FlowchartPreview {
 }
 
 const initialState: FlowchartState = {
-  splitSheets: false,
   preparing: true,
   sheets: null,
   stale: false,
@@ -84,10 +81,6 @@ export function useFlowchart(code: string, options: FlowchartOptions = {}): Flow
           parser,
           request: drawing?.request ?? null,
           preview: {
-            splitSheets:
-              outcome.kind === "result" && sheets !== null
-                ? outcome.splitSheets
-                : previous.preview.splitSheets,
             sheets: sheets ?? priorSheets,
             preparing: false,
             stale: sheets === null && priorSheets !== null,
