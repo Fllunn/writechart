@@ -46,6 +46,33 @@ test.describe("схема на главной", () => {
     await expect(chart.getByText("Вывод: x", { exact: true })).toBeVisible();
   });
 
+  test("C++ строит схему в браузере, показывает ошибку и сохраняет черновик", async ({ page }) => {
+    const code = page.getByRole("textbox", { name: "Код программы" });
+    const language = page.getByRole("combobox", { name: "Язык" });
+    const chart = page.getByRole("figure", { name: "Блок-схема" });
+    const errors = page.getByRole("list", { name: "Ошибки" });
+
+    await language.selectOption("cpp");
+    await expect(code).toHaveValue(/int main\(\)/);
+    await expect(chart.getByText("Ввод n", { exact: true })).toBeVisible();
+    await expect(chart.getByText('Вывод "Сумма: ", s', { exact: true })).toBeVisible();
+
+    const cpp = "int main() {\n  int x = 17;\n  if (x > 0) std::cout << x << std::endl;\n}";
+    await code.fill(cpp);
+    await expect(chart.getByText("int x = 17", { exact: true })).toBeVisible();
+    await expect(chart.getByText("Вывод x", { exact: true })).toBeVisible();
+    await code.fill(cpp.replace("17;", "17"));
+    await expect(errors).toContainText("Строка 2");
+    await expect(chart.getByText("схема устарела")).toBeVisible();
+
+    await code.fill(cpp);
+    await expect(errors).toBeHidden();
+    await language.selectOption("python");
+    await language.selectOption("cpp");
+    await expect(code).toHaveValue(cpp);
+    await expect(chart.getByText("Вывод x", { exact: true })).toBeVisible();
+  });
+
   test("без двоеточия схема устарела и есть сообщение со строкой; с двоеточием — снова обычная", async ({
     page,
   }) => {

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { flowchartCpp } from "@writechart/core/flowchart";
+import { flowchart } from "@writechart/core/flowchart";
 import { gostCheck } from "../src/gost/gost-check.ts";
 import { checkSheets } from "../src/gost/sheets-check.ts";
 import { convertCpp } from "../src/languages/cpp.ts";
@@ -9,7 +9,7 @@ import { renderSvg } from "../src/svg/render-svg.ts";
 import { parseCpp } from "./test-support/parse-cpp.ts";
 
 test("пустой main даёт один SVG с началом и концом", async () => {
-  const result = flowchartCpp(await parseCpp("int main() {}"));
+  const result = flowchart(await parseCpp("int main() {}"), { language: "cpp" });
   expect(result.errors).toEqual([]);
   expect(result.warnings).toEqual([]);
   expect(result.sheets).toHaveLength(1);
@@ -18,7 +18,9 @@ test("пустой main даёт один SVG с началом и концом"
 });
 
 test("строки C++ экранируются в SVG", async () => {
-  const result = flowchartCpp(await parseCpp('int main() { std::cout << "<rect>&"; }'));
+  const result = flowchart(await parseCpp('int main() { std::cout << "<rect>&"; }'), {
+    language: "cpp",
+  });
   expect(result.errors).toEqual([]);
   expect(result.sheets?.[0]?.svg).toContain("&lt;rect&gt;&amp;");
 });
@@ -42,7 +44,7 @@ test("учебная программа C++ проходит ГОСТ-прове
   expect(converted.warnings).toEqual([]);
   expect(gostCheck(layoutParts(converted.program).whole)).toEqual([]);
 
-  const result = flowchartCpp(root);
+  const result = flowchart(root, { language: "cpp" });
   expect(result.errors).toEqual([]);
   expect(result.warnings).toEqual([]);
   await expect(`${result.sheets?.[0]?.svg ?? ""}\n`).toMatchFileSnapshot(
@@ -63,7 +65,7 @@ test("длинная схема C++ возвращается на листах �
   expect(sheets[0]?.drawing.connectors.length).toBeGreaterThan(0);
   expect(checkSheets(sheets)).toEqual([]);
 
-  const result = flowchartCpp(root, { splitSheets: true });
+  const result = flowchart(root, { language: "cpp", splitSheets: true });
   expect(result.errors).toEqual([]);
   expect(result.warnings).toEqual([]);
   expect(result.sheets).toHaveLength(sheets.length);

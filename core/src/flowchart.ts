@@ -1,5 +1,6 @@
 // Дерево разбора → чертежи листов и SVG, предупреждения, ошибки.
 import type { DrawingPage } from "./drawing.ts";
+import type { ConversionResult } from "./languages/conversion.ts";
 import { convertCpp } from "./languages/cpp.ts";
 import { convertPascal } from "./languages/pascal.ts";
 import { convertPython } from "./languages/python.ts";
@@ -14,11 +15,21 @@ export type { Diagnostic } from "./structure.ts";
 export type { SyntaxNode } from "./languages/syntax-node.ts";
 export { checkCodeLength, limits } from "./limits.ts";
 
+/** Конвертер дерева разбора в структуру для каждого языка. */
+const converters = {
+  python: convertPython,
+  pascal: convertPascal,
+  cpp: convertCpp,
+} satisfies Record<
+  string,
+  (root: SyntaxNode, options: { readonly comments: boolean }) => ConversionResult
+>;
+
 export interface FlowchartOptions {
   /** Язык переданного дерева разбора. По умолчанию Python. */
-  readonly language?: "python" | "pascal";
+  readonly language?: keyof typeof converters;
   readonly layout?: Partial<LayoutOptions>;
-  /** Показывать комментарии `#` из кода. По умолчанию выключено: SVG как без комментариев. */
+  /** Показывать комментарии из кода. По умолчанию выключено: SVG как без комментариев. */
   readonly comments?: boolean;
   /**
    * Разбивать схему на листы для отчёта (страница 165 × 257 мм, шрифт 2,5–3,5 мм) с соединителями.
@@ -26,11 +37,6 @@ export interface FlowchartOptions {
    */
   readonly splitSheets?: boolean;
 }
-
-export type CppFlowchartOptions = Omit<FlowchartOptions, "language" | "comments"> & {
-  /** Показывать строчные и блочные комментарии C++. По умолчанию выключено. */
-  readonly comments?: boolean;
-};
 
 /** Лист схемы: SVG и его размер в отчёте, мм. */
 export interface FlowchartSheet {
@@ -58,17 +64,8 @@ export function prepareFlowchart(
   root: SyntaxNode,
   options: FlowchartOptions = {},
 ): PreparedFlowchart {
-  const structure =
-    options.language === "pascal"
-      ? convertPascal(root, { comments: options.comments === true })
-      : convertPython(root, { comments: options.comments === true });
-  return prepareStructure(structure, options);
-}
-
-function prepareStructure(
-  structure: ReturnType<typeof convertCpp>,
-  options: Pick<FlowchartOptions, "layout" | "splitSheets">,
-): PreparedFlowchart {
+  const convert = converters[options.language ?? "python"];
+  const structure = convert(root, { comments: options.comments === true });
   if (!structure.ok) return { pages: null, warnings: [], errors: structure.errors };
   if (options.splitSheets !== true) {
     const drawing = layout(structure.program, options.layout);
@@ -101,9 +98,4 @@ export function renderFlowchart({ pages, warnings, errors }: PreparedFlowchart):
 /** Схема по корню дерева разбора. Ошибка в коде или лимит — ошибки и нет листов. */
 export function flowchart(root: SyntaxNode, options: FlowchartOptions = {}): FlowchartResult {
   return renderFlowchart(prepareFlowchart(root, options));
-}
-
-/** Схема по корню дерева разбора C++. */
-export function flowchartCpp(root: SyntaxNode, options: CppFlowchartOptions = {}): FlowchartResult {
-  return renderFlowchart(prepareStructure(convertCpp(root, options), options));
 }

@@ -2574,6 +2574,7 @@ __metadata:
     react-router: "npm:^8.5.2"
     shadcn: "npm:^4.23.0"
     tailwindcss: "npm:^4.3.5"
+    tree-sitter-cpp: "npm:0.23.4"
     tree-sitter-python: "npm:^0.25.0"
     tw-animate-css: "npm:^1.4.0"
     typescript: "npm:~7.0.2"

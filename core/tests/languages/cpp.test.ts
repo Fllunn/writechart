@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { flowchartCpp } from "../../src/flowchart.ts";
+import { flowchart } from "../../src/flowchart.ts";
 import { convertCpp } from "../../src/languages/cpp.ts";
 import { layout } from "../../src/layout/layout.ts";
 import { joinText } from "../../src/text.ts";
@@ -145,7 +145,7 @@ test.each([
   ["int main() {" + "if (true) {".repeat(51) + "x++;" + "}".repeat(52), "Слишком глубокая"],
   ["int main() {" + "x++;".repeat(1999) + "}", "Схема слишком большая"],
 ])("диагностика останавливает генерацию %#", async (code, message) => {
-  const result = flowchartCpp(await parseCpp(code));
+  const result = flowchart(await parseCpp(code), { language: "cpp" });
   expect(result.sheets).toBeNull();
   expect(result.errors[0]?.message).toContain(message);
 });

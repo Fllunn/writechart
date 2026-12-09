@@ -1,7 +1,12 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { FlowchartInit, FlowchartMessage } from "@/features/flowchart/flowchart-protocol";
-import { pascalSampleCode, sampleCode, starterTemplates } from "@/features/flowchart/sample-code";
+import {
+  cppSampleCode,
+  pascalSampleCode,
+  sampleCode,
+  starterTemplates,
+} from "@/features/flowchart/sample-code";
 import { HomePage, showCommentsKey, splitSheetsKey } from "./home-page";
 
 /** Воркер, который запоминает запросы и сразу готов. */
@@ -108,6 +113,30 @@ test("переключение языка сохраняет оба чернов
   fireEvent.change(language, { target: { value: "pascal" } });
   expect(code).toHaveValue(pascal);
   expect(screen.queryByText("схема Pascal")).toBeNull();
+});
+
+test("C++ строится в своём воркере со своим черновиком и общей галочкой комментариев", () => {
+  localStorage.setItem(showCommentsKey, "true");
+  render(<HomePage />);
+  const code = screen.getByRole("textbox", { name: "Код программы" });
+  const language = screen.getByRole("combobox", { name: "Язык" });
+  ready();
+  reply();
+
+  fireEvent.change(language, { target: { value: "cpp" } });
+  expect(worker().init?.language).toBe("cpp");
+  expect(code).toHaveValue(cppSampleCode);
+  expect(checkbox()).toBeChecked();
+  expect(screen.queryByRole("combobox", { name: "Загрузить шаблон" })).toBeNull();
+  ready();
+  expect(worker().requests.at(-1)).toMatchObject({ code: cppSampleCode, comments: true });
+
+  const cpp = "int main() { std::cout << 17; }";
+  fireEvent.change(code, { target: { value: cpp } });
+  fireEvent.change(language, { target: { value: "python" } });
+  expect(code).toHaveValue(sampleCode);
+  fireEvent.change(language, { target: { value: "cpp" } });
+  expect(code).toHaveValue(cpp);
 });
 
 describe("шаблоны схем", () => {

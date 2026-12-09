@@ -7,6 +7,7 @@ import {
   type PreparedFlowchart,
 } from "@writechart/core/flowchart";
 import pascalWasmUrl from "@writechart/core/pascal-grammar.wasm?url";
+import cppWasmUrl from "tree-sitter-cpp/tree-sitter-cpp.wasm?url";
 import pythonWasmUrl from "tree-sitter-python/tree-sitter-python.wasm?url";
 import { Language, Parser } from "web-tree-sitter";
 import treeSitterWasmUrl from "web-tree-sitter/web-tree-sitter.wasm?url";
@@ -25,11 +26,18 @@ interface WorkerScope {
 
 const scope = globalThis as unknown as WorkerScope;
 
+/** Грамматика каждого языка редактора. */
+const grammarUrls = {
+  python: pythonWasmUrl,
+  pascal: pascalWasmUrl,
+  cpp: cppWasmUrl,
+} satisfies Record<FlowchartLanguage, string>;
+
 async function createParser(language: FlowchartLanguage): Promise<Parser> {
   // wasm лежит рядом со сборкой (`?url`), а не там, где его ищет загрузчик по умолчанию.
   await Parser.init({ locateFile: () => treeSitterWasmUrl });
   const parser = new Parser();
-  parser.setLanguage(await Language.load(language === "pascal" ? pascalWasmUrl : pythonWasmUrl));
+  parser.setLanguage(await Language.load(grammarUrls[language]));
   return parser;
 }
 
