@@ -11,6 +11,7 @@ interface Point {
 const portrait = { width: 210, height: 297 };
 const landscape = { width: 297, height: 210 };
 const cellMm = 4.9;
+const topCells = 5;
 
 export function pageSize(image: Size, splitSheets: boolean): Size {
   if (splitSheets) return image.width > portrait.width ? landscape : portrait;
@@ -21,13 +22,22 @@ export function pageSize(image: Size, splitSheets: boolean): Size {
 }
 
 /** Все величины в мм листа. Коэффициент вписывания в окно применяет браузер. */
-export function gridGeometry(page: Size, image: Size, viewWidth: number, anchor?: Point) {
+export function gridGeometry(
+  page: Size,
+  image: Size,
+  viewWidth: number,
+  anchor?: Point,
+  firstBlockY = 0,
+) {
   const scale = viewWidth > 0 ? image.width / viewWidth : 1;
   const step = cellMm * scale;
-  if (!anchor) return { step, x: 0, y: 0 };
+  // Поле внутри SVG уже входит в пять клеток. Не обрезаем соединители над блоком.
+  const top = Math.max(0, topCells * step - firstBlockY * scale);
   return {
     step,
-    x: ((page.width - image.width) / 2 + anchor.x * scale) % step,
-    y: ((page.height - image.height) / 2 + anchor.y * scale) % step,
+    top,
+    height: Math.max(page.height, top + image.height),
+    x: anchor ? ((page.width - image.width) / 2 + anchor.x * scale) % step : 0,
+    y: anchor ? (top + anchor.y * scale) % step : 0,
   };
 }
