@@ -19,6 +19,7 @@ permissions:
 jobs:
   quality-guard:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     # Та же тестовая база, что в ci.yml: тестам бэка нужен PostgreSQL.
     services:

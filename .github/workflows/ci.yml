@@ -16,6 +16,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     # База для тестов бэка (как в docker-compose.yml). Сервис стартует до checkout,
     # поэтому init-test-db.sql не подключить: POSTGRES_DB сразу создаёт тестовую базу.
@@ -56,6 +57,9 @@ jobs:
       - run: yarn deps
       - run: yarn typecheck
       - run: yarn coverage
+      # Замеры времени (*.perf.test.ts, требование «Время укладки»): без счётчиков покрытия
+      # и в одиночку — под покрытием рядом с другими тестами код в разы медленнее (ADR-0024).
+      - run: yarn test:perf
       # Тесты правил ворот качества (ADR-0022): отдельно от покрытия, чтобы запуски oxlint
       # не отнимали процессор у замеров времени в тестах core.
       - run: yarn test:scripts
@@ -64,8 +68,18 @@ jobs:
   # E2E на Playwright: собранный фронт + бэк + база в Chromium. Идёт параллельно с check.
   e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Официальный образ Playwright: Chromium и системные библиотеки уже внутри, apt в CI
+    # не нужен (ADR-0024). Тег = версия Playwright в yarn.lock, это проверяет
+    # scripts/playwright-image.test.mjs. Root: песочница Chromium для своих E2E не нужна.
+    # --ipc=host — общая память для Chromium, --init — уборка зависших процессов.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --ipc=host --init
 
     # Та же база, что в check: E2E берёт writechart_test через DATABASE_URL_TEST.
+    # Из контейнера задачи сервис виден по имени postgres, проброс порта не нужен.
     services:
       postgres:
         image: postgres:18
@@ -73,8 +87,6 @@ jobs:
           POSTGRES_USER: writechart
           POSTGRES_PASSWORD: writechart
           POSTGRES_DB: writechart_test
-        ports:
-          - 5432:5432
         options: >-
           --health-cmd "pg_isready -U writechart -d writechart_test"
           --health-interval 5s
@@ -82,7 +94,7 @@ jobs:
           --health-retries 10
 
     env:
-      DATABASE_URL_TEST: postgresql://writechart:writechart@localhost:5432/writechart_test
+      DATABASE_URL_TEST: postgresql://writechart:writechart@postgres:5432/writechart_test
 
     steps:
       - uses: actions/checkout@v7
@@ -96,10 +108,6 @@ jobs:
           cache: yarn
 
       - run: yarn install --immutable
-
-      # Версию браузера команда берёт из установленного @playwright/test. Кэш не нужен:
-      # по документации Playwright он восстанавливается не быстрее скачивания.
-      - run: yarn workspace @writechart/e2e playwright install --with-deps chromium --only-shell
 
       - run: yarn e2e
 
