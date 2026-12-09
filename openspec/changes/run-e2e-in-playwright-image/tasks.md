@@ -25,7 +25,7 @@
 ## 5. Проверка изменения
 
 - [x] 5.1 Локальные проверки: `yarn openspec validate run-e2e-in-playwright-image --strict`, `yarn lint`, `yarn typecheck`, `yarn test`, `yarn coverage`, `yarn test:perf`, `yarn format:check`, `yarn deps`, `yarn build`, `yarn e2e`. Все зелёные.
-- [ ] 5.2 Пробный прогон CI (пушит человек, PR с `Closes #72`): в логе `e2e` — время `Initialize containers` (загрузка образа), `actions/checkout` с `git` (есть `.git`), бэк достучался до базы `postgres`, тесты зелёные; задачи `check` (включая шаг `test:perf`), `e2e`, `quality-guard` зелёные. Результат и время загрузки образа записаны в PR. При отсутствии `git` или отказе флагов — остановиться и решить с человеком.
+- [x] 5.2 Пробный прогон CI (пушит человек, PR с `Closes #72`): в логе `e2e` — время `Initialize containers` (загрузка образа), `actions/checkout` с `git` (есть `.git`), бэк достучался до базы `postgres`, тесты зелёные; задачи `check` (включая шаг `test:perf`), `e2e`, `quality-guard` зелёные. Результат и время загрузки образа записаны в PR. При отсутствии `git` или отказе флагов — остановиться и решить с человеком.
 - [ ] 5.3 Проверка артефакта (человек): временный коммит с падающим тестом E2E → в прогоне загружен артефакт `playwright-report`; коммит откачен, CI снова зелёный.
 
 ## Workflow follow-up
