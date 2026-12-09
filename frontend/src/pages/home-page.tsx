@@ -20,9 +20,17 @@ export function HomePage() {
   const [showComments, setShowComments] = useStoredFlag(showCommentsKey, false);
   const [splitSheets, setSplitSheets] = useStoredFlag(splitSheetsKey, true);
   const isPython = language === "python";
-  const { sheets, stale, preparing, errors, warnings } = useFlowchart(drafts[language], {
+  const {
+    sheets,
+    stale,
+    preparing,
+    errors,
+    warnings,
+    splitSheets: displayedSplit,
+    exportDrawio,
+  } = useFlowchart(drafts[language], {
     language,
-    comments: isPython && showComments,
+    comments: showComments,
     splitSheets,
   });
   const errorLines = useMemo(
@@ -53,9 +61,7 @@ export function HomePage() {
               <input
                 type="checkbox"
                 className="size-4 accent-primary"
-                checked={isPython && showComments}
-                disabled={!isPython}
-                aria-describedby={isPython ? undefined : "pascal-comments-hint"}
+                checked={showComments}
                 onChange={(event) => setShowComments(event.target.checked)}
               />
               Показывать комментарии
@@ -70,11 +76,6 @@ export function HomePage() {
               Разбивать на листы
             </label>
           </div>
-          {!isPython && (
-            <p id="pascal-comments-hint" className="text-xs text-muted-foreground">
-              Выносные комментарии пока доступны только для Python.
-            </p>
-          )}
           {isPython && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
               <label className="flex flex-wrap items-center gap-2">
@@ -114,7 +115,13 @@ export function HomePage() {
           />
         </section>
         <section className="flex flex-col gap-2">
-          <FlowchartView sheets={sheets} stale={stale} preparing={preparing} />
+          <FlowchartView
+            sheets={sheets}
+            stale={stale}
+            preparing={preparing}
+            splitSheets={displayedSplit}
+            exportDrawio={exportDrawio}
+          />
           {errors.length > 0 && (
             <ul aria-label="Ошибки" className="flex flex-col gap-1 text-sm text-destructive">
               {errors.map((error) => (

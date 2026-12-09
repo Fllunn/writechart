@@ -100,6 +100,7 @@ test.each([
   ["begin\n  x := 1;\n  x :=\nend.", 3, /синтаксическая ошибка/],
   ["begin\n  x := 1;\n  if x > 0 then\n    x := 2", 4, /не хватает «end»/],
   ["var x: integer;\n    y: integer = 7;\nbegin end.", 2, /не поддерживается/],
+  ["program Demo;\nprocedure P; forward;\nbegin end.", 2, /не поддерживается/],
 ])("диагностика указывает строку проблемной конструкции %#", async (code, line, message) => {
   const result = await build(code);
   expect(result.sheets).toBeNull();
@@ -117,22 +118,22 @@ test("50 вложенных циклов допустимы, 51 даёт оши�
 });
 
 test("неподдерживаемый оператор остаётся одним шагом между соседями", async () => {
-  const result = await convert("begin\nx := 0;\nfor i := 1 to 3 do x := x + i;\nwriteln(x)\nend.");
+  const result = await convert("begin\nx := 0;\nwith item do x := 3;\nwriteln(x)\nend.");
   expect(result).toMatchObject({
     ok: true,
     program: {
       body: [
         { kind: "process" },
-        { kind: "unsupported", keyword: "for", line: 3 },
+        { kind: "unsupported", keyword: "with", line: 3 },
         { kind: "output" },
       ],
     },
-    warnings: [{ line: 3, message: "Строка 3: for пока не поддерживается" }],
+    warnings: [{ line: 3, message: "Строка 3: with пока не поддерживается" }],
   });
 });
 
 test.each([
-  ["procedure P; begin end;\nbegin end.", /не поддерживается/],
+  ["procedure P; forward;\nbegin end.", /не поддерживается/],
   ["var x: array[1..2] of integer;\nbegin end.", /не поддерживается/],
   ["var x: integer = 7;\nbegin end.", /не поддерживается/],
   ["begin {$IFDEF DEBUG} writeln(1); {$ENDIF} end.", /директивы/],

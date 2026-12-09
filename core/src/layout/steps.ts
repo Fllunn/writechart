@@ -1,14 +1,23 @@
 // Шаги структуры с точки зрения раскладки: какой фигурой рисуются и какие шаги вложены.
-import type { ForStep, IfStep, Step, TransferStep, WhileStep } from "../structure.ts";
+import type {
+  CaseArm,
+  CaseStep,
+  ForStep,
+  IfStep,
+  RepeatStep,
+  Step,
+  TransferStep,
+  WhileStep,
+} from "../structure.ts";
 import { joinText, type Text } from "../text.ts";
 import type { IfPlacement } from "./branch.ts";
 import type { SymbolKind } from "./symbol-geometry.ts";
 
-export type DecisionStep = IfStep | WhileStep;
-export type LoopStep = ForStep | WhileStep;
+export type DecisionStep = IfStep | WhileStep | RepeatStep | CaseArm;
+export type LoopStep = ForStep | WhileStep | RepeatStep;
 /** Шаг, который рисуется одним блоком: процесс, данные, подготовка, возврат со значением. */
 export type BlockStep =
-  | Exclude<Step, DecisionStep | TransferStep>
+  | Exclude<Step, DecisionStep | CaseStep | TransferStep>
   | (TransferStep & { kind: "return" });
 export type BlockKind = Exclude<SymbolKind, "decision">;
 
@@ -18,6 +27,8 @@ export const isBlock = (step: Step): step is BlockStep => {
   switch (step.kind) {
     case "if":
     case "while":
+    case "repeat":
+    case "case":
     case "break":
     case "continue":
       return false;
@@ -68,8 +79,11 @@ function axisChildren(step: Step, placements?: IfPlacements): readonly Step[] {
     case "if":
       return ifBranches(step, placements?.get(step)).down;
     case "while":
+    case "repeat":
     case "for":
       return step.body;
+    case "case":
+      return step.otherwise;
     default:
       return [];
   }
@@ -88,6 +102,9 @@ export function* allSteps(steps: readonly Step[]): Generator<Step> {
   for (const step of steps) {
     yield step;
     if (step.kind === "if" || step.kind === "for") yield* allSteps(step.else);
+    if (step.kind === "case") {
+      for (const arm of step.arms) yield* allSteps(arm.body);
+    }
     yield* allSteps(axisChildren(step));
   }
 }

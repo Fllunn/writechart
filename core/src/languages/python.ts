@@ -1,6 +1,15 @@
 // Дерево разбора Python (tree-sitter-python) → структура программы.
 import { checkCodeLength, limitMessages, limits } from "../limits.ts";
-import type { Diagnostic, ForStep, Program, Step, Subprogram, TransferStep } from "../structure.ts";
+import type {
+  CaseStep,
+  Diagnostic,
+  ForStep,
+  Program,
+  RepeatStep,
+  Step,
+  Subprogram,
+  TransferStep,
+} from "../structure.ts";
 import { joinText, type Text } from "../text.ts";
 import { expression } from "./notation.ts";
 import { attachComments } from "./python-comments.ts";
@@ -13,8 +22,14 @@ import {
 import { expressionStatement } from "./python-expressions.ts";
 import { field, type SyntaxNode } from "./syntax-node.ts";
 
+type PythonStep = Exclude<Step, CaseStep | RepeatStep>;
+
 export type PythonResult =
-  | { readonly ok: true; readonly program: Program; readonly warnings: readonly Diagnostic[] }
+  | {
+      readonly ok: true;
+      readonly program: Program<PythonStep>;
+      readonly warnings: readonly Diagnostic[];
+    }
   | { readonly ok: false; readonly errors: readonly Diagnostic[] };
 
 /** Не шаги алгоритма: в схему не попадают, предупреждений не дают (design, решение 8). */
@@ -74,7 +89,7 @@ const firstLine = (node: SyntaxNode): string => (node.text.split("\n")[0] ?? "")
 const locationKey = ({ startPosition: { row, column } }: SyntaxNode): string => `${row}:${column}`;
 const isAsync = (node: SyntaxNode) => node.children.some((child) => child.type === "async");
 
-function unsupported(node: SyntaxNode, keyword: string, context: Context): Step {
+function unsupported(node: SyntaxNode, keyword: string, context: Context): PythonStep {
   const line = lineOf(node);
   context.warnings.push(at(line, `${keyword} пока не поддерживается`));
   return { kind: "unsupported", line, keyword, firstLine: firstLine(node) };
@@ -85,11 +100,11 @@ function countBlocks(context: Context, count = 1): void {
   if (context.blocks + 2 > limits.blocks) throw new LimitError(limitMessages.blocks);
 }
 
-function ifStatement(node: SyntaxNode, depth: number, context: Context): readonly Step[] {
+function ifStatement(node: SyntaxNode, depth: number, context: Context): readonly PythonStep[] {
   const alternatives = node.children.filter(
     (child) => child.type === "elif_clause" || child.type === "else_clause",
   );
-  const decision = (clause: SyntaxNode, yes: readonly Step[], no: readonly Step[]): Step => {
+  const decision = (clause: SyntaxNode, yes: readonly Step[], no: readonly Step[]): PythonStep => {
     countBlocks(context);
     return {
       kind: "if",
@@ -100,7 +115,7 @@ function ifStatement(node: SyntaxNode, depth: number, context: Context): readonl
     };
   };
   const then = block(field(node, "consequence"), depth + 1, context);
-  let otherwise: readonly Step[] = [];
+  let otherwise: readonly PythonStep[] = [];
   for (const clause of alternatives.toReversed()) {
     if (clause.type === "else_clause") {
       otherwise = block(field(clause, "body"), depth + 1, context);
@@ -229,7 +244,7 @@ function statement(
   node: SyntaxNode,
   depth: number,
   context: Context,
-): Step | readonly Step[] | undefined {
+): PythonStep | readonly PythonStep[] | undefined {
   if (skipped.has(node.type)) return undefined;
   const definition = node.type === "decorated_definition" ? field(node, "definition") : node;
   if (definition.type === "function_definition" && !isAsync(definition)) {
@@ -275,16 +290,48 @@ function statement(
   }
 }
 
-function block(node: SyntaxNode, depth: number, context: Context): Step[] {
+function block(node: SyntaxNode, depth: number, context: Context): PythonStep[] {
   if (depth > limits.depth) throw new LimitError(limitMessages.depth);
   return node.namedChildren.flatMap((child) => statement(child, depth, context) ?? []);
 }
 
 const headerKeyword = new RegExp(`^\\s*(?:async\\s+)?(?:${[...compoundKeywords].join("|")})\\b`);
 
-/** Строка без строковых литералов и комментария — чтобы `:`, `#` и скобки в тексте не мешали. */
-const stripStringsAndComment = (line: string) =>
-  line.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""').replace(/#.*$/, "");
+function closingQuote(line: string, start: number, quote: string): number {
+  for (let index = start + 1; index < line.length; index += 1) {
+    const char = line[index];
+    if (char === quote) return index;
+    if (char === "\\") index += 1;
+  }
+  return -1;
+}
+
+/** Убирает литералы и комментарий, чтобы их двоеточия и скобки не влияли на диагностику. */
+function stripStringsAndComment(line: string): string {
+  const parts: string[] = [];
+  const missingClosingQuote = new Set<string>();
+  let start = 0;
+  let endOfText = line.length;
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index];
+    if (char === "#") {
+      endOfText = index;
+      break;
+    }
+    if ((char !== '"' && char !== "'") || missingClosingQuote.has(char)) continue;
+    const end = closingQuote(line, index, char);
+    if (end === -1) {
+      // Без закрывающей кавычки этого типа повторно остаток строки не просматриваем.
+      missingClosingQuote.add(char);
+      continue;
+    }
+    parts.push(line.slice(start, index), '""');
+    start = end + 1;
+    index = end;
+  }
+  parts.push(line.slice(start, endOfText));
+  return parts.join("");
+}
 
 const bracketDelta = (line: string) =>
   (line.match(/[([{]/g)?.length ?? 0) - (line.match(/[)\]}]/g)?.length ?? 0);

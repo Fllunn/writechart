@@ -1,4 +1,4 @@
-// Раскладка циклов: while — ромб с возвратом над ним, for — шестиугольник с возвратом слева.
+// Раскладка циклов с условием перед телом или после него и циклов со счётчиком.
 import type { ForStep, WhileStep } from "../structure.ts";
 import { axisLine, emptyBox, hasContent, line, place, type Box, type JumpSource } from "./box.ts";
 import type { LayoutContext } from "./context.ts";
@@ -96,6 +96,42 @@ export function whileBox(context: LayoutContext, loop: WhileStep, symbol: Box, b
   result.maxX = Math.max(result.maxX, noX);
   result.height = exitY;
   connectBreaks(options, result, breaks, bodyBottom, lanes);
+  return result;
+}
+
+export function repeatBox(context: LayoutContext, symbol: Box, body: Box): Box {
+  const { options } = context;
+  const { gap, step } = options;
+  const [decision] = symbol.shapes;
+  if (!decision) throw new Error("нет ромба");
+  const result = emptyBox();
+  const hasBody = hasContent(body);
+  const bodyBottom = gap + body.height;
+  const decisionTop = hasBody ? bodyBottom + gap : gap;
+
+  result.lines.push(axisLine(0, gap, undefined, hasBody ? body.entry : decision.id));
+  if (hasBody) {
+    place(result, body, 0, gap);
+    result.lines.push(axisLine(bodyBottom, decisionTop, body.exit, decision.id));
+  }
+  place(result, symbol, 0, decisionTop);
+  const half = decision.width / 2;
+  const middle = decisionTop + decision.height / 2;
+  const label = rightLabel(options, half, middle);
+  const labelX = -label.x - labelWidth(options, "no");
+  const backX = Math.min(leftLane(options, result), labelX - step);
+  routeJumps(
+    options,
+    result,
+    [{ start: { x: -half, y: middle }, from: decision.id, exit: "no" }],
+    backX,
+    { x: 0, y: 0 },
+  );
+  result.labels.push({ ...label, x: labelX });
+  result.minX = Math.min(result.minX, backX);
+  result.height = decisionTop + decision.height;
+  result.exit = decision.id;
+  result.exitBranch = "yes";
   return result;
 }
 

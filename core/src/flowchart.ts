@@ -1,4 +1,5 @@
-// Дерево разбора → SVG листов схемы, предупреждения, ошибки.
+// Дерево разбора → чертежи листов и SVG, предупреждения, ошибки.
+import type { DrawingPage } from "./drawing.ts";
 import { convertCpp } from "./languages/cpp.ts";
 import { convertPascal } from "./languages/pascal.ts";
 import { convertPython } from "./languages/python.ts";
@@ -45,46 +46,64 @@ export interface FlowchartResult {
   readonly errors: readonly Diagnostic[];
 }
 
-/** Размер листа с тем же округлением, что `width`/`height` в его SVG: числа и разметка совпадают. */
-const size = (value: number) => Number(formatNumber(value));
+export interface PreparedFlowchart {
+  /** Чертежи листов в порядке предпросмотра, `null` при ошибках. */
+  readonly pages: readonly DrawingPage[] | null;
+  readonly warnings: readonly Diagnostic[];
+  readonly errors: readonly Diagnostic[];
+}
 
-/** Схема по корню дерева разбора. Ошибка в коде или лимит — ошибки и нет листов. */
-export function flowchart(root: SyntaxNode, options: FlowchartOptions = {}): FlowchartResult {
+/** Общая раскладка для предпросмотра и экспорта. */
+export function prepareFlowchart(
+  root: SyntaxNode,
+  options: FlowchartOptions = {},
+): PreparedFlowchart {
   const structure =
     options.language === "pascal"
-      ? convertPascal(root)
+      ? convertPascal(root, { comments: options.comments === true })
       : convertPython(root, { comments: options.comments === true });
-  return renderFlowchart(structure, options);
+  return prepareStructure(structure, options);
 }
 
-/** Схема по корню дерева разбора C++. */
-export function flowchartCpp(root: SyntaxNode, options: CppFlowchartOptions = {}): FlowchartResult {
-  return renderFlowchart(convertCpp(root, options), options);
-}
-
-function renderFlowchart(
+function prepareStructure(
   structure: ReturnType<typeof convertCpp>,
   options: Pick<FlowchartOptions, "layout" | "splitSheets">,
-): FlowchartResult {
-  if (!structure.ok) return { sheets: null, warnings: [], errors: structure.errors };
+): PreparedFlowchart {
+  if (!structure.ok) return { pages: null, warnings: [], errors: structure.errors };
   if (options.splitSheets !== true) {
     const drawing = layout(structure.program, options.layout);
     return {
-      sheets: [
-        { svg: renderSvg(drawing), width: size(drawing.width), height: size(drawing.height) },
-      ],
+      pages: [{ drawing, scale: 1 }],
       warnings: structure.warnings,
       errors: [],
     };
   }
   const { sheets, warnings } = splitSheets(layoutParts(structure.program, options.layout));
   return {
-    sheets: sheets.map(({ drawing, scale }) => ({
-      svg: renderSvg(drawing, scale),
-      width: size(drawing.width * scale),
-      height: size(drawing.height * scale),
-    })),
+    pages: sheets,
     warnings: [...structure.warnings, ...warnings],
     errors: [],
   };
+}
+
+/** Размер листа с тем же округлением, что `width`/`height` в его SVG. */
+const size = (value: number) => Number(formatNumber(value));
+
+export function renderFlowchart({ pages, warnings, errors }: PreparedFlowchart): FlowchartResult {
+  const sheets = pages?.map(({ drawing, scale }) => ({
+    svg: renderSvg(drawing, scale),
+    width: size(drawing.width * scale),
+    height: size(drawing.height * scale),
+  }));
+  return { sheets: sheets ?? null, warnings, errors };
+}
+
+/** Схема по корню дерева разбора. Ошибка в коде или лимит — ошибки и нет листов. */
+export function flowchart(root: SyntaxNode, options: FlowchartOptions = {}): FlowchartResult {
+  return renderFlowchart(prepareFlowchart(root, options));
+}
+
+/** Схема по корню дерева разбора C++. */
+export function flowchartCpp(root: SyntaxNode, options: CppFlowchartOptions = {}): FlowchartResult {
+  return renderFlowchart(prepareStructure(convertCpp(root, options), options));
 }
