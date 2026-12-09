@@ -99,9 +99,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # В образе Playwright Node без corepack: с Node 25 его ставят отдельно из npm.
+      # В образе Playwright Node без corepack (с Node 25 его ставят из npm) и глобальный
+      # Yarn 1, который занимает /usr/bin/yarn. Убираем Yarn 1, ставим corepack.
       # До setup-node: кэш Yarn должен вызвать Yarn 4 из packageManager, а не Yarn 1.
-      - run: npm install -g corepack@0.37.0
+      - run: npm uninstall -g yarn && npm install -g corepack@0.37.0
       - run: corepack enable
 
       - uses: actions/setup-node@v7
