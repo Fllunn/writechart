@@ -15,19 +15,32 @@ export type { Diagnostic } from "./structure.ts";
 export type { SyntaxNode } from "./languages/syntax-node.ts";
 export { checkCodeLength, limits } from "./limits.ts";
 
-/** Конвертер дерева разбора в структуру для каждого языка. */
-const converters = {
-  python: convertPython,
-  pascal: convertPascal,
-  cpp: convertCpp,
-} satisfies Record<
-  string,
-  (root: SyntaxNode, options: { readonly comments: boolean }) => ConversionResult
->;
+/** Язык дерева разбора, для которого в ядре есть конвертер. */
+export type FlowchartLanguage = "python" | "pascal" | "cpp";
+
+/**
+ * Дерево разбора → структура выбранного языка. Язык приходит от вызывающего (в воркере — из
+ * сообщения), поэтому выбор — явный `switch`, а не поиск по объекту: незнакомое значение даёт
+ * Python, а не метод `Object.prototype`.
+ */
+function convert(
+  root: SyntaxNode,
+  language: FlowchartLanguage | undefined,
+  comments: boolean,
+): ConversionResult {
+  switch (language) {
+    case "pascal":
+      return convertPascal(root, { comments });
+    case "cpp":
+      return convertCpp(root, { comments });
+    default:
+      return convertPython(root, { comments });
+  }
+}
 
 export interface FlowchartOptions {
   /** Язык переданного дерева разбора. По умолчанию Python. */
-  readonly language?: keyof typeof converters;
+  readonly language?: FlowchartLanguage;
   readonly layout?: Partial<LayoutOptions>;
   /** Показывать комментарии из кода. По умолчанию выключено: SVG как без комментариев. */
   readonly comments?: boolean;
@@ -64,8 +77,7 @@ export function prepareFlowchart(
   root: SyntaxNode,
   options: FlowchartOptions = {},
 ): PreparedFlowchart {
-  const convert = converters[options.language ?? "python"];
-  const structure = convert(root, { comments: options.comments === true });
+  const structure = convert(root, options.language, options.comments === true);
   if (!structure.ok) return { pages: null, warnings: [], errors: structure.errors };
   if (options.splitSheets !== true) {
     const drawing = layout(structure.program, options.layout);
