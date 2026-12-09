@@ -27,6 +27,7 @@ export function HomePage() {
     errors,
     warnings,
     splitSheets: displayedSplit,
+    exportDrawio,
   } = useFlowchart(drafts[language], {
     language,
     comments: isPython && showComments,
@@ -126,6 +127,7 @@ export function HomePage() {
             stale={stale}
             preparing={preparing}
             splitSheets={displayedSplit}
+            exportDrawio={exportDrawio}
           />
           {errors.length > 0 && (
             <ul aria-label="Ошибки" className="flex flex-col gap-1 text-sm text-destructive">

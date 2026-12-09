@@ -282,9 +282,41 @@ function block(node: SyntaxNode, depth: number, context: Context): Step[] {
 
 const headerKeyword = new RegExp(`^\\s*(?:async\\s+)?(?:${[...compoundKeywords].join("|")})\\b`);
 
-/** Строка без строковых литералов и комментария — чтобы `:`, `#` и скобки в тексте не мешали. */
-const stripStringsAndComment = (line: string) =>
-  line.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""').replace(/#.*$/, "");
+function closingQuote(line: string, start: number, quote: string): number {
+  for (let index = start + 1; index < line.length; index += 1) {
+    const char = line[index];
+    if (char === quote) return index;
+    if (char === "\\") index += 1;
+  }
+  return -1;
+}
+
+/** Убирает литералы и комментарий, чтобы их двоеточия и скобки не влияли на диагностику. */
+function stripStringsAndComment(line: string): string {
+  const parts: string[] = [];
+  const missingClosingQuote = new Set<string>();
+  let start = 0;
+  let endOfText = line.length;
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index];
+    if (char === "#") {
+      endOfText = index;
+      break;
+    }
+    if ((char !== '"' && char !== "'") || missingClosingQuote.has(char)) continue;
+    const end = closingQuote(line, index, char);
+    if (end === -1) {
+      // Без закрывающей кавычки этого типа повторно остаток строки не просматриваем.
+      missingClosingQuote.add(char);
+      continue;
+    }
+    parts.push(line.slice(start, index), '""');
+    start = end + 1;
+    index = end;
+  }
+  parts.push(line.slice(start, endOfText));
+  return parts.join("");
+}
 
 const bracketDelta = (line: string) =>
   (line.match(/[([{]/g)?.length ?? 0) - (line.match(/[)\]}]/g)?.length ?? 0);

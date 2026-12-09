@@ -3,8 +3,10 @@ import DOMPurify from "dompurify";
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { FlowchartImageFormat } from "./export/download-sheet";
+import { DrawioExportButton } from "./export/drawio-export-button";
 import { GridPaper } from "./grid-paper";
 import { pageSize } from "./page-grid";
+import type { ExportDrawio } from "./use-flowchart";
 
 interface FlowchartViewProps {
   readonly splitSheets?: boolean;
@@ -13,6 +15,7 @@ interface FlowchartViewProps {
   readonly sheets: readonly FlowchartSheet[] | null;
   /** Схема от прежнего кода: в текущем ошибка. */
   readonly stale: boolean;
+  readonly exportDrawio?: ExportDrawio | null;
 }
 
 const sanitize = (svg: string) =>
@@ -33,6 +36,7 @@ export function FlowchartView({
   stale,
   preparing,
   splitSheets = true,
+  exportDrawio,
 }: FlowchartViewProps) {
   const [exportingPng, setExportingPng] = useState(false);
   const [exportError, setExportError] = useState("");
@@ -79,6 +83,9 @@ export function FlowchartView({
         <figcaption className="mb-2 w-fit rounded-sm bg-amber-100 px-2 py-1 text-sm font-medium text-amber-900">
           схема устарела
         </figcaption>
+      )}
+      {clean.length > 0 && (
+        <DrawioExportButton prepare={stale || preparing ? null : (exportDrawio ?? null)} />
       )}
       {exportingPng && (
         <output className="mb-2 block text-sm text-muted-foreground">Подготавливаем PNG…</output>
