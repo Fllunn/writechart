@@ -13,6 +13,8 @@ export const flowchartTimeoutMs = 2000;
 export const timeoutMessage = "Построение схемы заняло слишком много времени.";
 
 export interface FlowchartState {
+  /** Режим последнего успешного построения, даже если следующий запрос ещё в работе. */
+  readonly splitSheets: boolean;
   /** Редактор ждёт первый результат после запуска парсера. */
   readonly preparing: boolean;
   /** Листы последней удачной схемы (SVG ядра, ещё не очищенные). */
@@ -24,6 +26,7 @@ export interface FlowchartState {
 }
 
 const initialState: FlowchartState = {
+  splitSheets: false,
   preparing: true,
   sheets: null,
   stale: false,
@@ -34,6 +37,7 @@ const initialState: FlowchartState = {
 type Outcome =
   | {
       readonly kind: "result";
+      readonly splitSheets: boolean;
       readonly sheets: readonly FlowchartSheet[] | null;
       readonly errors: readonly Diagnostic[];
       readonly warnings: readonly Diagnostic[];
@@ -48,6 +52,7 @@ class FlowchartClient {
   #worker: Worker | undefined;
   #ready = false;
   #busy = false;
+  #activeSplitSheets = false;
   #pending: FlowchartRequest | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
   readonly #language: FlowchartLanguage;
@@ -108,6 +113,7 @@ class FlowchartClient {
         this.#busy = false;
         this.#onOutcome({
           kind: "result",
+          splitSheets: this.#activeSplitSheets,
           sheets: response.sheets,
           errors: response.errors,
           warnings: response.warnings,
@@ -122,6 +128,7 @@ class FlowchartClient {
     const request = this.#pending;
     this.#pending = null;
     this.#busy = true;
+    this.#activeSplitSheets = request.splitSheets;
     this.#worker.postMessage(request);
     this.#timer = setTimeout(() => this.#timeout(), flowchartTimeoutMs);
   }
@@ -160,6 +167,10 @@ export function useFlowchart(code: string, options: FlowchartOptions = {}): Flow
         return {
           parser,
           preview: {
+            splitSheets:
+              outcome.kind === "result" && outcome.sheets !== null
+                ? outcome.splitSheets
+                : previous.preview.splitSheets,
             sheets: sheets ?? priorSheets,
             preparing: false,
             stale: sheets === null && priorSheets !== null,
