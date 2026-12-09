@@ -1,6 +1,4 @@
 import type { SyntaxNode } from "./syntax-node.ts";
-
-export const lineOf = (node: SyntaxNode) => node.startPosition.row + 1;
 export const children = (node: SyntaxNode) =>
   node.namedChildren.filter(({ type }) => type !== "comment");
 

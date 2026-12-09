@@ -1,4 +1,5 @@
 import type { Step, Subprogram } from "../structure.ts";
+import { commentNodes } from "./conversion.ts";
 import type { SyntaxNode } from "./syntax-node.ts";
 
 type Position = SyntaxNode["startPosition"];
@@ -29,18 +30,8 @@ export function commentTargets(node: SyntaxNode, item: Step | Subprogram): Comme
   ];
 }
 
-function collect(root: SyntaxNode): SyntaxNode[] {
-  const comments: SyntaxNode[] = [];
-  const stack = [root];
-  for (let node = stack.pop(); node; node = stack.pop()) {
-    if (node.type === "comment") comments.push(node);
-    else for (const child of node.namedChildren.toReversed()) stack.push(child);
-  }
-  return comments;
-}
-
 export function textWithoutComments(node: SyntaxNode): string {
-  const comments = collect(node);
+  const comments = commentNodes(node);
   const source = node.text;
   if (!comments.length) return source;
   const lineStarts = [0];
@@ -84,7 +75,7 @@ function textOf(node: SyntaxNode): string[] {
 /** После преобразования в шаги у каждой аннотации есть только одна цель. */
 export function attachPascalComments(root: SyntaxNode, targets: readonly CommentTarget[]): void {
   const lines = root.text.split("\n");
-  const comments = collect(root);
+  const comments = commentNodes(root);
   const ownLine = (node: SyntaxNode) => {
     const { row, column } = node.startPosition;
     return (lines[row] ?? "").slice(0, column).trim() === "";

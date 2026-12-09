@@ -1,13 +1,25 @@
 import { checkCodeLength, limitMessages, limits } from "../limits.ts";
-import type { Diagnostic, Program, Step } from "../structure.ts";
+import type { Diagnostic, Step } from "../structure.ts";
 import { joinText } from "../text.ts";
+import {
+  addBlocks,
+  LimitError,
+  lineDiagnostic,
+  lineOf,
+  unsupportedStep,
+  type ConversionResult,
+} from "./conversion.ts";
 import { collectCppComments } from "./cpp-comments.ts";
-import { operation, spelling, withoutSemicolon } from "./cpp-expressions.ts";
+import { expressionStep, sourceText, withoutSemicolon } from "./cpp-expressions.ts";
 import { field, type SyntaxNode } from "./syntax-node.ts";
 
-type CppResult =
-  | { readonly ok: true; readonly program: Program; readonly warnings: readonly Diagnostic[] }
-  | { readonly ok: false; readonly errors: readonly Diagnostic[] };
+/** Узлы без шага в схеме и без предупреждения: подключения, псевдонимы, комментарии. */
+const ignoredTypes: ReadonlySet<string> = new Set([
+  "comment",
+  "preproc_include",
+  "using_declaration",
+  "alias_declaration",
+]);
 
 interface Conversion {
   readonly functions: ReadonlySet<string>;
@@ -23,14 +35,9 @@ interface Scope {
   readonly depth: number;
 }
 
-class LimitError extends Error {}
-
-const lineOf = (node: SyntaxNode) => node.startPosition.row + 1;
-const at = (line: number, message: string): Diagnostic => ({
-  line,
-  message: `Строка ${line}: ${message}`,
-});
-const content = (node: SyntaxNode) => node.namedChildren.find(({ type }) => type !== "comment");
+/** Первый дочерний узел, кроме комментария: значение `return`. */
+const firstOperand = (node: SyntaxNode) =>
+  node.namedChildren.find(({ type }) => type !== "comment");
 
 function syntaxErrors(root: SyntaxNode): Diagnostic[] {
   const byLine = new Map<number, Diagnostic>();
@@ -38,9 +45,9 @@ function syntaxErrors(root: SyntaxNode): Diagnostic[] {
   for (let node = pending.pop(); node; node = pending.pop()) {
     const line = lineOf(node);
     if (node.isMissing) {
-      byLine.set(line, at(line, `не хватает «${node.type}»`));
+      byLine.set(line, lineDiagnostic(line, `не хватает «${node.type}»`));
     } else if (node.type === "ERROR" && !byLine.has(line)) {
-      byLine.set(line, at(line, "синтаксическая ошибка C++"));
+      byLine.set(line, lineDiagnostic(line, "синтаксическая ошибка C++"));
     }
     if (node.hasError) {
       for (const child of node.children.toReversed()) {
@@ -48,20 +55,15 @@ function syntaxErrors(root: SyntaxNode): Diagnostic[] {
       }
     }
   }
-  return byLine.size > 0 ? [...byLine.values()] : [at(lineOf(root), "синтаксическая ошибка C++")];
-}
-
-function countBlocks(context: Conversion, count = 1): void {
-  context.blocks += count;
-  if (context.blocks > limits.blocks) throw new LimitError(limitMessages.blocks);
+  return byLine.size > 0
+    ? [...byLine.values()]
+    : [lineDiagnostic(lineOf(root), "синтаксическая ошибка C++")];
 }
 
 function warnUnsupported(node: SyntaxNode, warnings: Diagnostic[]) {
-  const line = lineOf(node);
   const firstLine = node.text.split("\n", 1)[0]?.trim() ?? "";
   const keyword = /^#?\w+/.exec(firstLine)?.[0] ?? node.type;
-  warnings.push(at(line, `${keyword} пока не поддерживается`));
-  return { kind: "unsupported" as const, line, keyword, firstLine };
+  return unsupportedStep(lineOf(node), keyword, firstLine, warnings);
 }
 
 function conditionOf(node: SyntaxNode): SyntaxNode | null {
@@ -84,19 +86,19 @@ function forHeader(node: SyntaxNode) {
     const target = node.children
       .slice(start + 1, colon)
       .filter(({ type }) => type !== "comment")
-      .map(spelling)
+      .map(sourceText)
       .join(" ");
-    const iterable = spelling(field(node, "right"));
+    const iterable = sourceText(field(node, "right"));
     return { target, iterable, text: joinText(target, " : ", iterable) };
   }
   const condition = node.childForFieldName("condition");
   if (!condition || condition.type === "declaration") return undefined;
-  const initializer = withoutSemicolon(spelling(node.childForFieldName("initializer")));
-  const update = spelling(node.childForFieldName("update"));
+  const initializer = withoutSemicolon(sourceText(node.childForFieldName("initializer")));
+  const update = sourceText(node.childForFieldName("update"));
   return {
     target: initializer,
-    iterable: spelling(condition),
-    text: joinText([initializer, spelling(condition), update].join("; ").trimEnd()),
+    iterable: sourceText(condition),
+    text: joinText([initializer, sourceText(condition), update].join("; ").trimEnd()),
   };
 }
 
@@ -110,7 +112,7 @@ function branchOrLoop(node: SyntaxNode, scope: Scope, context: Conversion): Step
       return {
         kind: "if",
         line,
-        condition: joinText(spelling(condition)),
+        condition: joinText(sourceText(condition)),
         then: statements(field(node, "consequence"), nested, context),
         else: statements(node.childForFieldName("alternative"), nested, context),
       };
@@ -121,7 +123,7 @@ function branchOrLoop(node: SyntaxNode, scope: Scope, context: Conversion): Step
       return {
         kind: "while",
         line,
-        condition: joinText(spelling(condition)),
+        condition: joinText(sourceText(condition)),
         body: statements(field(node, "body"), { ...nested, loopLine: line }, context),
       };
     }
@@ -148,7 +150,7 @@ function statement(node: SyntaxNode, scope: Scope, context: Conversion): Step | 
     case "break_statement": {
       const kind = node.type === "continue_statement" ? "continue" : "break";
       if (scope.loopLine === undefined) {
-        context.errors.push(at(line, `${kind} вне цикла`));
+        context.errors.push(lineDiagnostic(line, `${kind} вне цикла`));
         return undefined;
       }
       return { kind, line, targetLine: scope.loopLine, text: [] };
@@ -158,10 +160,10 @@ function statement(node: SyntaxNode, scope: Scope, context: Conversion): Step | 
         kind: "return",
         line,
         targetLine: scope.functionLine,
-        text: joinText(content(node)?.text ?? ""),
+        text: joinText(firstOperand(node)?.text ?? ""),
       };
     case "expression_statement":
-      return operation(node, line, context.functions);
+      return expressionStep(node, line, context.functions);
     case "declaration":
       if (isPrototype(node)) return undefined;
       if (
@@ -170,12 +172,9 @@ function statement(node: SyntaxNode, scope: Scope, context: Conversion): Step | 
         )
       )
         break;
-      return operation(node, line, context.functions);
-    case "using_declaration":
-    case "alias_declaration":
-    case "preproc_include":
-      return undefined;
+      return expressionStep(node, line, context.functions);
   }
+  if (ignoredTypes.has(node.type)) return undefined;
   return branchOrLoop(node, scope, context) ?? warnUnsupported(node, context.warnings);
 }
 
@@ -201,7 +200,7 @@ function statements(node: SyntaxNode | null, scope: Scope, context: Conversion):
     step.kind !== "continue" &&
     (step.kind !== "return" || step.text.length > 0)
   ) {
-    countBlocks(context);
+    addBlocks(context, 1);
   }
   return [comment ? { ...step, comment } : step];
 }
@@ -232,7 +231,7 @@ function simpleFunction(node: SyntaxNode) {
 export function convertCpp(
   root: SyntaxNode,
   options: { readonly comments?: boolean } = {},
-): CppResult {
+): ConversionResult {
   const tooLong = checkCodeLength(root.text);
   if (tooLong) return { ok: false, errors: [{ message: tooLong }] };
   if (root.hasError) return { ok: false, errors: syntaxErrors(root) };
@@ -242,12 +241,7 @@ export function convertCpp(
   for (const node of root.namedChildren) {
     const part = simpleFunction(node);
     if (part) functions.push(part);
-    else if (
-      !["comment", "preproc_include", "using_declaration", "alias_declaration"].includes(
-        node.type,
-      ) &&
-      !isPrototype(node)
-    ) {
+    else if (!ignoredTypes.has(node.type) && !isPrototype(node)) {
       warnUnsupported(node, warnings);
     }
   }
@@ -255,7 +249,10 @@ export function convertCpp(
   const [main] = mains;
   if (!main) return { ok: false, errors: [{ message: "Требуется определение функции main" }] };
   if (mains.length > 1)
-    return { ok: false, errors: [at(main.line, "ожидается одно определение функции main")] };
+    return {
+      ok: false,
+      errors: [lineDiagnostic(main.line, "ожидается одно определение функции main")],
+    };
 
   const conversion: Conversion = {
     functions: new Set(functions.map(({ name }) => name)),
@@ -265,7 +262,8 @@ export function convertCpp(
     blocks: 0,
   };
   try {
-    countBlocks(conversion, 2 * functions.length);
+    // «Начало» и «Конец» каждой схемы.
+    addBlocks(conversion, 2 * functions.length);
     const parts = functions.map(({ line, signature, body }) => {
       const comment = conversion.comments.get(line);
       conversion.comments.delete(line);

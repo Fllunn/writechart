@@ -2,7 +2,8 @@ import type { Step } from "../structure.ts";
 import { joinText } from "../text.ts";
 import { field, type SyntaxNode } from "./syntax-node.ts";
 
-export const spelling = (node: SyntaxNode | null) => node?.text.trim() ?? "";
+/** Исходный текст узла без крайних пробелов; нет узла — пустая строка. */
+export const sourceText = (node: SyntaxNode | null) => node?.text.trim() ?? "";
 export const withoutSemicolon = (text: string) => text.replace(/;$/, "").trimEnd();
 
 function streamName(node: SyntaxNode): string | undefined {
@@ -20,7 +21,9 @@ function stream(expression: SyntaxNode, line: number): Step | undefined {
   const operands: string[] = [];
   let head = expression;
   while (head.type === "binary_expression" && field(head, "operator").type === operator) {
-    operands.push(spelling(field(head, "right")));
+    const operand = field(head, "right");
+    // `endl` только переводит строку: в блок вывода он не попадает.
+    if (operator === ">>" || streamName(operand) !== "endl") operands.push(sourceText(operand));
     head = field(head, "left");
   }
   const name = streamName(head);
@@ -28,11 +31,11 @@ function stream(expression: SyntaxNode, line: number): Step | undefined {
   if (name === "cin" && operator === ">>")
     return { kind: "input", line, text: joinText("Ввод ", text) };
   if (name === "cout" && operator === "<<")
-    return { kind: "output", line, text: joinText("Вывод ", text) };
+    return { kind: "output", line, text: text ? joinText("Вывод ", text) : joinText("Вывод") };
   return undefined;
 }
 
-/** Прямой вызов известной функции, в том числе в правой части присваивания. */
+/** Вызов функции программы в любом месте инструкции, в том числе внутри операнда или аргумента. */
 function callsFunction(node: SyntaxNode, functions: ReadonlySet<string>): boolean {
   const pending = [node];
   for (let part = pending.pop(); part; part = pending.pop()) {
@@ -46,7 +49,8 @@ function callsFunction(node: SyntaxNode, functions: ReadonlySet<string>): boolea
   return false;
 }
 
-export function operation(
+/** Инструкция-выражение или объявление → ввод, вывод, процесс или предопределённый процесс. */
+export function expressionStep(
   node: SyntaxNode,
   line: number,
   functions: ReadonlySet<string>,
@@ -60,6 +64,6 @@ export function operation(
   return {
     kind: callsFunction(node, functions) ? "predefined" : "process",
     line,
-    text: joinText(withoutSemicolon(spelling(node))),
+    text: joinText(withoutSemicolon(sourceText(node))),
   };
 }

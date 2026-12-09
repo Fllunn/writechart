@@ -1,3 +1,4 @@
+import { commentNodes } from "./conversion.ts";
 import type { SyntaxNode } from "./syntax-node.ts";
 
 function commentLines(source: string): string[] {
@@ -12,12 +13,7 @@ function commentLines(source: string): string[] {
 export function collectCppComments(root: SyntaxNode): Map<number, string[]> {
   const source = root.text.split("\n");
   const firstRow = root.startPosition.row;
-  const comments: SyntaxNode[] = [];
-  const pending = [root];
-  for (let node = pending.pop(); node; node = pending.pop()) {
-    if (node.type === "comment") comments.push(node);
-    else for (const child of node.namedChildren.toReversed()) pending.push(child);
-  }
+  const comments = commentNodes(root);
 
   const byLine = new Map<number, string[]>();
   let leading: string[] = [];
