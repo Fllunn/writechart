@@ -1569,7 +1569,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@playwright/test@npm:^1.65.1":
+"@playwright/test@npm:1.65.1":
   version: 1.65.1
   resolution: "@playwright/test@npm:1.65.1"
   dependencies:
@@ -2538,7 +2538,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@writechart/e2e@workspace:e2e"
   dependencies:
-    "@playwright/test": "npm:^1.65.1"
+    "@playwright/test": "npm:1.65.1"
     "@types/node": "npm:^24"
     "@writechart/backend": "workspace:*"
     "@writechart/frontend": "workspace:*"
