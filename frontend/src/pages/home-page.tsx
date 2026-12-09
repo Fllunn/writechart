@@ -20,11 +20,14 @@ export function HomePage() {
   const [showComments, setShowComments] = useStoredFlag(showCommentsKey, false);
   const [splitSheets, setSplitSheets] = useStoredFlag(splitSheetsKey, true);
   const isPython = language === "python";
-  const { sheets, stale, preparing, errors, warnings } = useFlowchart(drafts[language], {
-    language,
-    comments: isPython && showComments,
-    splitSheets,
-  });
+  const { sheets, stale, preparing, errors, warnings, exportDrawio } = useFlowchart(
+    drafts[language],
+    {
+      language,
+      comments: isPython && showComments,
+      splitSheets,
+    },
+  );
   const errorLines = useMemo(
     () => new Set(errors.flatMap((error) => (error.line === undefined ? [] : [error.line]))),
     [errors],
@@ -114,7 +117,12 @@ export function HomePage() {
           />
         </section>
         <section className="flex flex-col gap-2">
-          <FlowchartView sheets={sheets} stale={stale} preparing={preparing} />
+          <FlowchartView
+            sheets={sheets}
+            stale={stale}
+            preparing={preparing}
+            exportDrawio={exportDrawio}
+          />
           {errors.length > 0 && (
             <ul aria-label="Ошибки" className="flex flex-col gap-1 text-sm text-destructive">
               {errors.map((error) => (

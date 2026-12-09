@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./drawio": "./src/drawio/render-drawio.ts",
     "./flowchart": "./src/flowchart.ts",
     "./sample-code": "./src/sample-code.ts",
     "./pascal-grammar.wasm": "./grammars/pascal/tree-sitter-pascal.wasm"

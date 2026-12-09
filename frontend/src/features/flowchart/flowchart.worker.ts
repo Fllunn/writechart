@@ -1,18 +1,25 @@
 // Воркер схемы: разбор tree-sitter и ядро вне главного потока. Код не уходит из браузера.
-import { checkCodeLength, flowchart } from "@writechart/core/flowchart";
+import { renderDrawio } from "@writechart/core/drawio";
+import {
+  checkCodeLength,
+  prepareFlowchart,
+  renderFlowchart,
+  type PreparedFlowchart,
+} from "@writechart/core/flowchart";
 import pascalWasmUrl from "@writechart/core/pascal-grammar.wasm?url";
 import pythonWasmUrl from "tree-sitter-python/tree-sitter-python.wasm?url";
 import { Language, Parser } from "web-tree-sitter";
 import treeSitterWasmUrl from "web-tree-sitter/web-tree-sitter.wasm?url";
 import type {
   FlowchartLanguage,
-  FlowchartMessage,
+  DrawioRequest,
   FlowchartRequest,
   FlowchartResponse,
+  FlowchartWorkerRequest,
 } from "./flowchart-protocol";
 
 interface WorkerScope {
-  onmessage: ((event: MessageEvent<FlowchartMessage>) => void) | null;
+  onmessage: ((event: MessageEvent<FlowchartWorkerRequest>) => void) | null;
   postMessage(message: FlowchartResponse): void;
 }
 
@@ -26,36 +33,56 @@ async function createParser(language: FlowchartLanguage): Promise<Parser> {
   return parser;
 }
 
-function build(parser: Parser, language: FlowchartLanguage, request: FlowchartRequest): void {
+function preparePreview(
+  parser: Parser,
+  language: FlowchartLanguage,
+  request: FlowchartRequest,
+): PreparedFlowchart {
   const { code, comments, splitSheets } = request;
   const tooLong = checkCodeLength(code);
   if (tooLong) {
-    scope.postMessage({
-      type: "result",
-      sheets: null,
-      warnings: [],
-      errors: [{ message: tooLong }],
-    });
-    return;
+    return { pages: null, warnings: [], errors: [{ message: tooLong }] };
   }
   const tree = parser.parse(code);
   if (!tree) {
-    scope.postMessage({
-      type: "result",
-      sheets: null,
-      warnings: [],
-      errors: [{ message: "Ошибка в коде" }],
-    });
-    return;
+    return { pages: null, warnings: [], errors: [{ message: "Ошибка в коде" }] };
   }
   try {
-    scope.postMessage({
-      type: "result",
-      ...flowchart(tree.rootNode, { language, comments, splitSheets }),
-    });
+    return prepareFlowchart(tree.rootNode, { language, comments, splitSheets });
   } finally {
     tree.delete();
   }
+}
+
+function postDrawio({ revision, id }: DrawioRequest, pages: PreparedFlowchart["pages"]): void {
+  let xml = null;
+  if (pages !== null) {
+    try {
+      xml = renderDrawio(pages);
+    } catch {
+      // Ошибка скачивания не меняет результат построения.
+    }
+  }
+  scope.postMessage({ type: "drawio", revision, id, xml });
+}
+
+function serve(parser: Parser, language: FlowchartLanguage): void {
+  let revision = 0;
+  let pages: PreparedFlowchart["pages"] = null;
+  scope.onmessage = ({ data }) => {
+    if (data.type === "build") {
+      const prepared = preparePreview(parser, language, data);
+      revision += 1;
+      pages = prepared.pages;
+      scope.postMessage({
+        type: "result",
+        ...renderFlowchart(prepared),
+        ...(pages === null ? {} : { revision }),
+      });
+    } else if (data.type === "export-drawio") {
+      postDrawio(data, data.revision === revision ? pages : null);
+    }
+  };
 }
 
 scope.onmessage = ({ data }) => {
@@ -63,9 +90,7 @@ scope.onmessage = ({ data }) => {
   const { language } = data;
   void createParser(language).then(
     (parser) => {
-      scope.onmessage = ({ data: request }) => {
-        if (request.type === "build") build(parser, language, request);
-      };
+      serve(parser, language);
       scope.postMessage({ type: "ready" });
     },
     (error: unknown) =>
