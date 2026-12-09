@@ -93,6 +93,12 @@ export interface Drawing {
   readonly labelScale: number;
 }
 
+/** Чертёж листа и коэффициент масштаба, с которым он показывается. */
+export interface DrawingPage {
+  readonly drawing: Drawing;
+  readonly scale: number;
+}
+
 /** Прямоугольник на чертеже, мм. */
 export interface Rect {
   readonly x: number;
