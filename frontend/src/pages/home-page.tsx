@@ -20,14 +20,19 @@ export function HomePage() {
   const [showComments, setShowComments] = useStoredFlag(showCommentsKey, false);
   const [splitSheets, setSplitSheets] = useStoredFlag(splitSheetsKey, true);
   const isPython = language === "python";
-  const { sheets, stale, preparing, errors, warnings, exportDrawio } = useFlowchart(
-    drafts[language],
-    {
-      language,
-      comments: showComments,
-      splitSheets,
-    },
-  );
+  const {
+    sheets,
+    stale,
+    preparing,
+    errors,
+    warnings,
+    splitSheets: displayedSplit,
+    exportDrawio,
+  } = useFlowchart(drafts[language], {
+    language,
+    comments: showComments,
+    splitSheets,
+  });
   const errorLines = useMemo(
     () => new Set(errors.flatMap((error) => (error.line === undefined ? [] : [error.line]))),
     [errors],
@@ -114,6 +119,7 @@ export function HomePage() {
             sheets={sheets}
             stale={stale}
             preparing={preparing}
+            splitSheets={displayedSplit}
             exportDrawio={exportDrawio}
           />
           {errors.length > 0 && (
