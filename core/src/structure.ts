@@ -104,7 +104,7 @@ export interface Subprogram extends StepBase {
   readonly body: readonly Step[];
 }
 
-export interface Program<T extends Step = Step> {
+export interface Program<T extends Step = Step> extends Partial<StepBase> {
   readonly body: readonly T[];
   readonly subprograms?: readonly Subprogram[];
 }

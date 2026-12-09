@@ -176,3 +176,18 @@ export const sheetExamples: Readonly<Record<string, string>> = {
   "sheets-wide": labExamples["lab-quadratic"] ?? "",
   "sheets-deep-loop": deepLoop,
 };
+
+// Программы C++ (spec «Сквозная генерация C++»): эталон и проверка ГОСТ, как у примеров Python.
+export const cppExamples: Readonly<Record<string, string>> = {
+  "cpp-sum": `#include <iostream>
+int main() {
+  int n;
+  std::cin >> n;
+  int sum = 0;
+  for (int i = 0; i < n; ++i) {
+    if (i % 2 == 0) sum += i;
+  }
+  std::cout << sum;
+  return 0;
+}`,
+};

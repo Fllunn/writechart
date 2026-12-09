@@ -1,5 +1,7 @@
 // Дерево разбора → чертежи листов и SVG, предупреждения, ошибки.
 import type { DrawingPage } from "./drawing.ts";
+import type { ConversionResult } from "./languages/conversion.ts";
+import { convertCpp } from "./languages/cpp.ts";
 import { convertPascal } from "./languages/pascal.ts";
 import { convertPython } from "./languages/python.ts";
 import type { SyntaxNode } from "./languages/syntax-node.ts";
@@ -13,11 +15,34 @@ export type { Diagnostic } from "./structure.ts";
 export type { SyntaxNode } from "./languages/syntax-node.ts";
 export { checkCodeLength, limits } from "./limits.ts";
 
+/** Язык дерева разбора, для которого в ядре есть конвертер. */
+export type FlowchartLanguage = "python" | "pascal" | "cpp";
+
+/**
+ * Дерево разбора → структура выбранного языка. Язык приходит от вызывающего (в воркере — из
+ * сообщения), поэтому выбор — явный `switch`, а не поиск по объекту: незнакомое значение даёт
+ * Python, а не метод `Object.prototype`.
+ */
+function convert(
+  root: SyntaxNode,
+  language: FlowchartLanguage | undefined,
+  comments: boolean,
+): ConversionResult {
+  switch (language) {
+    case "pascal":
+      return convertPascal(root, { comments });
+    case "cpp":
+      return convertCpp(root, { comments });
+    default:
+      return convertPython(root, { comments });
+  }
+}
+
 export interface FlowchartOptions {
   /** Язык переданного дерева разбора. По умолчанию Python. */
-  readonly language?: "python" | "pascal";
+  readonly language?: FlowchartLanguage;
   readonly layout?: Partial<LayoutOptions>;
-  /** Показывать комментарии `#` из кода. По умолчанию выключено: SVG как без комментариев. */
+  /** Показывать комментарии из кода. По умолчанию выключено: SVG как без комментариев. */
   readonly comments?: boolean;
   /**
    * Разбивать схему на листы для отчёта (страница 165 × 257 мм, шрифт 2,5–3,5 мм) с соединителями.
@@ -52,10 +77,7 @@ export function prepareFlowchart(
   root: SyntaxNode,
   options: FlowchartOptions = {},
 ): PreparedFlowchart {
-  const structure =
-    options.language === "pascal"
-      ? convertPascal(root, { comments: options.comments === true })
-      : convertPython(root, { comments: options.comments === true });
+  const structure = convert(root, options.language, options.comments === true);
   if (!structure.ok) return { pages: null, warnings: [], errors: structure.errors };
   if (options.splitSheets !== true) {
     const drawing = layout(structure.program, options.layout);

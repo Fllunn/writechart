@@ -4,7 +4,6 @@ import type {
   CaseStep,
   Diagnostic,
   ForStep,
-  Program,
   RepeatStep,
   Step,
   Subprogram,
@@ -20,17 +19,18 @@ import {
   unwrapParentheses,
 } from "./python-bindings.ts";
 import { expressionStatement } from "./python-expressions.ts";
+import {
+  LimitError,
+  lineDiagnostic,
+  lineOf,
+  unsupportedStep,
+  type ConversionResult,
+} from "./conversion.ts";
 import { field, type SyntaxNode } from "./syntax-node.ts";
 
 type PythonStep = Exclude<Step, CaseStep | RepeatStep>;
 
-export type PythonResult =
-  | {
-      readonly ok: true;
-      readonly program: Program<PythonStep>;
-      readonly warnings: readonly Diagnostic[];
-    }
-  | { readonly ok: false; readonly errors: readonly Diagnostic[] };
+export type PythonResult = ConversionResult<PythonStep>;
 
 /** Не шаги алгоритма: в схему не попадают, предупреждений не дают (design, решение 8). */
 const skipped = new Set([
@@ -70,8 +70,6 @@ const compoundKeywords = new Set([
   "with",
 ]);
 
-class LimitError extends Error {}
-
 interface Context {
   readonly warnings: Diagnostic[];
   readonly subprograms: Subprogram[];
@@ -80,19 +78,12 @@ interface Context {
   blocks: number;
 }
 
-const lineOf = (node: SyntaxNode) => node.startPosition.row + 1;
-const at = (line: number, message: string): Diagnostic => ({
-  line,
-  message: `Строка ${line}: ${message}`,
-});
 const firstLine = (node: SyntaxNode): string => (node.text.split("\n")[0] ?? "").trim();
 const locationKey = ({ startPosition: { row, column } }: SyntaxNode): string => `${row}:${column}`;
 const isAsync = (node: SyntaxNode) => node.children.some((child) => child.type === "async");
 
 function unsupported(node: SyntaxNode, keyword: string, context: Context): PythonStep {
-  const line = lineOf(node);
-  context.warnings.push(at(line, `${keyword} пока не поддерживается`));
-  return { kind: "unsupported", line, keyword, firstLine: firstLine(node) };
+  return unsupportedStep(lineOf(node), keyword, firstLine(node), context.warnings);
 }
 
 function countBlocks(context: Context, count = 1): void {
@@ -389,7 +380,9 @@ function syntaxErrors(root: SyntaxNode): Diagnostic[] {
   };
   visit(root);
   if (byLine.size === 0) return [{ message: "Ошибка в коде" }];
-  return [...byLine].sort(([a], [b]) => a - b).map(([line, message]) => at(line, message));
+  return [...byLine]
+    .sort(([a], [b]) => a - b)
+    .map(([line, message]) => lineDiagnostic(line, message));
 }
 
 interface ControlScope {
@@ -424,7 +417,7 @@ function inspectProgram(root: SyntaxNode) {
       const target = kind === "return" ? scope.functionLine : scope.loopLine;
       if (target === undefined) {
         const area = kind === "return" ? "функции" : "цикла";
-        diagnostics.push(at(lineOf(node), `${kind} вне ${area}`));
+        diagnostics.push(lineDiagnostic(lineOf(node), `${kind} вне ${area}`));
       } else {
         transferTargets.set(locationKey(node), target);
       }
@@ -432,7 +425,7 @@ function inspectProgram(root: SyntaxNode) {
     for (const child of node.namedChildren.toReversed()) {
       const isBlock = child.type === "block";
       if (isBlock && child.namedChildren.every((part) => part.type === "comment")) {
-        diagnostics.push(at(lineOf(node), "ожидается команда с отступом"));
+        diagnostics.push(lineDiagnostic(lineOf(node), "ожидается команда с отступом"));
         continue;
       }
       pending.push({ node: child, scope: isBlock ? bodyScope(node, scope) : scope });

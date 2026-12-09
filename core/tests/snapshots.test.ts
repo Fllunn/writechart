@@ -2,10 +2,12 @@ import { describe, expect, test } from "vitest";
 import { flowchart } from "../src/flowchart.ts";
 import {
   commentExamples,
+  cppExamples,
   labExamples,
   scenarioExamples,
   sheetExamples,
 } from "./test-support/examples.ts";
+import { parseCpp } from "./test-support/parse-cpp.ts";
 import { parsePython } from "./test-support/parse-python.ts";
 
 // Эталонные SVG: разница видна в PR, человек принимает её глазами.
@@ -38,5 +40,15 @@ describe("эталонные SVG листов", () => {
         `./__snapshots__/${name}.sheet-${index + 1}.svg`,
       );
     }
+  });
+});
+
+describe("эталонные SVG C++", () => {
+  test.each(Object.entries(cppExamples))("%s", async (name, code) => {
+    const result = flowchart(await parseCpp(code), { language: "cpp" });
+    expect(result.errors).toEqual([]);
+    expect(result.warnings).toEqual([]);
+    await expect(`${result.sheets?.[0]?.svg ?? ""}
+`).toMatchFileSnapshot(`./__snapshots__/${name}.svg`);
   });
 });

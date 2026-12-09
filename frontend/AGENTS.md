@@ -10,7 +10,7 @@ SPA для браузера: React 19 + Vite 8. Установлено:
 - Tailwind CSS 4 (плагин `@tailwindcss/vite`, настройка в `src/index.css`);
 - shadcn/ui на основе Base UI, стиль nova (`components.json`).
 
-Схема: `web-tree-sitter`, `tree-sitter-python`, `dompurify`, `@fontsource/tinos` и ядро `@writechart/core` (раздел «Схема» ниже).
+Схема: `web-tree-sitter`, `tree-sitter-python`, `tree-sitter-cpp`, `dompurify`, `@fontsource/tinos` и ядро `@writechart/core` (раздел «Схема» ниже).
 
 Решено, но пока не установлено: Zustand — состояние интерфейса, которого нет на сервере (тема, выделенный блок, масштаб).
 
@@ -22,12 +22,12 @@ TypeScript разделён, как в шаблоне Vite: `tsconfig.app.json` 
 
 Главная страница строит блок-схему из кода в браузере, код не уходит на сервер.
 
-- `flowchart.worker.ts` — Web Worker: по первому сообщению загружает грамматику Python или Pascal, разбирает код и вызывает ядро с тем же языком. Сообщения — `flowchart-protocol.ts`.
-- WASM парсера и обеих грамматик подключается импортом `?url`. Pascal использует ресурс `@writechart/core/pascal-grammar.wasm`, общий с тестами ядра. Vite помещает файлы в `dist/assets`. Воркер собирается форматом `es` (`worker.format` в `vite.config.ts`).
+- `flowchart.worker.ts` — Web Worker: по первому сообщению загружает грамматику Python, Pascal или C++, разбирает код и вызывает ядро с тем же языком. Сообщения — `flowchart-protocol.ts`.
+- WASM парсера и грамматик подключается импортом `?url`. Pascal использует ресурс `@writechart/core/pascal-grammar.wasm`, общий с тестами ядра; Python и C++ — файлы из пакетов `tree-sitter-python` и `tree-sitter-cpp`. Vite помещает файлы в `dist/assets`. Воркер собирается форматом `es` (`worker.format` в `vite.config.ts`).
 - `use-flowchart.ts` — хук: один воркер, только последний код, таймаут 2 с (`terminate()` и новый воркер), последняя удачная схема при ошибке.
 - `flowchart-view.tsx` — вставка листов схемы один под другим, подпись «Лист N» при двух листах и больше. SVG каждого листа из ядра всегда проходит `DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true } })` перед `dangerouslySetInnerHTML`: второй слой к белому списку строителя ядра. Общий масштаб листов — CSS без замеров: контейнер `max-width` в мм самого широкого листа, лист — доля его ширины (`width` листа из ядра — размер в отчёте, мм).
 - Галочки страницы (`home-page.tsx`) хранит `use-stored-flag.ts` в `localStorage`: «Показывать комментарии» (`writechart:show-comments`, по умолчанию снята) и «Разбивать на листы» (`writechart:split-sheets`, по умолчанию поставлена).
-- Страница хранит отдельный черновик каждого языка до перезагрузки. У Pascal выносные комментарии недоступны; настройка Python запоминается как раньше.
+- Страница хранит отдельный черновик каждого языка до перезагрузки. Галочка «Показывать комментарии» общая для всех языков и запоминается в браузере.
 - `code-input.tsx` — поле кода без зависимостей: номера строк, Tab/Shift+Tab, выделение строк с ошибкой.
 
 Новая функция со своими компонентами, хуками и воркерами — своя папка `src/features/<имя>/`; страница в `src/pages/` её только собирает. В jsdom нет `Worker`: тест страницы подменяет его `vi.stubGlobal`.

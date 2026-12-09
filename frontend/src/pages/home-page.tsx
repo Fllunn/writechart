@@ -4,7 +4,12 @@ import { useMemo, useState } from "react";
 import { CodeInput } from "@/features/flowchart/code-input";
 import type { FlowchartLanguage } from "@/features/flowchart/flowchart-protocol";
 import { FlowchartView } from "@/features/flowchart/flowchart-view";
-import { pascalSampleCode, sampleCode, starterTemplates } from "@/features/flowchart/sample-code";
+import {
+  cppSampleCode,
+  pascalSampleCode,
+  sampleCode,
+  starterTemplates,
+} from "@/features/flowchart/sample-code";
 import { useFlowchart } from "@/features/flowchart/use-flowchart";
 import { useStoredFlag } from "@/features/flowchart/use-stored-flag";
 
@@ -14,9 +19,19 @@ export const showCommentsKey = "writechart:show-comments";
 /** Ключ галочки «Разбивать на листы» в `localStorage`. */
 export const splitSheetsKey = "writechart:split-sheets";
 
+const languages: readonly FlowchartLanguage[] = ["python", "pascal", "cpp"];
+
+/** Значение из списка «Язык»; незнакомое — Python. */
+const languageOf = (value: string): FlowchartLanguage =>
+  languages.find((language) => language === value) ?? "python";
+
 export function HomePage() {
   const [language, setLanguage] = useState<FlowchartLanguage>("python");
-  const [drafts, setDrafts] = useState({ python: sampleCode, pascal: pascalSampleCode });
+  const [drafts, setDrafts] = useState<Record<FlowchartLanguage, string>>({
+    python: sampleCode,
+    pascal: pascalSampleCode,
+    cpp: cppSampleCode,
+  });
   const [showComments, setShowComments] = useStoredFlag(showCommentsKey, false);
   const [splitSheets, setSplitSheets] = useStoredFlag(splitSheetsKey, true);
   const isPython = language === "python";
@@ -49,12 +64,11 @@ export function HomePage() {
               <select
                 className="rounded-md border bg-background px-2 py-1"
                 value={language}
-                onChange={({ currentTarget }) =>
-                  setLanguage(currentTarget.value === "pascal" ? "pascal" : "python")
-                }
+                onChange={({ currentTarget }) => setLanguage(languageOf(currentTarget.value))}
               >
                 <option value="python">Python</option>
                 <option value="pascal">Pascal</option>
+                <option value="cpp">C++</option>
               </select>
             </label>
             <label className="flex items-center gap-2">

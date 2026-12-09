@@ -1,24 +1,22 @@
 import { checkCodeLength, limitMessages, limits } from "../limits.ts";
-import type { CaseArm, Diagnostic, ForStep, Program, Step, Subprogram } from "../structure.ts";
+import type { CaseArm, Diagnostic, ForStep, Step, Subprogram } from "../structure.ts";
 import { joinText, joinWith, type Text } from "../text.ts";
-import {
-  children,
-  lineOf,
-  PascalScope,
-  routineHeader,
-  unsupportedVariable,
-} from "./pascal-bindings.ts";
+import { children, PascalScope, routineHeader, unsupportedVariable } from "./pascal-bindings.ts";
 import {
   attachPascalComments,
   commentTargets,
   textWithoutComments,
   type CommentTarget,
 } from "./pascal-comments.ts";
+import {
+  addBlocks,
+  LimitError,
+  lineDiagnostic,
+  lineOf,
+  unsupportedStep,
+  type ConversionResult,
+} from "./conversion.ts";
 import type { SyntaxNode } from "./syntax-node.ts";
-
-type PascalResult =
-  | { readonly ok: true; readonly program: Program; readonly warnings: readonly Diagnostic[] }
-  | { readonly ok: false; readonly errors: readonly Diagnostic[] };
 
 class DeclarationError extends Error {
   readonly line: number;
@@ -27,12 +25,6 @@ class DeclarationError extends Error {
     this.line = lineOf(node);
   }
 }
-const at = (line: number, message: string): Diagnostic => ({
-  line,
-  message: `Строка ${line}: ${message}`,
-});
-
-class LimitError extends Error {}
 
 const binaryLabels = new Map([
   ["+", "+"],
@@ -269,8 +261,10 @@ function syntaxErrors(root: SyntaxNode): Diagnostic[] {
       for (const child of node.children.toReversed()) pending.push({ node: child, parent: node });
     }
   }
-  if (byLine.size === 0) return [at(lineOf(root), "синтаксическая ошибка Pascal")];
-  return [...byLine].sort(([a], [b]) => a - b).map(([line, message]) => at(line, message));
+  if (byLine.size === 0) return [lineDiagnostic(lineOf(root), "синтаксическая ошибка Pascal")];
+  return [...byLine]
+    .sort(([a], [b]) => a - b)
+    .map(([line, message]) => lineDiagnostic(line, message));
 }
 
 interface Conversion {
@@ -282,11 +276,9 @@ interface Conversion {
 }
 
 function unsupported(node: SyntaxNode, context: Conversion): Step {
-  const line = lineOf(node);
   const firstLine = textWithoutComments(node).split("\n", 1)[0]?.trim() ?? "";
   const keyword = firstLine.match(/^\w+/)?.[0]?.toLowerCase() ?? node.type;
-  context.warnings.push(at(line, `${keyword} пока не поддерживается`));
-  return { kind: "unsupported", line, keyword, firstLine };
+  return unsupportedStep(lineOf(node), keyword, firstLine, context.warnings);
 }
 
 function forStep(node: SyntaxNode, depth: number, context: Conversion): ForStep | undefined {
@@ -400,7 +392,7 @@ function caseSteps(node: SyntaxNode, depth: number, context: Conversion): Step[]
     elseIndex < 0
       ? []
       : parts.slice(elseIndex + 1, -1).flatMap((part) => statements(part, depth + 1, context));
-  countBlocks(context, branches.length - 1 + Number(calculate));
+  addBlocks(context, branches.length - 1 + Number(calculate));
   const selection: Step = { kind: "case", line, arms, otherwise };
   return calculate
     ? [
@@ -411,11 +403,6 @@ function caseSteps(node: SyntaxNode, depth: number, context: Conversion): Step[]
 }
 
 const compoundStatements = new Set(["block", "if", "ifElse", "while", "for", "repeat", "case"]);
-
-function countBlocks(context: Conversion, count: number): void {
-  context.blocks += count;
-  if (context.blocks > limits.blocks) throw new LimitError(limitMessages.blocks);
-}
 
 function statements(node: SyntaxNode | null, depth: number, context: Conversion): Step[] {
   if (!node || ["kBegin", "kEnd", "comment", ";"].includes(node.type)) return [];
@@ -429,7 +416,7 @@ function statements(node: SyntaxNode | null, depth: number, context: Conversion)
   if (node.type === "statements") {
     return children(node).flatMap((child) => statements(child, depth, context));
   }
-  countBlocks(context, 1);
+  addBlocks(context, 1);
   const steps =
     node.type === "case"
       ? (caseSteps(node, depth, context) ?? [unsupported(node, context)])
@@ -439,7 +426,7 @@ function statements(node: SyntaxNode | null, depth: number, context: Conversion)
   return steps;
 }
 
-function failure(message: Diagnostic): PascalResult {
+function failure(message: Diagnostic): ConversionResult {
   return { ok: false, errors: [message] };
 }
 
@@ -467,7 +454,7 @@ function subprogram(node: SyntaxNode, depth: number, context: Conversion): void 
   const body = node.childForFieldName("body");
   const parsed = header && routineHeader(header);
   if (!header || !parsed || body?.type !== "block") throw new DeclarationError(header ?? node);
-  countBlocks(context, 2);
+  addBlocks(context, 2);
   const parent = context.scope;
   parent.declare(parsed.name, parsed.routine);
   context.scope = new PascalScope(parent, parsed.routine);
@@ -505,22 +492,26 @@ function firstDirective(root: SyntaxNode): SyntaxNode | undefined {
 export function convertPascal(
   root: SyntaxNode,
   options: { readonly comments?: boolean } = {},
-): PascalResult {
+): ConversionResult {
   const tooLong = checkCodeLength(root.text);
   if (tooLong) return failure({ message: tooLong });
   if (root.hasError) return { ok: false, errors: syntaxErrors(root) };
   const directive = firstDirective(root);
   if (directive) {
-    return failure(at(lineOf(directive), "директивы компилятора Pascal пока не поддерживаются"));
+    return failure(
+      lineDiagnostic(lineOf(directive), "директивы компилятора Pascal пока не поддерживаются"),
+    );
   }
 
   const [program, ...rest] = children(root);
   if (root.type !== "root" || program?.type !== "program" || rest.length > 0) {
-    return failure(at(lineOf(program ?? root), "ожидается программа Pascal с блоком begin … end."));
+    return failure(
+      lineDiagnostic(lineOf(program ?? root), "ожидается программа Pascal с блоком begin … end."),
+    );
   }
   const parts = children(program);
   const body = parts.find(({ type }) => type === "block");
-  if (!body) return failure(at(lineOf(program), "ожидается блок begin … end."));
+  if (!body) return failure(lineDiagnostic(lineOf(program), "ожидается блок begin … end."));
 
   const context: Conversion = {
     warnings: [],
@@ -541,7 +532,8 @@ export function convertPascal(
       warnings: context.warnings,
     };
   } catch (error) {
-    if (error instanceof DeclarationError) return failure(at(error.line, error.message));
+    if (error instanceof DeclarationError)
+      return failure(lineDiagnostic(error.line, error.message));
     if (!(error instanceof LimitError)) throw error;
     return failure({ message: error.message });
   }

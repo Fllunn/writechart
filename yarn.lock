@@ -2525,6 +2525,7 @@ __metadata:
     "@fontsource/tinos": "npm:^5.3.0"
     "@types/node": "npm:^24"
     opentype.js: "npm:^2.0.0"
+    tree-sitter-cpp: "npm:0.23.4"
     tree-sitter-python: "npm:^0.25.0"
     typescript: "npm:~7.0.2"
     vite: "npm:^8.3.8"
@@ -2573,6 +2574,7 @@ __metadata:
     react-router: "npm:^8.5.2"
     shadcn: "npm:^4.23.0"
     tailwindcss: "npm:^4.3.5"
+    tree-sitter-cpp: "npm:0.23.4"
     tree-sitter-python: "npm:^0.25.0"
     tw-animate-css: "npm:^1.4.0"
     typescript: "npm:~7.0.2"
@@ -4750,7 +4752,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"node-addon-api@npm:^8.5.0":
+"node-addon-api@npm:^8.2.1, node-addon-api@npm:^8.3.0, node-addon-api@npm:^8.5.0":
   version: 8.9.2
   resolution: "node-addon-api@npm:8.9.2"
   dependencies:
@@ -4759,7 +4761,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"node-gyp-build@npm:^4.8.4":
+"node-gyp-build@npm:^4.8.2, node-gyp-build@npm:^4.8.4":
   version: 4.8.4
   resolution: "node-gyp-build@npm:4.8.4"
   bin:
@@ -6565,6 +6567,39 @@ __metadata:
   languageName: node
   linkType: hard
 
+"tree-sitter-c@npm:^0.23.1":
+  version: 0.23.6
+  resolution: "tree-sitter-c@npm:0.23.6"
+  dependencies:
+    node-addon-api: "npm:^8.3.0"
+    node-gyp: "npm:latest"
+    node-gyp-build: "npm:^4.8.4"
+  peerDependencies:
+    tree-sitter: ^0.22.1
+  peerDependenciesMeta:
+    tree-sitter:
+      optional: true
+  checksum: 10c0/ac6d4000a8e235443903c1d352f9866cd2c94501b9fce2f0520d15d95a0ca8f5b68f79573ab9520eb86f084cac70edbd8fa5cf4505b7c5caab6e70850e7d4169
+  languageName: node
+  linkType: hard
+
+"tree-sitter-cpp@npm:0.23.4":
+  version: 0.23.4
+  resolution: "tree-sitter-cpp@npm:0.23.4"
+  dependencies:
+    node-addon-api: "npm:^8.2.1"
+    node-gyp: "npm:latest"
+    node-gyp-build: "npm:^4.8.2"
+    tree-sitter-c: "npm:^0.23.1"
+  peerDependencies:
+    tree-sitter: ^0.21.1
+  peerDependenciesMeta:
+    tree-sitter:
+      optional: true
+  checksum: 10c0/90c8c5c21630ea062ee1aafce6d5552140cc37e04d5e06f01c6176eff37cc74da021114018556660ca0c31ca768d04db4b8f3706461d0b68061c7479f7b54911
+  languageName: node
+  linkType: hard
+
 "tree-sitter-python@npm:^0.25.0":
   version: 0.25.0
   resolution: "tree-sitter-python@npm:0.25.0"
@@ -7134,6 +7169,10 @@ __metadata:
     vite: "npm:^8.3.8"
     vitest: "npm:^5.1.1"
   dependenciesMeta:
+    tree-sitter-c:
+      built: false
+    tree-sitter-cpp:
+      built: false
     tree-sitter-python:
       built: false
   languageName: unknown
