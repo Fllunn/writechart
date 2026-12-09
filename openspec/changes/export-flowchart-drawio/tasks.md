@@ -19,7 +19,8 @@
 
 - [x] 4.1 В Chromium проверить скачивание одного .drawio с одной и несколькими страницами. Разобрать скачанный XML, сверить число и порядок страниц с предпросмотром, наличие объектов и связей.
 - [x] 4.2 Открыть скачанный многостраничный образец в draw.io. Сверить с предпросмотром фигуры, маршруты, подписи, комментарии и соединители. Переместить блок и изменить его подпись, проверив привязку линий.
-- [x] 4.3 Прогнать `yarn openspec validate export-flowchart-drawio --strict`, `yarn lint`, `yarn typecheck`, `yarn test`, `yarn coverage`, `yarn format:check`, `yarn deps`, `yarn build` и `yarn e2e`.
+- [x] 4.3 Устранить отмеченное CodeQL регулярное выражение из диагностики Python. Пройти существующие тесты синтаксиса и проверить, что двоеточие внутри строки или комментария не скрывает пропущенное двоеточие заголовка в LF и CRLF.
+- [x] 4.4 Прогнать `yarn openspec validate export-flowchart-drawio --strict`, `yarn lint`, `yarn typecheck`, `yarn test`, `yarn coverage`, `yarn format:check`, `yarn deps`, `yarn build` и `yarn e2e`.
 
 ## Workflow follow-up
 
