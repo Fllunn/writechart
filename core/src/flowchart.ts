@@ -54,7 +54,7 @@ export function prepareFlowchart(
 ): PreparedFlowchart {
   const structure =
     options.language === "pascal"
-      ? convertPascal(root)
+      ? convertPascal(root, { comments: options.comments === true })
       : convertPython(root, { comments: options.comments === true });
   if (!structure.ok) return { pages: null, warnings: [], errors: structure.errors };
   if (options.splitSheets !== true) {

@@ -66,6 +66,54 @@ test.describe("схема на главной", () => {
     await expect(page.getByRole("list", { name: "Ошибки" })).toBeHidden();
   });
 
+  test("расширенные конструкции Pascal и общая настройка выносных комментариев", async ({
+    page,
+  }) => {
+    const language = page.getByRole("combobox", { name: "Язык" });
+    const code = page.getByRole("textbox", { name: "Код программы" });
+    const chart = page.getByRole("figure", { name: "Блок-схема" });
+    const comments = page.getByRole("checkbox", { name: "Показывать комментарии" });
+    await language.selectOption("pascal");
+    await page.getByRole("checkbox", { name: "Разбивать на листы" }).uncheck();
+    await code.fill(`program Demo;
+var i, n, s: Integer;
+procedure Reset;
+begin s := 0 end;
+function Score: Integer;
+begin Score := s end;
+begin
+  {Начальное значение Pascal}
+  Reset;
+  for i := 1 to 3 do s := s + i;
+  for i := 3 downto 1 do s := s - i;
+  repeat ReadLn(n); s := s + n until n = 0;
+  case Score() of
+    0, 2: WriteLn(71);
+    3..5: WriteLn(72);
+    else WriteLn(73)
+  end
+end.`);
+    await expect(chart.getByText("i от 1 до 3", { exact: true })).toBeVisible();
+    await expect(chart.getByText("i от 3 вниз до 1", { exact: true })).toBeVisible();
+    await expect(chart.getByText("n = 0", { exact: true })).toBeVisible();
+    await expect(chart.getByText("Вывод: 73", { exact: true })).toBeVisible();
+    await expect(chart.getByText("procedure Reset", { exact: true })).toBeVisible();
+    await expect(chart.getByText("function Score: Integer", { exact: true })).toBeVisible();
+    await expect(chart.getByText("Конец", { exact: true })).toHaveCount(3);
+    await expect(page.getByRole("list", { name: "Ошибки" })).toBeHidden();
+    await expect(page.getByRole("list", { name: "Предупреждения" })).toBeHidden();
+    await expect(comments).not.toBeChecked();
+    await expect(chart.getByText("Начальное значение Pascal")).toBeHidden();
+    await comments.check();
+    await expect(chart.getByText("Начальное значение Pascal")).toBeVisible();
+    await language.selectOption("python");
+    await expect(comments).toBeChecked();
+    await language.selectOption("pascal");
+    await expect(chart.getByText("Начальное значение Pascal")).toBeVisible();
+    await comments.uncheck();
+    await expect(chart.getByText("Начальное значение Pascal")).toBeHidden();
+  });
+
   test("пустое тело if оставляет последнюю удачную схему", async ({ page }) => {
     const code = page.getByRole("textbox", { name: "Код программы" });
     const chart = page.getByRole("figure", { name: "Блок-схема" });
