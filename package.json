@@ -18,8 +18,9 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test test:scripts",
     "test:scripts": "vitest run --root scripts",
-    "coverage": "vitest run --config vitest.coverage.config.mts --coverage && node scripts/coverage-summary.mjs",
-    "coverage:detail": "COVERAGE_DETAIL=1 vitest run --config vitest.coverage.config.mts --coverage",
+    "test:perf": "vitest run --config vitest.coverage.config.mts .perf.test",
+    "coverage": "vitest run --config vitest.coverage.config.mts --coverage --exclude \"**/*.perf.test.ts\" && node scripts/coverage-summary.mjs",
+    "coverage:detail": "COVERAGE_DETAIL=1 vitest run --config vitest.coverage.config.mts --coverage --exclude \"**/*.perf.test.ts\"",
     "e2e": "turbo run e2e"
   },
   "devDependencies": {
