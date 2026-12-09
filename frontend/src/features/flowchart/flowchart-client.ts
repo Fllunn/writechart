@@ -21,6 +21,7 @@ type Outcome =
   | {
       readonly kind: "result";
       readonly preview: FlowchartBuildResponse;
+      readonly splitSheets: boolean;
       readonly drawing: ReadyDrawing | null;
     }
   | { readonly kind: "failure"; readonly message: string }
@@ -148,7 +149,12 @@ export class FlowchartClient {
         ? { request, revision }
         : null;
     this.#drawing = drawing;
-    this.#onOutcome({ kind: "result", preview: response, drawing });
+    this.#onOutcome({
+      kind: "result",
+      preview: response,
+      splitSheets: request.splitSheets,
+      drawing,
+    });
     this.#flush();
   }
 
