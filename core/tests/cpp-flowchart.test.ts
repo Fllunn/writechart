@@ -25,33 +25,6 @@ test("строки C++ экранируются в SVG", async () => {
   expect(result.sheets?.[0]?.svg).toContain("&lt;rect&gt;&amp;");
 });
 
-const sum = `#include <iostream>
-int main() {
-  int n;
-  std::cin >> n;
-  int sum = 0;
-  for (int i = 0; i < n; ++i) {
-    if (i % 2 == 0) sum += i;
-  }
-  std::cout << sum;
-  return 0;
-}`;
-
-test("учебная программа C++ проходит ГОСТ-проверку и даёт эталонный SVG", async () => {
-  const root = await parseCpp(sum);
-  const converted = convertCpp(root);
-  if (!converted.ok) throw new Error(JSON.stringify(converted.errors));
-  expect(converted.warnings).toEqual([]);
-  expect(gostCheck(layoutParts(converted.program).whole)).toEqual([]);
-
-  const result = flowchart(root, { language: "cpp" });
-  expect(result.errors).toEqual([]);
-  expect(result.warnings).toEqual([]);
-  await expect(`${result.sheets?.[0]?.svg ?? ""}\n`).toMatchFileSnapshot(
-    "./__snapshots__/cpp-sum.svg",
-  );
-});
-
 test("длинная схема C++ возвращается на листах с согласованными размерами и соединителями", async () => {
   const root = await parseCpp(`int main() {
     int x = 0;

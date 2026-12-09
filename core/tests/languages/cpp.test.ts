@@ -175,3 +175,59 @@ int main() {
     warnings: [{ line: 3 }, { line: 6 }, { line: 7 }],
   });
 });
+
+test("конструкции вне учебного подмножества дают заглушки и предупреждения", async () => {
+  const result = convertCpp(
+    await parseCpp(`#define SQR(x) ((x) * (x))
+template <typename T> T twice(T x) { return x + x; }
+int main() {
+  do { x++; } while (x < 3);
+  try { x = 1; } catch (...) { x = 2; }
+  goto done;
+  cout << x;
+}`),
+  );
+  expect(result).toMatchObject({
+    ok: true,
+    program: {
+      body: [
+        { kind: "unsupported", keyword: "do" },
+        { kind: "unsupported", keyword: "try" },
+        { kind: "unsupported", keyword: "goto" },
+        { kind: "output" },
+      ],
+    },
+    warnings: [
+      { message: "Строка 1: #define пока не поддерживается" },
+      { message: "Строка 2: template пока не поддерживается" },
+      { message: "Строка 4: do пока не поддерживается" },
+      { message: "Строка 5: try пока не поддерживается" },
+      { message: "Строка 6: goto пока не поддерживается" },
+    ],
+  });
+});
+
+test("endl не попадает в блок вывода", async () => {
+  const { body } = await program(`int main() {
+    cout << x << endl;
+    std::cout << "Итог: " << x << std::endl;
+    cout << endl;
+  }`);
+  expect(body).toMatchObject([
+    { kind: "output", text: joinText("Вывод x") },
+    { kind: "output", text: joinText('Вывод "Итог: ", x') },
+    { kind: "output", text: joinText("Вывод") },
+  ]);
+});
+
+test("вызов функции внутри операнда делает формулу предопределённым процессом", async () => {
+  const { body } = await program(`int square(int v) { return v * v; }
+int main() {
+  y = abs(square(x)) + 1;
+  z = abs(x) + 1;
+}`);
+  expect(body).toMatchObject([
+    { kind: "predefined", text: joinText("y = abs(square(x)) + 1") },
+    { kind: "process", text: joinText("z = abs(x) + 1") },
+  ]);
+});

@@ -1,16 +1,19 @@
 import { describe, expect, test } from "vitest";
 import type { Comment, Drawing, FlowLine, Shape } from "../../src/drawing.ts";
 import { gostCheck, type GostRule } from "../../src/gost/gost-check.ts";
+import { convertCpp } from "../../src/languages/cpp.ts";
 import { convertPython } from "../../src/languages/python.ts";
 import { checkSheets } from "../../src/gost/sheets-check.ts";
 import { layout, layoutParts } from "../../src/layout/layout.ts";
 import { splitSheets } from "../../src/sheets/sheets.ts";
 import {
   commentExamples,
+  cppExamples,
   labExamples,
   scenarioExamples,
   sheetExamples,
 } from "../test-support/examples.ts";
+import { parseCpp } from "../test-support/parse-cpp.ts";
 import { parsePython } from "../test-support/parse-python.ts";
 
 async function drawingOf(code: string): Promise<Drawing> {
@@ -24,6 +27,14 @@ const rules = (drawing: Drawing): GostRule[] => [...new Set(gostCheck(drawing).m
 describe("на всех примерах — ноль нарушений", () => {
   test.each(Object.entries({ ...scenarioExamples, ...labExamples }))("%s", async (_name, code) => {
     expect(gostCheck(await drawingOf(code))).toEqual([]);
+  });
+});
+
+describe("на примерах C++ — ноль нарушений", () => {
+  test.each(Object.entries(cppExamples))("%s", async (_name, code) => {
+    const result = convertCpp(await parseCpp(code));
+    if (!result.ok) throw new Error(result.errors.map((e) => e.message).join("\n"));
+    expect(gostCheck(layout(result.program))).toEqual([]);
   });
 });
 
