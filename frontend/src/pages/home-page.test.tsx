@@ -75,9 +75,9 @@ test("переключение языка сохраняет оба чернов
   expect(python.terminated).toBe(true);
   expect(worker().init?.language).toBe("pascal");
   expect(code).toHaveValue(pascalSampleCode);
-  expect(checkbox()).toBeDisabled();
+  expect(checkbox()).toBeEnabled();
   expect(screen.queryByRole("combobox", { name: "Загрузить шаблон" })).toBeNull();
-  expect(checkbox()).not.toBeChecked();
+  expect(checkbox()).toBeChecked();
   expect(screen.queryByText("схема Python")).toBeNull();
   act(() =>
     oldReply?.({
@@ -87,7 +87,7 @@ test("переключение языка сохраняет оба чернов
   expect(screen.queryByText("опоздавшая схема")).toBeNull();
 
   ready();
-  expect(worker().requests.at(-1)?.comments).toBe(false);
+  expect(worker().requests.at(-1)?.comments).toBe(true);
   reply();
   const pascal = "begin writeln(17) end.";
   fireEvent.change(code, { target: { value: pascal } });
@@ -170,6 +170,22 @@ describe("шаблоны схем", () => {
 });
 
 describe("галочка «Показывать комментарии»", () => {
+  test("отключение комментариев в Pascal применяется и к Python", () => {
+    localStorage.setItem(showCommentsKey, "true");
+    render(<HomePage />);
+    const language = screen.getByRole("combobox", { name: "Язык" });
+    fireEvent.change(language, { target: { value: "pascal" } });
+    ready();
+    reply();
+    fireEvent.click(checkbox());
+    expect(checkbox()).not.toBeChecked();
+    expect(worker().requests.at(-1)?.comments).toBe(false);
+    fireEvent.change(language, { target: { value: "python" } });
+    ready();
+    expect(checkbox()).not.toBeChecked();
+    expect(worker().requests.at(-1)?.comments).toBe(false);
+  });
+
   test("при первом открытии снята, схема строится без комментариев", () => {
     render(<HomePage />);
     ready();

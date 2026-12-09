@@ -5,7 +5,8 @@ import { attachBlockComment, attachConstructComment } from "./comments.ts";
 import type { LayoutContext } from "./context.ts";
 import { ifBox } from "./if-box.ts";
 import { downLabel } from "./labels.ts";
-import { forBox, whileBox } from "./loop-box.ts";
+import { forBox, repeatBox, whileBox } from "./loop-box.ts";
+import { caseBox } from "./case-box.ts";
 import type { AxisWidths, PendingBlock } from "./measure.ts";
 import { axisSteps, ifBranches, isBlock } from "./steps.ts";
 import { columnWidths } from "./symbol-geometry.ts";
@@ -121,12 +122,16 @@ function withBlockComment(
 }
 
 /** Комментарий ромба или шестиугольника — после сборки конструкции. */
-function withConstructComment(context: LayoutContext, box: Box, step: Step): Box {
+function withConstructComment(
+  context: LayoutContext,
+  box: Box,
+  step: Step,
+  target = box.entry,
+): Box {
   const size = context.measure.comment(step);
-  const shape = box.shapes.find(
-    (s) => s.sourceLine === step.line && (s.kind === "decision" || s.kind === "preparation"),
-  );
-  if (size && shape) attachConstructComment(context.options, box, shape, size);
+  if (!size) return box;
+  const shape = box.shapes.find(({ id }) => id === target);
+  if (shape) attachConstructComment(context.options, box, shape, size);
   return box;
 }
 
@@ -141,14 +146,29 @@ function stepBox(context: LayoutContext, step: Step, widths: AxisWidths): Box {
       context.placements.observe(step, down, aside);
       return withConstructComment(context, ifBox(context, step, down, aside, placement), step);
     }
-    case "while": {
+    case "while":
+    case "repeat": {
       const body = column(context, step.body, widths);
+      const decision = context.decision(step);
+      const box =
+        step.kind === "while"
+          ? whileBox(context, step, decision, body)
+          : repeatBox(context, decision, body);
+      return withConstructComment(context, box, step, decision.entry);
+    }
+    case "case":
       return withConstructComment(
         context,
-        whileBox(context, step, context.decision(step), body),
+        caseBox(
+          context.options,
+          step.arms.map((arm) => ({
+            decision: context.decision(arm),
+            body: column(context, arm.body, axisWidths(context, arm.body)),
+          })),
+          column(context, step.otherwise, widths),
+        ),
         step,
       );
-    }
     case "for":
       return withConstructComment(
         context,

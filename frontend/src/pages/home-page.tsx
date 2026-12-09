@@ -24,7 +24,7 @@ export function HomePage() {
     drafts[language],
     {
       language,
-      comments: isPython && showComments,
+      comments: showComments,
       splitSheets,
     },
   );
@@ -56,9 +56,7 @@ export function HomePage() {
               <input
                 type="checkbox"
                 className="size-4 accent-primary"
-                checked={isPython && showComments}
-                disabled={!isPython}
-                aria-describedby={isPython ? undefined : "pascal-comments-hint"}
+                checked={showComments}
                 onChange={(event) => setShowComments(event.target.checked)}
               />
               Показывать комментарии
@@ -73,11 +71,6 @@ export function HomePage() {
               Разбивать на листы
             </label>
           </div>
-          {!isPython && (
-            <p id="pascal-comments-hint" className="text-xs text-muted-foreground">
-              Выносные комментарии пока доступны только для Python.
-            </p>
-          )}
           {isPython && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
               <label className="flex flex-wrap items-center gap-2">

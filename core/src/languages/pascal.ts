@@ -1,20 +1,38 @@
 import { checkCodeLength, limitMessages, limits } from "../limits.ts";
-import type { Diagnostic, Program, Step } from "../structure.ts";
+import type { CaseArm, Diagnostic, ForStep, Program, Step, Subprogram } from "../structure.ts";
 import { joinText, joinWith, type Text } from "../text.ts";
+import {
+  children,
+  lineOf,
+  PascalScope,
+  routineHeader,
+  unsupportedVariable,
+} from "./pascal-bindings.ts";
+import {
+  attachPascalComments,
+  commentTargets,
+  textWithoutComments,
+  type CommentTarget,
+} from "./pascal-comments.ts";
 import type { SyntaxNode } from "./syntax-node.ts";
 
 type PascalResult =
   | { readonly ok: true; readonly program: Program; readonly warnings: readonly Diagnostic[] }
   | { readonly ok: false; readonly errors: readonly Diagnostic[] };
 
-class LimitError extends Error {}
-
-const lineOf = (node: SyntaxNode) => node.startPosition.row + 1;
+class DeclarationError extends Error {
+  readonly line: number;
+  constructor(node: SyntaxNode) {
+    super("раздел программы Pascal пока не поддерживается");
+    this.line = lineOf(node);
+  }
+}
 const at = (line: number, message: string): Diagnostic => ({
   line,
   message: `Строка ${line}: ${message}`,
 });
-const children = (node: SyntaxNode) => node.namedChildren.filter(({ type }) => type !== "comment");
+
+class LimitError extends Error {}
 
 const binaryLabels = new Map([
   ["+", "+"],
@@ -52,8 +70,14 @@ const captionPrecedence = new Map([
   ["mod", 6],
 ]);
 
-function operandText(node: SyntaxNode | null, depth: number, outerPrecedence: number) {
-  const text = expression(node, depth);
+function operandText(
+  node: SyntaxNode | null,
+  depth: number,
+  outerPrecedence: number,
+  scope: PascalScope,
+  allowUnresolvedCalls: boolean,
+) {
+  const text = expression(node, scope, depth, allowUnresolvedCalls);
   const operator = node?.childForFieldName("operator")?.text.toLowerCase();
   if (!text || !operator) return text;
   const precedence =
@@ -61,7 +85,12 @@ function operandText(node: SyntaxNode | null, depth: number, outerPrecedence: nu
   return precedence !== undefined && precedence < outerPrecedence ? joinText("(", text, ")") : text;
 }
 
-function expression(node: SyntaxNode | null | undefined, depth = 0): Text | undefined {
+function expression(
+  node: SyntaxNode | null | undefined,
+  scope: PascalScope,
+  depth = 0,
+  allowUnresolvedCalls = false,
+): Text | undefined {
   if (!node) return undefined;
   if (depth > limits.depth) throw new LimitError(limitMessages.depth);
   switch (node.type) {
@@ -76,8 +105,17 @@ function expression(node: SyntaxNode | null | undefined, depth = 0): Text | unde
       return /^'(?:[^'\r\n]|'')*'$/.test(node.text)
         ? [{ kind: "quoted", text: node.text.slice(1, -1).replaceAll("''", "'") }]
         : undefined;
+    case "exprCall": {
+      const callee = node.childForFieldName("entity");
+      if (callee?.type !== "identifier") return undefined;
+      const routine = scope.lookup(callee.text);
+      return (allowUnresolvedCalls && routine === undefined) ||
+        (routine !== "variable" && routine?.kind === "function")
+        ? callText(node, scope, depth, allowUnresolvedCalls)
+        : undefined;
+    }
     case "exprParens": {
-      const inner = expression(children(node)[0], depth + 1);
+      const inner = expression(children(node)[0], scope, depth + 1, allowUnresolvedCalls);
       return inner && joinText("(", inner, ")");
     }
     case "exprBinary": {
@@ -86,8 +124,20 @@ function expression(node: SyntaxNode | null | undefined, depth = 0): Text | unde
       const operator = binaryLabels.get(token);
       const precedence = captionPrecedence.get(token);
       if (!operator || precedence === undefined) return undefined;
-      const left = operandText(node.childForFieldName("lhs"), depth + 1, precedence);
-      const right = operandText(node.childForFieldName("rhs"), depth + 1, precedence);
+      const left = operandText(
+        node.childForFieldName("lhs"),
+        depth + 1,
+        precedence,
+        scope,
+        allowUnresolvedCalls,
+      );
+      const right = operandText(
+        node.childForFieldName("rhs"),
+        depth + 1,
+        precedence,
+        scope,
+        allowUnresolvedCalls,
+      );
       return left && right ? joinText(left, ` ${operator} `, right) : undefined;
     }
     case "exprUnary": {
@@ -97,6 +147,8 @@ function expression(node: SyntaxNode | null | undefined, depth = 0): Text | unde
         node.childForFieldName("operand"),
         depth + 1,
         token === "not" ? 3 : 7,
+        scope,
+        allowUnresolvedCalls,
       );
       return operator && operand ? joinText(operator, operand) : undefined;
     }
@@ -105,28 +157,70 @@ function expression(node: SyntaxNode | null | undefined, depth = 0): Text | unde
   }
 }
 
-function assignment(node: SyntaxNode): Step | undefined {
+function callText(
+  node: SyntaxNode,
+  scope: PascalScope,
+  depth = 0,
+  allowUnresolvedCalls = false,
+): Text | undefined {
+  const name = node.childForFieldName("entity");
+  if (name?.type !== "identifier") return undefined;
+  const args = node.childForFieldName("args");
+  const values = args
+    ? children(args).map((child) => expression(child, scope, depth + 1, allowUnresolvedCalls))
+    : [];
+  return values.every((value) => value !== undefined)
+    ? joinText(name.text, "(", joinWith(values, ", "), ")")
+    : undefined;
+}
+
+function callsRoutine(node: SyntaxNode | null, scope: PascalScope): boolean {
+  if (!node) return false;
+  const pending = [node];
+  for (let part = pending.pop(); part; part = pending.pop()) {
+    if (part.type === "exprCall") return true;
+    if (part.type === "identifier" && scope.implicitCall(part.text)) return true;
+    for (const child of children(part)) pending.push(child);
+  }
+  return false;
+}
+
+function assignment(node: SyntaxNode, scope: PascalScope): Step | undefined {
   const target = node.childForFieldName("lhs");
   const value = node.childForFieldName("rhs");
   if (target?.type !== "identifier" || node.childForFieldName("operator")?.type !== "kAssign") {
     return undefined;
   }
-  const label = expression(value);
+  const label = expression(value, scope);
   if (!label) return undefined;
   const operator = value?.childForFieldName("operator")?.text;
   const text =
     operator && ["=", "<>", "<", ">", "<=", ">="].includes(operator)
       ? joinText(target.text, " = (", label, ")")
       : joinText(target.text, " = ", label);
-  return { kind: "process", line: lineOf(node), text };
+  return { kind: callsRoutine(value, scope) ? "predefined" : "process", line: lineOf(node), text };
 }
 
-function inputOutput(node: SyntaxNode): Step | undefined {
+function callStatement(node: SyntaxNode, scope: PascalScope): Step | undefined {
   const call = children(node)[0];
   if (!call) return undefined;
   const callee = call.type === "exprCall" ? call.childForFieldName("entity") : call;
   if (callee?.type !== "identifier") return undefined;
-  const name = callee.text.toLowerCase();
+  const binding = scope.lookup(callee.text);
+  if (binding === "variable") return undefined;
+  if (binding) {
+    const text = call.type === "exprCall" ? callText(call, scope) : joinText(callee.text);
+    return text && { kind: "predefined", line: lineOf(node), text };
+  }
+  return inputOutput(call, callee.text.toLowerCase(), lineOf(node), scope);
+}
+
+function inputOutput(
+  call: SyntaxNode,
+  name: string,
+  line: number,
+  scope: PascalScope,
+): Step | undefined {
   const input = name === "read" || name === "readln";
   if (!input && name !== "write" && name !== "writeln") return undefined;
   const args = call.childForFieldName("args");
@@ -135,53 +229,19 @@ function inputOutput(node: SyntaxNode): Step | undefined {
   const labels: Text[] = [];
   for (const argument of argumentsList) {
     if (input && argument.type !== "identifier") return undefined;
-    const formatted = expression(argument);
+    const formatted = expression(argument, scope);
     if (!formatted) return undefined;
     labels.push(formatted);
   }
   const label = input ? "Ввод" : "Вывод";
   return {
     kind: input ? "input" : "output",
-    line: lineOf(node),
+    line,
     text:
       labels.length === 0
         ? joinText(label)
         : joinText(label, input ? " " : ": ", joinWith(labels, ", ")),
   };
-}
-
-const scalarTypes = new Set([
-  "boolean",
-  "char",
-  "string",
-  "integer",
-  "shortint",
-  "smallint",
-  "longint",
-  "int64",
-  "byte",
-  "word",
-  "cardinal",
-  "longword",
-  "qword",
-  "real",
-  "single",
-  "double",
-  "extended",
-]);
-
-function unsupportedDeclaration(section: SyntaxNode): SyntaxNode | undefined {
-  const [header, ...declarations] = children(section);
-  if (header?.type !== "kVar" || declarations.length === 0) return section;
-  return declarations.find((node) => {
-    const type = node.childForFieldName("type");
-    return (
-      node.type !== "declVar" ||
-      !type ||
-      !scalarTypes.has(type.text.toLowerCase()) ||
-      children(node).some((child) => child.type !== "identifier" && child.type !== "type")
-    );
-  });
 }
 
 function syntaxErrors(root: SyntaxNode): Diagnostic[] {
@@ -216,26 +276,54 @@ function syntaxErrors(root: SyntaxNode): Diagnostic[] {
 interface Conversion {
   readonly warnings: Diagnostic[];
   blocks: number;
+  scope: PascalScope;
+  readonly subprograms: Subprogram[];
+  readonly targets?: CommentTarget[];
 }
 
 function unsupported(node: SyntaxNode, context: Conversion): Step {
   const line = lineOf(node);
-  const firstLine = node.text.split("\n", 1)[0]?.trim() ?? "";
+  const firstLine = textWithoutComments(node).split("\n", 1)[0]?.trim() ?? "";
   const keyword = firstLine.match(/^\w+/)?.[0]?.toLowerCase() ?? node.type;
   context.warnings.push(at(line, `${keyword} пока не поддерживается`));
   return { kind: "unsupported", line, keyword, firstLine };
+}
+
+function forStep(node: SyntaxNode, depth: number, context: Conversion): ForStep | undefined {
+  const start = node.childForFieldName("start");
+  const target = start?.childForFieldName("lhs");
+  const first = start?.childForFieldName("rhs");
+  const last = node.childForFieldName("end");
+  const direction = children(node).find(({ type }) => type === "kTo" || type === "kDownto");
+  if (target?.type !== "identifier" || !first || !last || !direction) return undefined;
+  // Граница цикла остаётся выражением в подписи, включая вызовы вроде Abs(n).
+  const from = expression(first, context.scope, 0, true);
+  const to = expression(last, context.scope, 0, true);
+  if (!from || !to) return undefined;
+  const descending = direction.type === "kDownto";
+  return {
+    kind: "for",
+    line: lineOf(node),
+    target: target.text,
+    iterable: `${first.text} ${direction.text.toLowerCase()} ${last.text}`,
+    text: joinText(target.text, " от ", from, descending ? " вниз до " : " до ", to),
+    body: statements(node.childForFieldName("body"), depth + 1, context),
+    else: [],
+  };
 }
 
 function step(node: SyntaxNode, depth: number, context: Conversion): Step | undefined {
   const line = lineOf(node);
   switch (node.type) {
     case "assignment":
-      return assignment(node);
+      return assignment(node, context.scope);
     case "statement":
-      return inputOutput(node);
+      return callStatement(node, context.scope);
+    case "for":
+      return forStep(node, depth, context);
     case "if":
     case "ifElse": {
-      const condition = expression(node.childForFieldName("condition"));
+      const condition = expression(node.childForFieldName("condition"), context.scope);
       if (!condition) return undefined;
       return {
         kind: "if",
@@ -245,11 +333,12 @@ function step(node: SyntaxNode, depth: number, context: Conversion): Step | unde
         else: statements(node.childForFieldName("else"), depth + 1, context),
       };
     }
-    case "while": {
-      const condition = expression(node.childForFieldName("condition"));
+    case "while":
+    case "repeat": {
+      const condition = expression(node.childForFieldName("condition"), context.scope);
       return (
         condition && {
-          kind: "while",
+          kind: node.type,
           line,
           condition,
           body: statements(node.childForFieldName("body"), depth + 1, context),
@@ -261,22 +350,144 @@ function step(node: SyntaxNode, depth: number, context: Conversion): Step | unde
   }
 }
 
+function caseConstant(node: SyntaxNode, scope: PascalScope): Text | undefined {
+  if (node.type === "literalString") {
+    const [part, ...rest] = children(node);
+    if (part?.type === "literalChar" && rest.length === 0) return joinText(part.text);
+  }
+  return expression(node, scope);
+}
+
+function caseLabel(node: SyntaxNode, value: Text, scope: PascalScope): Text | undefined {
+  if (node.type !== "range") {
+    const label = caseConstant(node, scope);
+    return label && joinText(value, " = ", label);
+  }
+  const [first, last] = children(node).map((child) => caseConstant(child, scope));
+  return first && last ? joinText(first, " ≤ ", value, " ≤ ", last) : undefined;
+}
+
+function caseSteps(node: SyntaxNode, depth: number, context: Conversion): Step[] | undefined {
+  const parts = children(node);
+  const selector = parts[1];
+  const text = expression(selector, context.scope);
+  if (!selector || !text) return undefined;
+  const line = lineOf(node);
+  const hasCall = callsRoutine(selector, context.scope);
+  const calculate =
+    hasCall ||
+    !["identifier", "literalString", "literalNumber", "kTrue", "kFalse"].includes(selector.type);
+  const value = calculate ? joinText("Значение выбора") : text;
+  const branches = parts.filter(({ type }) => type === "caseCase");
+  const conditions = branches.map((branch) => {
+    const labels = branch.childForFieldName("label");
+    const tests = labels
+      ? children(labels).map((label) => caseLabel(label, value, context.scope))
+      : [];
+    return tests.length && tests.every((test) => test !== undefined)
+      ? joinWith(tests, " ИЛИ ")
+      : undefined;
+  });
+  if (!conditions.length || conditions.some((condition) => condition === undefined))
+    return undefined;
+  const elseIndex = parts.findIndex(({ type }) => type === "kElse");
+  const arms: CaseArm[] = branches.map((branch, index) => ({
+    line: lineOf(branch),
+    condition: conditions[index] ?? [],
+    body: statements(branch.childForFieldName("body"), depth + 1, context),
+  }));
+  const otherwise =
+    elseIndex < 0
+      ? []
+      : parts.slice(elseIndex + 1, -1).flatMap((part) => statements(part, depth + 1, context));
+  countBlocks(context, branches.length - 1 + Number(calculate));
+  const selection: Step = { kind: "case", line, arms, otherwise };
+  return calculate
+    ? [
+        { kind: hasCall ? "predefined" : "process", line, text: joinText(value, " = ", text) },
+        selection,
+      ]
+    : [selection];
+}
+
+const compoundStatements = new Set(["block", "if", "ifElse", "while", "for", "repeat", "case"]);
+
+function countBlocks(context: Conversion, count: number): void {
+  context.blocks += count;
+  if (context.blocks > limits.blocks) throw new LimitError(limitMessages.blocks);
+}
+
 function statements(node: SyntaxNode | null, depth: number, context: Conversion): Step[] {
   if (!node || ["kBegin", "kEnd", "comment", ";"].includes(node.type)) return [];
   if (depth > limits.depth) throw new LimitError(limitMessages.depth);
-  const nested =
-    node.type === "block" || node.type === "if" || node.type === "ifElse" || node.type === "while";
-  if (nested && depth === limits.depth) throw new LimitError(limitMessages.depth);
+  if (compoundStatements.has(node.type) && depth === limits.depth) {
+    throw new LimitError(limitMessages.depth);
+  }
   if (node.type === "block") {
     return children(node).flatMap((child) => statements(child, depth + 1, context));
   }
-  context.blocks += 1;
-  if (context.blocks > limits.blocks) throw new LimitError(limitMessages.blocks);
-  return [step(node, depth, context) ?? unsupported(node, context)];
+  if (node.type === "statements") {
+    return children(node).flatMap((child) => statements(child, depth, context));
+  }
+  countBlocks(context, 1);
+  const steps =
+    node.type === "case"
+      ? (caseSteps(node, depth, context) ?? [unsupported(node, context)])
+      : [step(node, depth, context) ?? unsupported(node, context)];
+  const [first] = steps;
+  if (first && context.targets) context.targets.push(...commentTargets(node, first));
+  return steps;
 }
 
 function failure(message: Diagnostic): PascalResult {
   return { ok: false, errors: [message] };
+}
+
+function blockBody(node: SyntaxNode, context: Conversion, depth = 0): Step[] {
+  return children(node).flatMap((child) => statements(child, depth, context));
+}
+
+function declarations(parts: readonly SyntaxNode[], depth: number, context: Conversion): void {
+  for (const part of parts) {
+    if (part.type === "kProgram" || part.type === "moduleName") continue;
+    if (part.type === "defProc") {
+      subprogram(part, depth + 1, context);
+      continue;
+    }
+    if (part.type !== "declVars") throw new DeclarationError(part);
+    const invalid = unsupportedVariable(part);
+    if (invalid) throw new DeclarationError(invalid);
+    context.scope.declareVariables(children(part));
+  }
+}
+
+function subprogram(node: SyntaxNode, depth: number, context: Conversion): void {
+  if (depth > limits.depth) throw new LimitError(limitMessages.depth);
+  const header = node.childForFieldName("header");
+  const body = node.childForFieldName("body");
+  const parsed = header && routineHeader(header);
+  if (!header || !parsed || body?.type !== "block") throw new DeclarationError(header ?? node);
+  countBlocks(context, 2);
+  const parent = context.scope;
+  parent.declare(parsed.name, parsed.routine);
+  context.scope = new PascalScope(parent, parsed.routine);
+  context.scope.declareVariables(parsed.routine.parameters);
+
+  const index = context.subprograms.length;
+  const parts = children(node);
+  const beforeBody = parts.slice(
+    1,
+    parts.findIndex(({ type }) => type === "block"),
+  );
+  declarations(beforeBody, depth, context);
+  const part = {
+    signature: textWithoutComments(header).trim().replace(/;$/, "").replace(/\s+/g, " "),
+    line: lineOf(node),
+    body: blockBody(body, context, depth),
+  };
+  context.subprograms.splice(index, 0, part);
+  if (context.targets) context.targets.push(...commentTargets(header, part));
+  context.scope = parent;
 }
 
 function firstDirective(root: SyntaxNode): SyntaxNode | undefined {
@@ -291,7 +502,10 @@ function firstDirective(root: SyntaxNode): SyntaxNode | undefined {
 }
 
 /** Дерево учебной программы Pascal → общие шаги алгоритма. */
-export function convertPascal(root: SyntaxNode): PascalResult {
+export function convertPascal(
+  root: SyntaxNode,
+  options: { readonly comments?: boolean } = {},
+): PascalResult {
   const tooLong = checkCodeLength(root.text);
   if (tooLong) return failure({ message: tooLong });
   if (root.hasError) return { ok: false, errors: syntaxErrors(root) };
@@ -305,24 +519,29 @@ export function convertPascal(root: SyntaxNode): PascalResult {
     return failure(at(lineOf(program ?? root), "ожидается программа Pascal с блоком begin … end."));
   }
   const parts = children(program);
-  for (const part of parts) {
-    if (["kProgram", "moduleName", "block", "kEndDot"].includes(part.type)) continue;
-    const declaration = part.type === "declVars" ? unsupportedDeclaration(part) : part;
-    if (declaration) {
-      return failure(at(lineOf(declaration), "раздел программы Pascal пока не поддерживается"));
-    }
-  }
   const body = parts.find(({ type }) => type === "block");
   if (!body) return failure(at(lineOf(program), "ожидается блок begin … end."));
 
-  const context: Conversion = { warnings: [], blocks: 2 };
+  const context: Conversion = {
+    warnings: [],
+    blocks: 2,
+    scope: new PascalScope(),
+    subprograms: [],
+    ...(options.comments ? { targets: [] } : {}),
+  };
   try {
+    declarations(parts.slice(0, parts.indexOf(body)), 0, context);
+    const main = blockBody(body, context);
+    if (context.targets) attachPascalComments(root, context.targets);
     return {
       ok: true,
-      program: { body: children(body).flatMap((node) => statements(node, 0, context)) },
+      program: context.subprograms.length
+        ? { body: main, subprograms: context.subprograms }
+        : { body: main },
       warnings: context.warnings,
     };
   } catch (error) {
+    if (error instanceof DeclarationError) return failure(at(error.line, error.message));
     if (!(error instanceof LimitError)) throw error;
     return failure({ message: error.message });
   }

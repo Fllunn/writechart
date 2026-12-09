@@ -11,6 +11,7 @@ import {
   isBlock,
   type BlockKind,
   type BlockStep,
+  type DecisionStep,
 } from "./steps.ts";
 import { blockHeight, blockWidth, decisionSize, symbolLines, type TextLine } from "./symbols.ts";
 
@@ -32,7 +33,7 @@ export interface AxisWidths {
 
 export class Measurements {
   readonly #options: Pick<LayoutOptions, "style" | "rules">;
-  readonly #lines = new Map<Step, readonly TextLine[]>();
+  readonly #lines = new Map<Step | DecisionStep, readonly TextLine[]>();
   readonly #blocks = new Map<BlockStep, PendingBlock>();
   readonly #comments = new Map<readonly string[], CommentSize>();
   /** Общая высота процессов, данных и терминаторов. */
@@ -62,10 +63,16 @@ export class Measurements {
           const lines = symbolLines(blockKind(step), blockText(step), style, rules);
           this.#lines.set(step, lines);
           maxBlockHeight = Math.max(maxBlockHeight, blockHeight(lines, style, rules));
-        } else if (step.kind === "if" || step.kind === "while") {
-          const lines = symbolLines("decision", step.condition, style, rules);
-          this.#lines.set(step, lines);
-          maxDecisionHeight = Math.max(maxDecisionHeight, decisionSize(lines, style, rules).height);
+        } else {
+          const decisions = step.kind === "case" ? step.arms : "condition" in step ? [step] : [];
+          for (const decision of decisions) {
+            const lines = symbolLines("decision", decision.condition, style, rules);
+            this.#lines.set(decision, lines);
+            maxDecisionHeight = Math.max(
+              maxDecisionHeight,
+              decisionSize(lines, style, rules).height,
+            );
+          }
         }
       }
     }
@@ -75,7 +82,7 @@ export class Measurements {
     this.end = this.#terminator(endLines, "end");
   }
 
-  linesFor(step: Step): readonly TextLine[] {
+  linesFor(step: Step | DecisionStep): readonly TextLine[] {
     const lines = this.#lines.get(step);
     if (!lines) throw new Error("текст шага не подготовлен");
     return lines;

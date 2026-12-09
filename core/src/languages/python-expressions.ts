@@ -1,4 +1,4 @@
-import type { Step } from "../structure.ts";
+import type { InputStep, OutputStep, PredefinedStep, ProcessStep } from "../structure.ts";
 import { joinText, joinWith, type Text } from "../text.ts";
 import { assignment, augmentedAssignment, expression, printArguments } from "./notation.ts";
 import {
@@ -150,7 +150,9 @@ function outputLabel(call: SyntaxNode): Text {
   return args.length ? joinText("Вывод: ", joinWith(args, ", ")) : joinText("Вывод");
 }
 
-function assignmentStep(node: SyntaxNode, bindings: PythonBindings): Step {
+type ExpressionStep = InputStep | OutputStep | PredefinedStep | ProcessStep;
+
+function assignmentStep(node: SyntaxNode, bindings: PythonBindings): ExpressionStep {
   const line = node.startPosition.row + 1;
   const targets = [field(node, "left")];
   let right = node.childForFieldName("right");
@@ -183,7 +185,7 @@ function assignmentStep(node: SyntaxNode, bindings: PythonBindings): Step {
   return { kind: hasSubprogram ? "predefined" : "process", line, text: format(node) };
 }
 
-export function expressionStatement(node: SyntaxNode, bindings: PythonBindings): Step {
+export function expressionStatement(node: SyntaxNode, bindings: PythonBindings): ExpressionStep {
   const line = node.startPosition.row + 1;
   const [inner, ...rest] = operands(node);
   if (!inner || rest.length) return { kind: "process", line, text: expression(node) };
