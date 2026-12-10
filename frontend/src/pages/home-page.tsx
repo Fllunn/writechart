@@ -1,9 +1,10 @@
 // Все наборы Tinos 400 с unicode-range: браузер качает только нужные (латиница, кириллица).
 import "@fontsource/tinos/400.css";
+import type { FlowchartLanguage } from "@writechart/core/flowchart";
 import { useMemo, useState } from "react";
 import { CodeInput } from "@/features/flowchart/code-input";
 import { FlowchartView } from "@/features/flowchart/flowchart-view";
-import { sampleCode, starterTemplates } from "@/features/flowchart/sample-code";
+import { csharpSampleCode, sampleCode, starterTemplates } from "@/features/flowchart/sample-code";
 import { useFlowchart } from "@/features/flowchart/use-flowchart";
 import { useStoredFlag } from "@/features/flowchart/use-stored-flag";
 
@@ -14,11 +15,19 @@ export const showCommentsKey = "writechart:show-comments";
 export const splitSheetsKey = "writechart:split-sheets";
 
 export function HomePage() {
-  const [code, setCode] = useState(sampleCode);
+  const [language, setLanguage] = useState<FlowchartLanguage>("python");
+  const [drafts, setDrafts] = useState<Record<FlowchartLanguage, string>>({
+    python: sampleCode,
+    csharp: csharpSampleCode,
+  });
+  const code = drafts[language];
+  const setCode = (value: string) => setDrafts((previous) => ({ ...previous, [language]: value }));
+  const pythonTools = language === "python";
   const [showComments, setShowComments] = useStoredFlag(showCommentsKey, false);
   const [splitSheets, setSplitSheets] = useStoredFlag(splitSheetsKey, true);
   const { sheets, stale, preparing, errors, warnings } = useFlowchart(code, {
-    comments: showComments,
+    language,
+    comments: pythonTools && showComments,
     splitSheets,
   });
   const errorLines = useMemo(
@@ -34,15 +43,25 @@ export function HomePage() {
           <div className="flex flex-wrap items-center gap-4 text-sm">
             <label className="flex items-center gap-2">
               Язык
-              <select className="rounded-md border bg-background px-2 py-1" defaultValue="python">
+              <select
+                className="rounded-md border bg-background px-2 py-1"
+                value={language}
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  if (value === "python" || value === "csharp") setLanguage(value);
+                }}
+              >
                 <option value="python">Python</option>
+                <option value="csharp">C#</option>
               </select>
             </label>
             <label className="flex items-center gap-2">
               <input
                 type="checkbox"
-                className="size-4 accent-primary"
+                className="size-4 accent-primary disabled:opacity-50"
                 checked={showComments}
+                disabled={!pythonTools}
+                aria-describedby={pythonTools ? undefined : "python-tools-hint"}
                 onChange={(event) => setShowComments(event.target.checked)}
               />
               Показывать комментарии
@@ -61,8 +80,9 @@ export function HomePage() {
             <label className="flex flex-wrap items-center gap-2">
               Загрузить шаблон
               <select
-                aria-describedby="template-replacement-hint"
-                className="rounded-md border bg-background px-2 py-1"
+                aria-describedby={pythonTools ? "template-replacement-hint" : "python-tools-hint"}
+                className="rounded-md border bg-background px-2 py-1 disabled:opacity-50"
+                disabled={!pythonTools}
                 value=""
                 onChange={(event) => {
                   const selectedId = event.currentTarget.value;
@@ -80,9 +100,15 @@ export function HomePage() {
                 ))}
               </select>
             </label>
-            <p id="template-replacement-hint" className="text-xs text-muted-foreground">
-              Выбор шаблона заменит текущий код.
-            </p>
+            {pythonTools ? (
+              <p id="template-replacement-hint" className="text-xs text-muted-foreground">
+                Выбор шаблона заменит текущий код.
+              </p>
+            ) : (
+              <p id="python-tools-hint" className="text-xs text-muted-foreground">
+                Шаблоны и отображение комментариев доступны для Python.
+              </p>
+            )}
           </div>
           <CodeInput
             value={code}
@@ -92,7 +118,7 @@ export function HomePage() {
           />
         </section>
         <section className="flex flex-col gap-2">
-          <FlowchartView sheets={sheets} stale={stale} preparing={preparing} />
+          <FlowchartView key={language} sheets={sheets} stale={stale} preparing={preparing} />
           {errors.length > 0 && (
             <ul aria-label="Ошибки" className="flex flex-col gap-1 text-sm text-destructive">
               {errors.map((error) => (

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { sampleCode, starterTemplates } from "@/features/flowchart/sample-code";
+import type { FlowchartInit, FlowchartMessage } from "@/features/flowchart/flowchart-protocol";
+import { csharpSampleCode, sampleCode, starterTemplates } from "@/features/flowchart/sample-code";
 import { HomePage, showCommentsKey, splitSheetsKey } from "./home-page";
 
 /** Воркер, который запоминает запросы и сразу готов. */
@@ -8,14 +9,23 @@ class FakeWorker {
   static instances: FakeWorker[] = [];
   onmessage: ((event: { data: unknown }) => void) | null = null;
   onerror = null;
+  init: FlowchartInit | undefined;
   requests: { code: string; comments: boolean; splitSheets: boolean }[] = [];
+  terminated = false;
   constructor() {
     FakeWorker.instances.push(this);
   }
-  postMessage(request: { code: string; comments: boolean; splitSheets: boolean }) {
-    this.requests.push(request);
+  postMessage(request: FlowchartMessage) {
+    if (request.type === "init") {
+      this.init = request;
+      return;
+    }
+    const { code, comments, splitSheets } = request;
+    this.requests.push({ code, comments, splitSheets });
   }
-  terminate() {}
+  terminate() {
+    this.terminated = true;
+  }
 }
 
 const worker = () => {
@@ -48,6 +58,65 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   localStorage.clear();
+});
+
+test("C# и Python сохраняют свои черновики и строят предпросмотр заново", () => {
+  localStorage.setItem(showCommentsKey, "true");
+  render(<HomePage />);
+  const language = screen.getByRole("combobox", { name: "Язык" });
+  const template = screen.getByRole("combobox", { name: "Загрузить шаблон" });
+  const code = screen.getByRole("textbox", { name: "Код программы" });
+  expect(language).toHaveValue("python");
+  const pythonWorker = worker();
+  expect(pythonWorker.init?.language).toBe("python");
+  ready();
+  reply();
+  fireEvent.change(code, { target: { value: "x = 17" } });
+  reply([sheet("Схема Python")]);
+  expect(screen.getByText("Схема Python")).toBeVisible();
+
+  fireEvent.change(language, { target: { value: "csharp" } });
+  expect(pythonWorker.terminated).toBe(true);
+  expect(worker().init?.language).toBe("csharp");
+  expect(code).toHaveValue(csharpSampleCode);
+  expect(checkbox()).toBeDisabled();
+  expect(template).toBeDisabled();
+  expect(template).toHaveAccessibleDescription(
+    "Шаблоны и отображение комментариев доступны для Python.",
+  );
+  expect(screen.queryByText("Схема Python")).not.toBeInTheDocument();
+
+  act(() =>
+    pythonWorker.onmessage?.({
+      data: {
+        type: "result",
+        sheets: null,
+        warnings: [],
+        errors: [{ line: 1, message: "Ошибка Python" }],
+      },
+    }),
+  );
+  expect(screen.queryByText("Ошибка Python")).not.toBeInTheDocument();
+  ready();
+  expect(worker().requests.at(-1)).toEqual({
+    code: csharpSampleCode,
+    comments: false,
+    splitSheets: true,
+  });
+  reply();
+  fireEvent.change(code, { target: { value: "int n = 23;" } });
+  reply([sheet("Схема C#")]);
+  expect(screen.getByText("Схема C#")).toBeVisible();
+
+  fireEvent.change(language, { target: { value: "python" } });
+  expect(code).toHaveValue("x = 17");
+  expect(checkbox()).toBeEnabled();
+  expect(checkbox()).toBeChecked();
+  expect(template).toBeEnabled();
+  expect(screen.queryByText("Схема C#")).not.toBeInTheDocument();
+  fireEvent.change(language, { target: { value: "csharp" } });
+  expect(code).toHaveValue("int n = 23;");
+  expect(screen.queryByText("Схема C#")).not.toBeInTheDocument();
 });
 
 describe("шаблоны схем", () => {

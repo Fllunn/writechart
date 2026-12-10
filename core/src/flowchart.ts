@@ -1,4 +1,5 @@
 // Одна функция для фронта: дерево разбора → SVG листов схемы, предупреждения, ошибки.
+import { convertCSharp } from "./languages/csharp.ts";
 import { convertPython } from "./languages/python.ts";
 import type { SyntaxNode } from "./languages/syntax-node.ts";
 import { layout, layoutParts, type LayoutOptions } from "./layout/layout.ts";
@@ -11,9 +12,11 @@ export type { Diagnostic } from "./structure.ts";
 export type { SyntaxNode } from "./languages/syntax-node.ts";
 export { checkCodeLength, limits } from "./limits.ts";
 
+export type FlowchartLanguage = "python" | "csharp";
+
 export interface FlowchartOptions {
-  /** Язык дерева разбора. В этой версии только Python. */
-  readonly language?: "python";
+  /** Язык дерева разбора. По умолчанию Python. */
+  readonly language?: FlowchartLanguage;
   readonly layout?: Partial<LayoutOptions>;
   /** Показывать комментарии `#` из кода. По умолчанию выключено: SVG как без комментариев. */
   readonly comments?: boolean;
@@ -43,7 +46,10 @@ const size = (value: number) => Number(formatNumber(value));
 
 /** Схема по корню дерева разбора. Ошибка в коде или лимит — ошибки и нет листов. */
 export function flowchart(root: SyntaxNode, options: FlowchartOptions = {}): FlowchartResult {
-  const structure = convertPython(root, { comments: options.comments === true });
+  const structure =
+    options.language === "csharp"
+      ? convertCSharp(root)
+      : convertPython(root, { comments: options.comments === true });
   if (!structure.ok) return { sheets: null, warnings: [], errors: structure.errors };
   if (options.splitSheets !== true) {
     const drawing = layout(structure.program, options.layout);

@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { FlowchartResponse } from "./flowchart-protocol";
+import type { FlowchartMessage, FlowchartResponse } from "./flowchart-protocol";
 import { flowchartTimeoutMs, timeoutMessage, useFlowchart } from "./use-flowchart";
 
 /** Лист ответа ядра; размеры в тесте хука не важны. */
@@ -19,9 +19,11 @@ class FakeWorker {
     FakeWorker.instances.push(this);
   }
 
-  postMessage(request: { code: string; comments: boolean; splitSheets: boolean }) {
-    this.sent.push(request.code);
-    this.requests.push(request);
+  postMessage(request: FlowchartMessage) {
+    if (request.type === "init") return;
+    const { code, comments, splitSheets } = request;
+    this.sent.push(code);
+    this.requests.push({ code, comments, splitSheets });
   }
 
   terminate() {

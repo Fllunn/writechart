@@ -1,13 +1,21 @@
 // Сообщения между страницей и воркером схемы.
-import type { FlowchartResult } from "@writechart/core/flowchart";
+import type { FlowchartLanguage, FlowchartResult } from "@writechart/core/flowchart";
+
+export interface FlowchartInit {
+  readonly type: "init";
+  readonly language: FlowchartLanguage;
+}
 
 export interface FlowchartRequest {
+  readonly type: "build";
   readonly code: string;
   /** Рисовать комментарии `#` из кода. */
   readonly comments: boolean;
   /** Разбивать схему на листы для отчёта. */
   readonly splitSheets: boolean;
 }
+
+export type FlowchartMessage = FlowchartInit | FlowchartRequest;
 
 export type FlowchartResponse =
   /** Парсер и грамматика загружены, можно слать код. */

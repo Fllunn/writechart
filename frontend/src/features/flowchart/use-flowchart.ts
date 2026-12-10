@@ -1,6 +1,6 @@
-import type { Diagnostic, FlowchartSheet } from "@writechart/core/flowchart";
-import { useEffect, useRef, useState } from "react";
-import type { FlowchartRequest, FlowchartResponse } from "./flowchart-protocol";
+import type { Diagnostic, FlowchartLanguage, FlowchartSheet } from "@writechart/core/flowchart";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { FlowchartInit, FlowchartRequest, FlowchartResponse } from "./flowchart-protocol";
 
 /** Сколько ждать схему, прежде чем остановить воркер (design: таймаут построения). */
 export const flowchartTimeoutMs = 2000;
@@ -46,8 +46,10 @@ class FlowchartClient {
   #pending: FlowchartRequest | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
   readonly #onOutcome: (outcome: Outcome) => void;
+  readonly #language: FlowchartLanguage;
 
-  constructor(onOutcome: (outcome: Outcome) => void) {
+  constructor(language: FlowchartLanguage, onOutcome: (outcome: Outcome) => void) {
+    this.#language = language;
     this.#onOutcome = onOutcome;
     this.#start();
   }
@@ -70,9 +72,15 @@ class FlowchartClient {
     this.#worker = worker;
     this.#ready = false;
     this.#busy = false;
-    worker.onmessage = (event: MessageEvent<FlowchartResponse>) => this.#receive(event.data);
-    worker.onerror = () =>
-      this.#onOutcome({ kind: "failure", message: "Не удалось запустить построение схемы" });
+    worker.onmessage = (event: MessageEvent<FlowchartResponse>) => {
+      if (this.#worker === worker) this.#receive(event.data);
+    };
+    worker.onerror = () => {
+      if (this.#worker === worker) {
+        this.#onOutcome({ kind: "failure", message: "Не удалось запустить построение схемы" });
+      }
+    };
+    worker.postMessage({ type: "init", language: this.#language } satisfies FlowchartInit);
   }
 
   #receive(response: FlowchartResponse): void {
@@ -110,7 +118,7 @@ class FlowchartClient {
   }
 
   #timeout(): void {
-    this.#worker?.terminate();
+    this.dispose();
     this.#onOutcome({ kind: "failure", message: timeoutMessage });
     // Новый воркер возьмёт код, набранный после зависшего.
     this.#start();
@@ -118,6 +126,7 @@ class FlowchartClient {
 }
 
 export interface FlowchartOptions {
+  readonly language?: FlowchartLanguage;
   /** Рисовать комментарии `#` из кода; по умолчанию нет. */
   readonly comments?: boolean;
   /** Разбивать схему на листы для отчёта; по умолчанию нет. */
@@ -126,29 +135,28 @@ export interface FlowchartOptions {
 
 /** Схема по коду: строится в воркере на каждое изменение кода или параметров, код не покидает браузер. */
 export function useFlowchart(code: string, options: FlowchartOptions = {}): FlowchartState {
+  const language = options.language ?? "python";
+  // При возврате к языку заново строим схему для сохранённого черновика.
+  const parser = useMemo(() => ({ language }), [language]);
   const comments = options.comments === true;
   const splitSheets = options.splitSheets === true;
-  const [state, setState] = useState<FlowchartState>(initialState);
+  const [state, setState] = useState({ parser, preview: initialState });
   const client = useRef<FlowchartClient | null>(null);
 
   useEffect(() => {
-    const instance = new FlowchartClient((outcome) =>
+    const instance = new FlowchartClient(parser.language, (outcome) =>
       setState((previous) => {
-        if (outcome.kind === "failure") {
-          return {
-            sheets: previous.sheets,
-            preparing: false,
-            stale: previous.sheets !== null,
-            errors: [{ message: outcome.message }],
-            warnings: [],
-          };
-        }
+        const priorSheets = previous.parser === parser ? previous.preview.sheets : null;
+        const sheets = outcome.kind === "result" ? outcome.sheets : null;
         return {
-          sheets: outcome.sheets ?? previous.sheets,
-          preparing: false,
-          stale: outcome.sheets === null && previous.sheets !== null,
-          errors: outcome.sheets === null ? outcome.errors : [],
-          warnings: outcome.warnings,
+          parser,
+          preview: {
+            sheets: sheets ?? priorSheets,
+            preparing: false,
+            stale: sheets === null && priorSheets !== null,
+            errors: outcome.kind === "failure" ? [{ message: outcome.message }] : outcome.errors,
+            warnings: outcome.kind === "failure" ? [] : outcome.warnings,
+          },
         };
       }),
     );
@@ -157,11 +165,11 @@ export function useFlowchart(code: string, options: FlowchartOptions = {}): Flow
       instance.dispose();
       client.current = null;
     };
-  }, []);
+  }, [parser]);
 
   useEffect(() => {
-    client.current?.request({ code, comments, splitSheets });
-  }, [code, comments, splitSheets]);
+    client.current?.request({ type: "build", code, comments, splitSheets });
+  }, [parser, code, comments, splitSheets]);
 
-  return state;
+  return state.parser === parser ? state.preview : initialState;
 }
