@@ -18,4 +18,3 @@ Closes #
 
 - [ ] Задачи в `tasks.md` отмечены
 - [ ] `yarn openspec validate <имя>` проходит
-- [ ] CI зелёный

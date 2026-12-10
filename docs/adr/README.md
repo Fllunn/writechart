@@ -12,7 +12,7 @@
 | [0006](0006-node-24.md) | Node.js 24 LTS | принято |
 | [0007](0007-shared-zod.md) | Zod-схемы в shared | принято («пока») |
 | [0008](0008-frontend-libraries.md) | React Router, TanStack Query, Zustand, shadcn/ui | принято («пока») |
-| [0009](0009-testing.md) | Тесты, линтер, форматтер | принято; линтер и форматтер заменены ADR-0012 |
+| [0009](0009-testing.md) | Тесты, линтер, форматтер | принято; линтер и форматтер заменены ADR-0012, минимальное покрытие — ADR-0022 |
 | [0010](0010-git-process.md) | GitHub Flow, merge commit, Conventional Commits | принято; одобрения заменены ADR-0019 |
 | [0011](0011-ai-development.md) | AGENTS.md и OpenSpec | принято; скиллы и MCP дополнены ADR-0013 |
 | [0012](0012-ts7-oxc-tooling.md) | TypeScript 7, Oxlint, oxfmt и knip вместо ESLint и Prettier | принято |
@@ -23,5 +23,8 @@
 | [0017](0017-parser-tree-sitter.md) | Парсер кода — tree-sitter | принято |
 | [0018](0018-flowchart-pipeline.md) | Схема: структура → чертёж → SVG, своя раскладка | принято |
 | [0019](0019-team-process.md) | Командный процесс: Issues, доска, ревью | принято; обязательный approve отменён ADR-0020 |
-| [0020](0020-optional-approval.md) | Approve на PR не обязателен | принято |
+| [0020](0020-optional-approval.md) | Approve на PR не обязателен | принято; для файлов ворот approve владельца — ADR-0023 |
 | [0021](0021-report-page-layout.md) | Укладка схемы в страницу отчёта | принято |
+| [0022](0022-quality-gates.md) | Ворота качества в CI: покрытие, размер, сложность, границы модулей | принято |
+| [0023](0023-tests-and-ci-protection.md) | Защита тестов и CI от обхода: CODEOWNERS и quality-guard | принято |
+| [0024](0024-e2e-playwright-image.md) | E2E в CI в образе Playwright, таймауты задач и замеры времени | принято |

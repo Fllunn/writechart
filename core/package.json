@@ -4,9 +4,11 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./csharp-grammar.wasm": "./grammars/csharp/tree-sitter-c_sharp.wasm",
+    "./drawio": "./src/drawio/render-drawio.ts",
     "./flowchart": "./src/flowchart.ts",
     "./sample-code": "./src/sample-code.ts",
-    "./csharp-grammar.wasm": "./grammars/csharp/tree-sitter-c_sharp.wasm"
+    "./pascal-grammar.wasm": "./grammars/pascal/tree-sitter-pascal.wasm"
   },
   "scripts": {
     "typecheck": "tsc -b",
@@ -16,6 +18,7 @@
     "@fontsource/tinos": "^5.3.0",
     "@types/node": "^24",
     "opentype.js": "^2.0.0",
+    "tree-sitter-cpp": "0.23.4",
     "tree-sitter-python": "^0.25.0",
     "typescript": "~7.0.2",
     "vite": "^8.3.8",

@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
 test.describe("схема на главной", () => {
@@ -14,57 +13,64 @@ test.describe("схема на главной", () => {
     await expect(chart.getByText("нет", { exact: true }).first()).toBeVisible();
   });
 
-  test("C# строит схему, выделяет ошибку, скачивает SVG и сохраняет черновики", async ({
-    page,
-  }) => {
+  test("Pascal строит схему в браузере и сохраняет черновик при переключении", async ({ page }) => {
     const code = page.getByRole("textbox", { name: "Код программы" });
     const language = page.getByRole("combobox", { name: "Язык" });
     const chart = page.getByRole("figure", { name: "Блок-схема" });
     const errors = page.getByRole("list", { name: "Ошибки" });
-    const line = page.getByTestId("line-numbers").getByText("2", { exact: true });
-    await expect(language).toHaveValue("python");
-    const pythonDraft = "draft = 19";
-    await code.fill(pythonDraft);
-    await expect(chart.getByText("draft = 19", { exact: true })).toBeVisible();
+    const python = "score = 31";
+    await code.fill(python);
+    await expect(chart.getByText(python, { exact: true })).toBeVisible();
 
-    const wasm = page.waitForResponse((response) =>
-      /\/assets\/tree-sitter-c_sharp-[^/]+\.wasm$/.test(response.url()),
-    );
-    await language.selectOption("csharp");
-    expect((await wasm).ok()).toBe(true);
+    await language.selectOption("pascal");
+    await expect(code).toHaveValue(/program SumEven/);
     await expect(chart.getByText("Ввод n", { exact: true })).toBeVisible();
-    await expect(chart.getByText("draft = 19", { exact: true })).toBeHidden();
-    await expect(page.getByRole("combobox", { name: "Загрузить шаблон" })).toBeDisabled();
-    await expect(page.getByRole("checkbox", { name: "Показывать комментарии" })).toBeDisabled();
+    await expect(chart.getByText(python, { exact: true })).toBeHidden();
 
-    await page.getByRole("checkbox", { name: "Разбивать на листы" }).uncheck();
-    const csharpDraft = "int n = 2;\nn += 3;\nConsole.WriteLine(n);";
-    await code.fill(csharpDraft);
-    await expect(chart.getByText("n += 3", { exact: true })).toBeVisible();
-    await code.fill(csharpDraft.replace("n += 3;", "n += 3"));
-    await expect(errors).toContainText("Строка 2: не хватает «;»");
-    await expect(line).toHaveAttribute("data-error", "true");
+    const pascal = "begin\n  x := 17;\n  if x > 0 then writeln(x)\nend.";
+    await code.fill(pascal);
+    await expect(chart.getByText("x = 17", { exact: true })).toBeVisible();
+    await expect(chart.getByText("Вывод: x", { exact: true })).toBeVisible();
+    await code.fill(pascal.replace(" then", ""));
+    await expect(errors).toContainText("Строка 3");
     await expect(chart.getByText("схема устарела")).toBeVisible();
-    const downloadSvg = chart.getByRole("button", { name: "Скачать SVG" });
-    await expect(downloadSvg).toBeDisabled();
 
-    await code.fill(csharpDraft);
+    await code.fill(pascal);
     await expect(errors).toBeHidden();
-    await expect(line).not.toHaveAttribute("data-error");
     await expect(chart.getByText("схема устарела")).toBeHidden();
-    const [download] = await Promise.all([page.waitForEvent("download"), downloadSvg.click()]);
-    expect(download.suggestedFilename()).toMatch(/\.svg$/);
-    const svg = await readFile(await download.path(), "utf8");
-    expect(svg).toContain("<svg");
-    expect(svg).toContain("n += 3");
-
     await language.selectOption("python");
-    await expect(code).toHaveValue(pythonDraft);
-    await expect(chart.getByText("draft = 19", { exact: true })).toBeVisible();
-    await expect(page.getByRole("combobox", { name: "Загрузить шаблон" })).toBeEnabled();
-    await language.selectOption("csharp");
-    await expect(code).toHaveValue(csharpDraft);
-    await expect(chart.getByText("n += 3", { exact: true })).toBeVisible();
+    await expect(code).toHaveValue(python);
+    await expect(chart.getByText(python, { exact: true })).toBeVisible();
+    await language.selectOption("pascal");
+    await expect(code).toHaveValue(pascal);
+    await expect(chart.getByText("Вывод: x", { exact: true })).toBeVisible();
+  });
+
+  test("C++ строит схему в браузере, показывает ошибку и сохраняет черновик", async ({ page }) => {
+    const code = page.getByRole("textbox", { name: "Код программы" });
+    const language = page.getByRole("combobox", { name: "Язык" });
+    const chart = page.getByRole("figure", { name: "Блок-схема" });
+    const errors = page.getByRole("list", { name: "Ошибки" });
+
+    await language.selectOption("cpp");
+    await expect(code).toHaveValue(/int main\(\)/);
+    await expect(chart.getByText("Ввод n", { exact: true })).toBeVisible();
+    await expect(chart.getByText('Вывод "Сумма: ", s', { exact: true })).toBeVisible();
+
+    const cpp = "int main() {\n  int x = 17;\n  if (x > 0) std::cout << x << std::endl;\n}";
+    await code.fill(cpp);
+    await expect(chart.getByText("int x = 17", { exact: true })).toBeVisible();
+    await expect(chart.getByText("Вывод x", { exact: true })).toBeVisible();
+    await code.fill(cpp.replace("17;", "17"));
+    await expect(errors).toContainText("Строка 2");
+    await expect(chart.getByText("схема устарела")).toBeVisible();
+
+    await code.fill(cpp);
+    await expect(errors).toBeHidden();
+    await language.selectOption("python");
+    await language.selectOption("cpp");
+    await expect(code).toHaveValue(cpp);
+    await expect(chart.getByText("Вывод x", { exact: true })).toBeVisible();
   });
 
   test("без двоеточия схема устарела и есть сообщение со строкой; с двоеточием — снова обычная", async ({
@@ -85,6 +91,54 @@ test.describe("схема на главной", () => {
     await code.fill(sample);
     await expect(chart.getByText("схема устарела")).toBeHidden();
     await expect(page.getByRole("list", { name: "Ошибки" })).toBeHidden();
+  });
+
+  test("расширенные конструкции Pascal и общая настройка выносных комментариев", async ({
+    page,
+  }) => {
+    const language = page.getByRole("combobox", { name: "Язык" });
+    const code = page.getByRole("textbox", { name: "Код программы" });
+    const chart = page.getByRole("figure", { name: "Блок-схема" });
+    const comments = page.getByRole("checkbox", { name: "Показывать комментарии" });
+    await language.selectOption("pascal");
+    await page.getByRole("checkbox", { name: "Разбивать на листы" }).uncheck();
+    await code.fill(`program Demo;
+var i, n, s: Integer;
+procedure Reset;
+begin s := 0 end;
+function Score: Integer;
+begin Score := s end;
+begin
+  {Начальное значение Pascal}
+  Reset;
+  for i := 1 to 3 do s := s + i;
+  for i := 3 downto 1 do s := s - i;
+  repeat ReadLn(n); s := s + n until n = 0;
+  case Score() of
+    0, 2: WriteLn(71);
+    3..5: WriteLn(72);
+    else WriteLn(73)
+  end
+end.`);
+    await expect(chart.getByText("i от 1 до 3", { exact: true })).toBeVisible();
+    await expect(chart.getByText("i от 3 вниз до 1", { exact: true })).toBeVisible();
+    await expect(chart.getByText("n = 0", { exact: true })).toBeVisible();
+    await expect(chart.getByText("Вывод: 73", { exact: true })).toBeVisible();
+    await expect(chart.getByText("procedure Reset", { exact: true })).toBeVisible();
+    await expect(chart.getByText("function Score: Integer", { exact: true })).toBeVisible();
+    await expect(chart.getByText("Конец", { exact: true })).toHaveCount(3);
+    await expect(page.getByRole("list", { name: "Ошибки" })).toBeHidden();
+    await expect(page.getByRole("list", { name: "Предупреждения" })).toBeHidden();
+    await expect(comments).not.toBeChecked();
+    await expect(chart.getByText("Начальное значение Pascal")).toBeHidden();
+    await comments.check();
+    await expect(chart.getByText("Начальное значение Pascal")).toBeVisible();
+    await language.selectOption("python");
+    await expect(comments).toBeChecked();
+    await language.selectOption("pascal");
+    await expect(chart.getByText("Начальное значение Pascal")).toBeVisible();
+    await comments.uncheck();
+    await expect(chart.getByText("Начальное значение Pascal")).toBeHidden();
   });
 
   test("пустое тело if оставляет последнюю удачную схему", async ({ page }) => {

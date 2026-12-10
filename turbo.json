@@ -21,6 +21,9 @@
       "env": ["DATABASE_URL_TEST"],
       "passThroughEnv": ["PLAYWRIGHT_*"],
       "outputs": []
+    },
+    "//#test:scripts": {
+      "outputs": []
     }
   }
 }

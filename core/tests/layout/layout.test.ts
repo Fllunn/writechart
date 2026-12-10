@@ -6,6 +6,16 @@ import { defaultLayoutOptions, layout, type LayoutOptions } from "../../src/layo
 import { textFits } from "../../src/layout/symbols.ts";
 import { sampleCode } from "../../src/sample-code.ts";
 import { pythonLoopsAndFunctionsExamples } from "../test-support/examples.ts";
+import {
+  exit,
+  exitsOf,
+  last,
+  nextShapes,
+  samePoint,
+  segments,
+  shape,
+  shapeText,
+} from "../test-support/flow-lines.ts";
 import { parsePython } from "../test-support/parse-python.ts";
 
 async function drawingOf(code: string, options?: Partial<LayoutOptions>): Promise<Drawing> {
@@ -14,21 +24,10 @@ async function drawingOf(code: string, options?: Partial<LayoutOptions>): Promis
   return layout(result.program, options);
 }
 
-const shapeText = (shape: Shape) =>
-  shape.lines.map((line) => line.map((part) => part.text).join("")).join(" ");
-
-function shape(drawing: Drawing, text: string): Shape {
-  const found = drawing.shapes.find((s) => shapeText(s) === text);
-  if (!found) throw new Error(`Нет фигуры «${text}»: ${drawing.shapes.map(shapeText).join(" | ")}`);
-  return found;
-}
-
 const centerX = (s: Shape) => s.x + s.width / 2;
 const centerY = (s: Shape) => s.y + s.height / 2;
 const bottom = (s: Shape) => s.y + s.height;
 const right = (s: Shape) => s.x + s.width;
-const exitsOf = (drawing: Drawing, s: Shape) => drawing.lines.filter((line) => line.from === s.id);
-const last = (line: FlowLine): Point => line.points.at(-1) ?? { x: NaN, y: NaN };
 
 type Direction = "down" | "up" | "left" | "right";
 function directions(line: FlowLine): Direction[] {
@@ -40,12 +39,6 @@ function directions(line: FlowLine): Direction[] {
   });
 }
 
-function exit(drawing: Drawing, s: Shape, label: "да" | "нет"): FlowLine {
-  const found = exitsOf(drawing, s).find((line) => line.exit === label);
-  if (!found) throw new Error(`У «${shapeText(s)}» нет выхода «${label}»`);
-  return found;
-}
-
 /** Отрезки пересекаются крест-накрест (касание концами не считается). */
 function crosses(a: [Point, Point], b: [Point, Point]): boolean {
   const [h, v] = a[0].y === a[1].y ? [a, b] : [b, a];
@@ -55,45 +48,9 @@ function crosses(a: [Point, Point], b: [Point, Point]): boolean {
   return v[0].x > x1 && v[0].x < x2 && h[0].y > y1 && h[0].y < y2;
 }
 
-const segments = (line: FlowLine) =>
-  line.points.slice(1).map((point, i): [Point, Point] => [line.points[i] ?? point, point]);
-
 function hasCrossing(drawing: Drawing): boolean {
   const all = drawing.lines.flatMap(segments);
   return all.some((segment, i) => all.slice(i + 1).some((other) => crosses(segment, other)));
-}
-
-const samePoint = (a: Point, b: Point) => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6;
-
-/** Ищет первые фигуры по направлению линий, включая стыки в середине отрезка. */
-function nextShapes(drawing: Drawing, first: FlowLine): string[] {
-  const targets = new Set<string>();
-  const visited = new Set<FlowLine>();
-  const pending = [first];
-  for (let line = pending.pop(); line; line = pending.pop()) {
-    if (visited.has(line)) continue;
-    visited.add(line);
-    if (line.to) {
-      targets.add(line.to);
-      continue;
-    }
-    const end = last(line);
-    for (const candidate of drawing.lines) {
-      if (visited.has(candidate) || samePoint(end, last(candidate))) continue;
-      const joins = segments(candidate).some(([a, b]) => {
-        if (samePoint(end, a)) return true;
-        if (a.x === b.x && Math.abs(end.x - a.x) < 1e-6) {
-          return end.y > Math.min(a.y, b.y) && end.y < Math.max(a.y, b.y);
-        }
-        if (a.y === b.y && Math.abs(end.y - a.y) < 1e-6) {
-          return end.x > Math.min(a.x, b.x) && end.x < Math.max(a.x, b.x);
-        }
-        return false;
-      });
-      if (joins) pending.push(candidate);
-    }
-  }
-  return [...targets];
 }
 
 describe("последовательность", () => {

@@ -1,5 +1,9 @@
-// Одна функция для фронта: дерево разбора → SVG листов схемы, предупреждения, ошибки.
+// Дерево разбора → чертежи листов и SVG, предупреждения, ошибки.
+import type { DrawingPage } from "./drawing.ts";
+import type { ConversionResult } from "./languages/conversion.ts";
+import { convertCpp } from "./languages/cpp.ts";
 import { convertCSharp } from "./languages/csharp.ts";
+import { convertPascal } from "./languages/pascal.ts";
 import { convertPython } from "./languages/python.ts";
 import type { SyntaxNode } from "./languages/syntax-node.ts";
 import { layout, layoutParts, type LayoutOptions } from "./layout/layout.ts";
@@ -12,13 +16,36 @@ export type { Diagnostic } from "./structure.ts";
 export type { SyntaxNode } from "./languages/syntax-node.ts";
 export { checkCodeLength, limits } from "./limits.ts";
 
-export type FlowchartLanguage = "python" | "csharp";
+/** Язык дерева разбора, для которого в ядре есть конвертер. */
+export type FlowchartLanguage = "python" | "pascal" | "cpp" | "csharp";
+
+/**
+ * Дерево разбора → структура выбранного языка. Язык приходит от вызывающего (в воркере — из
+ * сообщения), поэтому выбор — явный `switch`, а не поиск по объекту: незнакомое значение даёт
+ * Python, а не метод `Object.prototype`.
+ */
+function convert(
+  root: SyntaxNode,
+  language: FlowchartLanguage | undefined,
+  comments: boolean,
+): ConversionResult {
+  switch (language) {
+    case "pascal":
+      return convertPascal(root, { comments });
+    case "cpp":
+      return convertCpp(root, { comments });
+    case "csharp":
+      return convertCSharp(root);
+    default:
+      return convertPython(root, { comments });
+  }
+}
 
 export interface FlowchartOptions {
-  /** Язык дерева разбора. По умолчанию Python. */
+  /** Язык переданного дерева разбора. По умолчанию Python. */
   readonly language?: FlowchartLanguage;
   readonly layout?: Partial<LayoutOptions>;
-  /** Показывать комментарии `#` из кода. По умолчанию выключено: SVG как без комментариев. */
+  /** Показывать комментарии из кода. По умолчанию выключено: SVG как без комментариев. */
   readonly comments?: boolean;
   /**
    * Разбивать схему на листы для отчёта (страница 165 × 257 мм, шрифт 2,5–3,5 мм) с соединителями.
@@ -41,34 +68,49 @@ export interface FlowchartResult {
   readonly errors: readonly Diagnostic[];
 }
 
-/** Размер листа с тем же округлением, что `width`/`height` в его SVG: числа и разметка совпадают. */
-const size = (value: number) => Number(formatNumber(value));
+export interface PreparedFlowchart {
+  /** Чертежи листов в порядке предпросмотра, `null` при ошибках. */
+  readonly pages: readonly DrawingPage[] | null;
+  readonly warnings: readonly Diagnostic[];
+  readonly errors: readonly Diagnostic[];
+}
 
-/** Схема по корню дерева разбора. Ошибка в коде или лимит — ошибки и нет листов. */
-export function flowchart(root: SyntaxNode, options: FlowchartOptions = {}): FlowchartResult {
-  const structure =
-    options.language === "csharp"
-      ? convertCSharp(root)
-      : convertPython(root, { comments: options.comments === true });
-  if (!structure.ok) return { sheets: null, warnings: [], errors: structure.errors };
+/** Общая раскладка для предпросмотра и экспорта. */
+export function prepareFlowchart(
+  root: SyntaxNode,
+  options: FlowchartOptions = {},
+): PreparedFlowchart {
+  const structure = convert(root, options.language, options.comments === true);
+  if (!structure.ok) return { pages: null, warnings: [], errors: structure.errors };
   if (options.splitSheets !== true) {
     const drawing = layout(structure.program, options.layout);
     return {
-      sheets: [
-        { svg: renderSvg(drawing), width: size(drawing.width), height: size(drawing.height) },
-      ],
+      pages: [{ drawing, scale: 1 }],
       warnings: structure.warnings,
       errors: [],
     };
   }
   const { sheets, warnings } = splitSheets(layoutParts(structure.program, options.layout));
   return {
-    sheets: sheets.map(({ drawing, scale }) => ({
-      svg: renderSvg(drawing, scale),
-      width: size(drawing.width * scale),
-      height: size(drawing.height * scale),
-    })),
+    pages: sheets,
     warnings: [...structure.warnings, ...warnings],
     errors: [],
   };
+}
+
+/** Размер листа с тем же округлением, что `width`/`height` в его SVG. */
+const size = (value: number) => Number(formatNumber(value));
+
+export function renderFlowchart({ pages, warnings, errors }: PreparedFlowchart): FlowchartResult {
+  const sheets = pages?.map(({ drawing, scale }) => ({
+    svg: renderSvg(drawing, scale),
+    width: size(drawing.width * scale),
+    height: size(drawing.height * scale),
+  }));
+  return { sheets: sheets ?? null, warnings, errors };
+}
+
+/** Схема по корню дерева разбора. Ошибка в коде или лимит — ошибки и нет листов. */
+export function flowchart(root: SyntaxNode, options: FlowchartOptions = {}): FlowchartResult {
+  return renderFlowchart(prepareFlowchart(root, options));
 }

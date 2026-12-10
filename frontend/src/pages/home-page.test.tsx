@@ -1,7 +1,12 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { FlowchartInit, FlowchartMessage } from "@/features/flowchart/flowchart-protocol";
-import { csharpSampleCode, sampleCode, starterTemplates } from "@/features/flowchart/sample-code";
+import {
+  cppSampleCode,
+  pascalSampleCode,
+  sampleCode,
+  starterTemplates,
+} from "@/features/flowchart/sample-code";
 import { HomePage, showCommentsKey, splitSheetsKey } from "./home-page";
 
 /** Воркер, который запоминает запросы и сразу готов. */
@@ -9,8 +14,8 @@ class FakeWorker {
   static instances: FakeWorker[] = [];
   onmessage: ((event: { data: unknown }) => void) | null = null;
   onerror = null;
-  init: FlowchartInit | undefined;
   requests: { code: string; comments: boolean; splitSheets: boolean }[] = [];
+  init: FlowchartInit | undefined;
   terminated = false;
   constructor() {
     FakeWorker.instances.push(this);
@@ -20,8 +25,7 @@ class FakeWorker {
       this.init = request;
       return;
     }
-    const { code, comments, splitSheets } = request;
-    this.requests.push({ code, comments, splitSheets });
+    this.requests.push(request);
   }
   terminate() {
     this.terminated = true;
@@ -60,63 +64,79 @@ afterEach(() => {
   localStorage.clear();
 });
 
-test("C# и Python сохраняют свои черновики и строят предпросмотр заново", () => {
+test("переключение языка сохраняет оба черновика и сбрасывает прежний предпросмотр", () => {
   localStorage.setItem(showCommentsKey, "true");
   render(<HomePage />);
-  const language = screen.getByRole("combobox", { name: "Язык" });
-  const template = screen.getByRole("combobox", { name: "Загрузить шаблон" });
   const code = screen.getByRole("textbox", { name: "Код программы" });
-  expect(language).toHaveValue("python");
-  const pythonWorker = worker();
-  expect(pythonWorker.init?.language).toBe("python");
+  const language = screen.getByRole("combobox", { name: "Язык" });
+  const python = worker();
   ready();
   reply();
-  fireEvent.change(code, { target: { value: "x = 17" } });
-  reply([sheet("Схема Python")]);
-  expect(screen.getByText("Схема Python")).toBeVisible();
+  fireEvent.change(code, { target: { value: "x = 31" } });
+  reply([sheet("схема Python")]);
+  const oldReply = python.onmessage;
 
-  fireEvent.change(language, { target: { value: "csharp" } });
-  expect(pythonWorker.terminated).toBe(true);
-  expect(worker().init?.language).toBe("csharp");
-  expect(code).toHaveValue(csharpSampleCode);
-  expect(checkbox()).toBeDisabled();
-  expect(template).toBeDisabled();
-  expect(template).toHaveAccessibleDescription(
-    "Шаблоны и отображение комментариев доступны для Python.",
-  );
-  expect(screen.queryByText("Схема Python")).not.toBeInTheDocument();
-
+  fireEvent.change(language, { target: { value: "pascal" } });
+  expect(python.terminated).toBe(true);
+  expect(worker().init?.language).toBe("pascal");
+  expect(code).toHaveValue(pascalSampleCode);
+  expect(checkbox()).toBeEnabled();
+  expect(screen.queryByRole("combobox", { name: "Загрузить шаблон" })).toBeNull();
+  expect(checkbox()).toBeChecked();
+  expect(screen.queryByText("схема Python")).toBeNull();
   act(() =>
-    pythonWorker.onmessage?.({
-      data: {
-        type: "result",
-        sheets: null,
-        warnings: [],
-        errors: [{ line: 1, message: "Ошибка Python" }],
-      },
+    oldReply?.({
+      data: { type: "result", sheets: [sheet("опоздавшая схема")], warnings: [], errors: [] },
     }),
   );
-  expect(screen.queryByText("Ошибка Python")).not.toBeInTheDocument();
+  expect(screen.queryByText("опоздавшая схема")).toBeNull();
+
   ready();
-  expect(worker().requests.at(-1)).toEqual({
-    code: csharpSampleCode,
-    comments: false,
-    splitSheets: true,
-  });
+  expect(worker().requests.at(-1)?.comments).toBe(true);
   reply();
-  fireEvent.change(code, { target: { value: "int n = 23;" } });
-  reply([sheet("Схема C#")]);
-  expect(screen.getByText("Схема C#")).toBeVisible();
+  const pascal = "begin writeln(17) end.";
+  fireEvent.change(code, { target: { value: pascal } });
+  reply([sheet("схема Pascal")]);
+  act(() =>
+    oldReply?.({
+      data: { type: "result", sheets: [sheet("опоздавшая схема")], warnings: [], errors: [] },
+    }),
+  );
+  expect(screen.getByText("схема Pascal")).toBeInTheDocument();
 
   fireEvent.change(language, { target: { value: "python" } });
-  expect(code).toHaveValue("x = 17");
-  expect(checkbox()).toBeEnabled();
+  expect(code).toHaveValue("x = 31");
   expect(checkbox()).toBeChecked();
-  expect(template).toBeEnabled();
-  expect(screen.queryByText("Схема C#")).not.toBeInTheDocument();
-  fireEvent.change(language, { target: { value: "csharp" } });
-  expect(code).toHaveValue("int n = 23;");
-  expect(screen.queryByText("Схема C#")).not.toBeInTheDocument();
+  expect(screen.queryByText("схема Pascal")).toBeNull();
+  expect(worker().init?.language).toBe("python");
+
+  fireEvent.change(language, { target: { value: "pascal" } });
+  expect(code).toHaveValue(pascal);
+  expect(screen.queryByText("схема Pascal")).toBeNull();
+});
+
+test("C++ строится в своём воркере со своим черновиком и общей галочкой комментариев", () => {
+  localStorage.setItem(showCommentsKey, "true");
+  render(<HomePage />);
+  const code = screen.getByRole("textbox", { name: "Код программы" });
+  const language = screen.getByRole("combobox", { name: "Язык" });
+  ready();
+  reply();
+
+  fireEvent.change(language, { target: { value: "cpp" } });
+  expect(worker().init?.language).toBe("cpp");
+  expect(code).toHaveValue(cppSampleCode);
+  expect(checkbox()).toBeChecked();
+  expect(screen.queryByRole("combobox", { name: "Загрузить шаблон" })).toBeNull();
+  ready();
+  expect(worker().requests.at(-1)).toMatchObject({ code: cppSampleCode, comments: true });
+
+  const cpp = "int main() { std::cout << 17; }";
+  fireEvent.change(code, { target: { value: cpp } });
+  fireEvent.change(language, { target: { value: "python" } });
+  expect(code).toHaveValue(sampleCode);
+  fireEvent.change(language, { target: { value: "cpp" } });
+  expect(code).toHaveValue(cpp);
 });
 
 describe("шаблоны схем", () => {
@@ -149,6 +169,7 @@ describe("шаблоны схем", () => {
 
     expect(code).toHaveValue(template.code);
     expect(worker().requests.at(-1)).toEqual({
+      type: "build",
       code: template.code,
       comments: true,
       splitSheets: false,
@@ -178,6 +199,22 @@ describe("шаблоны схем", () => {
 });
 
 describe("галочка «Показывать комментарии»", () => {
+  test("отключение комментариев в Pascal применяется и к Python", () => {
+    localStorage.setItem(showCommentsKey, "true");
+    render(<HomePage />);
+    const language = screen.getByRole("combobox", { name: "Язык" });
+    fireEvent.change(language, { target: { value: "pascal" } });
+    ready();
+    reply();
+    fireEvent.click(checkbox());
+    expect(checkbox()).not.toBeChecked();
+    expect(worker().requests.at(-1)?.comments).toBe(false);
+    fireEvent.change(language, { target: { value: "python" } });
+    ready();
+    expect(checkbox()).not.toBeChecked();
+    expect(worker().requests.at(-1)?.comments).toBe(false);
+  });
+
   test("при первом открытии снята, схема строится без комментариев", () => {
     render(<HomePage />);
     ready();

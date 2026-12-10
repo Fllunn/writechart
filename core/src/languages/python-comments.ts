@@ -103,7 +103,10 @@ function withComment<T extends Step | Subprogram>(
   return { ...item, comment };
 }
 
-function attachSteps(steps: readonly Step[], byLine: Map<number, readonly string[]>): Step[] {
+function attachSteps<T extends Step>(
+  steps: readonly T[],
+  byLine: Map<number, readonly string[]>,
+): T[] {
   return steps.map((original) => {
     const step = withComment(original, byLine);
     switch (step.kind) {
@@ -128,7 +131,7 @@ function attachSteps(steps: readonly Step[], byLine: Map<number, readonly string
 }
 
 /** Программа с комментариями шагов и подпрограмм. */
-export function attachComments(program: Program, root: SyntaxNode): Program {
+export function attachComments<T extends Step>(program: Program<T>, root: SyntaxNode): Program<T> {
   const byLine = commentsByLine(root);
   if (byLine.size === 0) return program;
   const subprograms = program.subprograms?.map((part) => {

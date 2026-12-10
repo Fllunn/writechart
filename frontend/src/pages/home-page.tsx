@@ -1,10 +1,16 @@
 // Все наборы Tinos 400 с unicode-range: браузер качает только нужные (латиница, кириллица).
 import "@fontsource/tinos/400.css";
-import type { FlowchartLanguage } from "@writechart/core/flowchart";
 import { useMemo, useState } from "react";
 import { CodeInput } from "@/features/flowchart/code-input";
+import type { FlowchartLanguage } from "@/features/flowchart/flowchart-protocol";
 import { FlowchartView } from "@/features/flowchart/flowchart-view";
-import { csharpSampleCode, sampleCode, starterTemplates } from "@/features/flowchart/sample-code";
+import {
+  cppSampleCode,
+  csharpSampleCode,
+  pascalSampleCode,
+  sampleCode,
+  starterTemplates,
+} from "@/features/flowchart/sample-code";
 import { useFlowchart } from "@/features/flowchart/use-flowchart";
 import { useStoredFlag } from "@/features/flowchart/use-stored-flag";
 
@@ -14,20 +20,35 @@ export const showCommentsKey = "writechart:show-comments";
 /** Ключ галочки «Разбивать на листы» в `localStorage`. */
 export const splitSheetsKey = "writechart:split-sheets";
 
+const languages: readonly FlowchartLanguage[] = ["python", "pascal", "cpp", "csharp"];
+
+/** Значение из списка «Язык»; незнакомое — Python. */
+const languageOf = (value: string): FlowchartLanguage =>
+  languages.find((language) => language === value) ?? "python";
+
 export function HomePage() {
   const [language, setLanguage] = useState<FlowchartLanguage>("python");
   const [drafts, setDrafts] = useState<Record<FlowchartLanguage, string>>({
     python: sampleCode,
+    pascal: pascalSampleCode,
+    cpp: cppSampleCode,
     csharp: csharpSampleCode,
   });
-  const code = drafts[language];
-  const setCode = (value: string) => setDrafts((previous) => ({ ...previous, [language]: value }));
-  const pythonTools = language === "python";
   const [showComments, setShowComments] = useStoredFlag(showCommentsKey, false);
   const [splitSheets, setSplitSheets] = useStoredFlag(splitSheetsKey, true);
-  const { sheets, stale, preparing, errors, warnings } = useFlowchart(code, {
+  const isPython = language === "python";
+  const isCSharp = language === "csharp";
+  const {
+    sheets,
+    stale,
+    preparing,
+    errors,
+    warnings,
+    splitSheets: displayedSplit,
+    exportDrawio,
+  } = useFlowchart(drafts[language], {
     language,
-    comments: pythonTools && showComments,
+    comments: !isCSharp && showComments,
     splitSheets,
   });
   const errorLines = useMemo(
@@ -46,12 +67,11 @@ export function HomePage() {
               <select
                 className="rounded-md border bg-background px-2 py-1"
                 value={language}
-                onChange={(event) => {
-                  const value = event.currentTarget.value;
-                  if (value === "python" || value === "csharp") setLanguage(value);
-                }}
+                onChange={({ currentTarget }) => setLanguage(languageOf(currentTarget.value))}
               >
                 <option value="python">Python</option>
+                <option value="pascal">Pascal</option>
+                <option value="cpp">C++</option>
                 <option value="csharp">C#</option>
               </select>
             </label>
@@ -59,9 +79,9 @@ export function HomePage() {
               <input
                 type="checkbox"
                 className="size-4 accent-primary disabled:opacity-50"
+                disabled={isCSharp}
+                aria-describedby={isCSharp ? "csharp-tools-hint" : undefined}
                 checked={showComments}
-                disabled={!pythonTools}
-                aria-describedby={pythonTools ? undefined : "python-tools-hint"}
                 onChange={(event) => setShowComments(event.target.checked)}
               />
               Показывать комментарии
@@ -76,49 +96,60 @@ export function HomePage() {
               Разбивать на листы
             </label>
           </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            <label className="flex flex-wrap items-center gap-2">
-              Загрузить шаблон
-              <select
-                aria-describedby={pythonTools ? "template-replacement-hint" : "python-tools-hint"}
-                className="rounded-md border bg-background px-2 py-1 disabled:opacity-50"
-                disabled={!pythonTools}
-                value=""
-                onChange={(event) => {
-                  const selectedId = event.currentTarget.value;
-                  const template = starterTemplates.find(({ id }) => id === selectedId);
-                  if (template) setCode(template.code);
-                }}
-              >
-                <option value="" disabled>
-                  Выбрать пример
-                </option>
-                {starterTemplates.map(({ id, title }) => (
-                  <option key={id} value={id}>
-                    {title}
+          {(isPython || isCSharp) && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              <label className="flex flex-wrap items-center gap-2">
+                Загрузить шаблон
+                <select
+                  aria-describedby={isCSharp ? "csharp-tools-hint" : "template-replacement-hint"}
+                  className="rounded-md border bg-background px-2 py-1 disabled:opacity-50"
+                  disabled={isCSharp}
+                  value=""
+                  onChange={(event) => {
+                    const selectedId = event.currentTarget.value;
+                    const template = starterTemplates.find(({ id }) => id === selectedId);
+                    if (template) {
+                      setDrafts((previous) => ({ ...previous, python: template.code }));
+                    }
+                  }}
+                >
+                  <option value="" disabled>
+                    Выбрать пример
                   </option>
-                ))}
-              </select>
-            </label>
-            {pythonTools ? (
-              <p id="template-replacement-hint" className="text-xs text-muted-foreground">
-                Выбор шаблона заменит текущий код.
-              </p>
-            ) : (
-              <p id="python-tools-hint" className="text-xs text-muted-foreground">
-                Шаблоны и отображение комментариев доступны для Python.
-              </p>
-            )}
-          </div>
+                  {starterTemplates.map(({ id, title }) => (
+                    <option key={id} value={id}>
+                      {title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {isCSharp ? (
+                <p id="csharp-tools-hint" className="text-xs text-muted-foreground">
+                  Шаблоны и отображение комментариев недоступны для C#.
+                </p>
+              ) : (
+                <p id="template-replacement-hint" className="text-xs text-muted-foreground">
+                  Выбор шаблона заменит текущий код.
+                </p>
+              )}
+            </div>
+          )}
           <CodeInput
-            value={code}
-            onChange={setCode}
+            value={drafts[language]}
+            onChange={(code) => setDrafts((previous) => ({ ...previous, [language]: code }))}
             errorLines={errorLines}
             label="Код программы"
           />
         </section>
         <section className="flex flex-col gap-2">
-          <FlowchartView key={language} sheets={sheets} stale={stale} preparing={preparing} />
+          <FlowchartView
+            key={language}
+            sheets={sheets}
+            stale={stale}
+            preparing={preparing}
+            splitSheets={displayedSplit}
+            exportDrawio={exportDrawio}
+          />
           {errors.length > 0 && (
             <ul aria-label="Ошибки" className="flex flex-col gap-1 text-sm text-destructive">
               {errors.map((error) => (

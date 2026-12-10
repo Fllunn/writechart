@@ -3,13 +3,19 @@ import DOMPurify from "dompurify";
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { FlowchartImageFormat } from "./export/download-sheet";
+import { DrawioExportButton } from "./export/drawio-export-button";
+import { GridPaper } from "./grid-paper";
+import { pageSize } from "./page-grid";
+import type { ExportDrawio } from "./use-flowchart";
 
 interface FlowchartViewProps {
+  readonly splitSheets?: boolean;
   readonly preparing: boolean;
   /** Листы схемы из ядра; `null` — схемы ещё нет. */
   readonly sheets: readonly FlowchartSheet[] | null;
   /** Схема от прежнего кода: в текущем ошибка. */
   readonly stale: boolean;
+  readonly exportDrawio?: ExportDrawio | null;
 }
 
 const sanitize = (svg: string) =>
@@ -25,7 +31,13 @@ const formats = ["svg", "png"] as const;
  * Схема на странице: листы один под другим. SVG ядра проходит DOMPurify — второй слой к белому
  * списку строителя. Все листы в одном масштабе: самый широкий ужимается по области, не крупнее 100 %.
  */
-export function FlowchartView({ sheets, stale, preparing }: FlowchartViewProps) {
+export function FlowchartView({
+  sheets,
+  stale,
+  preparing,
+  splitSheets = true,
+  exportDrawio,
+}: FlowchartViewProps) {
   const [exportingPng, setExportingPng] = useState(false);
   const [exportError, setExportError] = useState("");
   const clean = useMemo(
@@ -33,6 +45,11 @@ export function FlowchartView({ sheets, stale, preparing }: FlowchartViewProps) 
     [sheets],
   );
   const widest = Math.max(0, ...clean.map((sheet) => sheet.width));
+  const pages = useMemo(
+    () => clean.map((sheet) => ({ sheet, page: pageSize(sheet, splitSheets) })),
+    [clean, splitSheets],
+  );
+  const paperWidth = Math.max(0, ...pages.map(({ page }) => page.width));
 
   async function exportSheet(sheet: FlowchartSheet, format: FlowchartImageFormat, number?: number) {
     if (stale || preparing || (format === "png" && exportingPng)) return;
@@ -55,7 +72,7 @@ export function FlowchartView({ sheets, stale, preparing }: FlowchartViewProps) 
   return (
     <figure
       aria-label="Блок-схема"
-      className="relative min-h-80 overflow-auto rounded-md border bg-white p-4"
+      className="relative min-h-80 min-w-0 overflow-auto rounded-md border bg-slate-100 p-4"
     >
       {preparing ? (
         <output className="block text-sm text-muted-foreground">
@@ -67,6 +84,9 @@ export function FlowchartView({ sheets, stale, preparing }: FlowchartViewProps) 
           схема устарела
         </figcaption>
       )}
+      {clean.length > 0 && (
+        <DrawioExportButton prepare={stale || preparing ? null : (exportDrawio ?? null)} />
+      )}
       {exportingPng && (
         <output className="mb-2 block text-sm text-muted-foreground">Подготавливаем PNG…</output>
       )}
@@ -75,51 +95,60 @@ export function FlowchartView({ sheets, stale, preparing }: FlowchartViewProps) 
           {exportError}
         </p>
       )}
-      <div
-        data-testid="flowchart-svg"
-        className={cn("flex flex-col gap-6 transition-opacity", stale && "opacity-40")}
-        // Ширина в мм самого широкого листа: на широкой области листы в размере 100 %.
-        style={{ maxWidth: `${widest}mm` }}
-      >
-        {clean.map((sheet, index) => (
-          <section
-            key={index}
-            aria-label={clean.length > 1 ? `Лист ${index + 1}` : undefined}
-            data-testid="flowchart-sheet"
-            className="flex flex-col gap-1"
-            // Доля ширины самого широкого листа: все листы уменьшаются в одно и то же число раз.
-            style={{ width: `${(sheet.width / widest) * 100}%` }}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              {clean.length > 1 && (
-                <p className="text-sm text-muted-foreground">Лист {index + 1}</p>
-              )}
-              <div className="flex flex-wrap gap-1">
-                {formats.map((format) => {
-                  const label = `Скачать ${format.toUpperCase()}`;
-                  const number = clean.length > 1 ? index + 1 : undefined;
-                  return (
-                    <button
-                      key={format}
-                      type="button"
-                      aria-label={number === undefined ? undefined : `${label}, лист ${number}`}
-                      className="rounded-md border bg-background px-2 py-1 text-xs text-foreground enabled:hover:bg-accent disabled:opacity-50"
-                      disabled={stale || preparing || (format === "png" && exportingPng)}
-                      onClick={() => void exportSheet(sheet, format, number)}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
+      <div className="mx-auto w-full" style={{ maxWidth: `${paperWidth}mm` }}>
+        <div
+          data-testid="flowchart-svg"
+          className={cn(
+            "mx-auto flex flex-col items-center gap-6 transition-opacity",
+            stale && "opacity-40",
+          )}
+          // Рисунки сохраняют относительные размеры внутри общего масштаба бумаги.
+          style={{
+            maxWidth: `${widest}mm`,
+            width: paperWidth ? `${(widest / paperWidth) * 100}%` : undefined,
+          }}
+        >
+          {pages.map(({ sheet, page }, index) => (
+            <section
+              key={index}
+              aria-label={clean.length > 1 ? `Лист ${index + 1}` : undefined}
+              data-testid="flowchart-sheet"
+              className="flex flex-col items-center"
+              // Доля ширины самого широкого листа: все листы уменьшаются в одно и то же число раз.
+              style={{ width: `${(sheet.width / widest) * 100}%` }}
+            >
+              <div
+                className="flex flex-col gap-2"
+                style={{ width: `${(page.width / sheet.width) * 100}%` }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {clean.length > 1 && (
+                    <p className="text-sm text-muted-foreground">Лист {index + 1}</p>
+                  )}
+                  <div className="flex flex-wrap gap-1">
+                    {formats.map((format) => {
+                      const label = `Скачать ${format.toUpperCase()}`;
+                      const number = clean.length > 1 ? index + 1 : undefined;
+                      return (
+                        <button
+                          key={format}
+                          type="button"
+                          aria-label={number === undefined ? undefined : `${label}, лист ${number}`}
+                          className="rounded-md border bg-background px-2 py-1 text-xs text-foreground enabled:hover:bg-accent disabled:opacity-50"
+                          disabled={stale || preparing || (format === "png" && exportingPng)}
+                          onClick={() => void exportSheet(sheet, format, number)}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <GridPaper sheet={sheet} page={page} />
               </div>
-            </div>
-            <div
-              className="[&_svg]:h-auto [&_svg]:w-full"
-              // Очищено DOMPurify выше.
-              dangerouslySetInnerHTML={{ __html: sheet.svg }}
-            />
-          </section>
-        ))}
+            </section>
+          ))}
+        </div>
       </div>
     </figure>
   );

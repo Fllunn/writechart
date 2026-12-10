@@ -11,14 +11,16 @@
   "scripts": {
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "lint": "oxlint --type-aware --deny-warnings",
+    "lint": "oxlint --type-aware --deny-warnings && node scripts/check-imports.mjs",
     "deps": "knip --strict --include unlisted,unresolved",
     "dev": "turbo run dev",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
-    "test": "turbo run test",
-    "coverage": "vitest run --config vitest.coverage.config.mts --coverage && node scripts/coverage-summary.mjs",
-    "coverage:detail": "COVERAGE_DETAIL=1 vitest run --config vitest.coverage.config.mts --coverage",
+    "test": "turbo run test test:scripts",
+    "test:scripts": "vitest run --root scripts",
+    "test:perf": "vitest run --config vitest.coverage.config.mts .perf.test",
+    "coverage": "vitest run --config vitest.coverage.config.mts --coverage --exclude \"**/*.perf.test.ts\" && node scripts/coverage-summary.mjs",
+    "coverage:detail": "COVERAGE_DETAIL=1 vitest run --config vitest.coverage.config.mts --coverage --exclude \"**/*.perf.test.ts\"",
     "e2e": "turbo run e2e"
   },
   "devDependencies": {
@@ -33,6 +35,12 @@
     "vitest": "^5.1.1"
   },
   "dependenciesMeta": {
+    "tree-sitter-c": {
+      "built": false
+    },
+    "tree-sitter-cpp": {
+      "built": false
+    },
     "tree-sitter-python": {
       "built": false
     }

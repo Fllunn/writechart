@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { FlowchartMessage, FlowchartResponse } from "./flowchart-protocol";
+import type { FlowchartInit, FlowchartMessage, FlowchartResponse } from "./flowchart-protocol";
 import { flowchartTimeoutMs, timeoutMessage, useFlowchart } from "./use-flowchart";
 
 /** Лист ответа ядра; размеры в тесте хука не важны. */
@@ -14,16 +14,19 @@ class FakeWorker {
   sent: string[] = [];
   requests: { code: string; comments: boolean; splitSheets: boolean }[] = [];
   terminated = false;
+  init: FlowchartInit | undefined;
 
   constructor() {
     FakeWorker.instances.push(this);
   }
 
   postMessage(request: FlowchartMessage) {
-    if (request.type === "init") return;
-    const { code, comments, splitSheets } = request;
-    this.sent.push(code);
-    this.requests.push({ code, comments, splitSheets });
+    if (request.type === "init") {
+      this.init = request;
+      return;
+    }
+    this.sent.push(request.code);
+    this.requests.push(request);
   }
 
   terminate() {
@@ -58,6 +61,7 @@ describe("useFlowchart", () => {
       initialProps: { code: "a" },
     });
     const worker = lastWorker();
+    expect(worker.init).toEqual({ type: "init", language: "python" });
     expect(result.current.preparing).toBe(true);
     rerender({ code: "b" });
     act(() => {
@@ -153,10 +157,13 @@ describe("useFlowchart", () => {
     });
     const worker = lastWorker();
     worker.reply({ type: "ready" });
-    expect(worker.requests).toEqual([{ code: "x = 1  # c", comments: false, splitSheets: false }]);
+    expect(worker.requests).toEqual([
+      { type: "build", code: "x = 1  # c", comments: false, splitSheets: false },
+    ]);
     worker.reply({ type: "result", sheets: [sheet("<svg>1</svg>")], warnings: [], errors: [] });
     rerender({ comments: true });
     expect(worker.requests.at(-1)).toEqual({
+      type: "build",
       code: "x = 1  # c",
       comments: true,
       splitSheets: false,
@@ -167,7 +174,9 @@ describe("useFlowchart", () => {
     renderHook(() => useFlowchart("a"));
     const worker = lastWorker();
     worker.reply({ type: "ready" });
-    expect(worker.requests).toEqual([{ code: "a", comments: false, splitSheets: false }]);
+    expect(worker.requests).toEqual([
+      { type: "build", code: "a", comments: false, splitSheets: false },
+    ]);
   });
 
   test("смена флага листов перестраивает схему; листы ответа приходят в состояние", () => {

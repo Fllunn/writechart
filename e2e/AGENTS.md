@@ -27,7 +27,9 @@ yarn workspace @writechart/e2e playwright show-report         # HTML-отчёт 
 
 Лог бэка (уровень `warn`) идёт в вывод теста с меткой `[backend]`. Тест `/api/health/ready` упал с 503 — причина там (например, `password authentication failed` или `ECONNREFUSED`).
 
-В CI E2E идёт отдельной задачей `e2e` в `.github/workflows/ci.yml`. При падении HTML-отчёт с trace лежит в артефакте `playwright-report` (14 дней).
+В CI E2E идёт отдельной задачей `e2e` в `.github/workflows/ci.yml`, в контейнере официального образа `mcr.microsoft.com/playwright:v<версия>-noble`: браузер уже в образе, шага установки нет, база — по хосту `postgres` ([ADR-0024](../docs/adr/0024-e2e-playwright-image.md)). При падении HTML-отчёт с trace лежит в артефакте `playwright-report` (14 дней).
+
+Обновление Playwright — одна правка в трёх местах: точная версия `@playwright/test` в `package.json` (без `^`), `yarn.lock` (`yarn install`) и тег образа в `ci.yml`. Расхождение ловит `scripts/playwright-image.test.mjs` в `yarn test`.
 
 ## Правила папки
 

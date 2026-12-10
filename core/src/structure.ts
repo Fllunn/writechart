@@ -43,6 +43,12 @@ export interface WhileStep extends StepBase {
   readonly body: readonly Step[];
 }
 
+export interface RepeatStep extends StepBase {
+  readonly kind: "repeat";
+  readonly condition: Text;
+  readonly body: readonly Step[];
+}
+
 export interface ForStep extends StepBase {
   readonly kind: "for";
   readonly target: string;
@@ -50,6 +56,18 @@ export interface ForStep extends StepBase {
   readonly text: Text;
   readonly body: readonly Step[];
   readonly else: readonly Step[];
+}
+
+export interface CaseArm {
+  readonly line: number;
+  readonly condition: Text;
+  readonly body: readonly Step[];
+}
+
+export interface CaseStep extends StepBase {
+  readonly kind: "case";
+  readonly arms: readonly CaseArm[];
+  readonly otherwise: readonly Step[];
 }
 
 export interface TransferStep extends StepBase {
@@ -75,7 +93,9 @@ export type Step =
   | OutputStep
   | IfStep
   | WhileStep
+  | RepeatStep
   | ForStep
+  | CaseStep
   | TransferStep
   | UnsupportedStep;
 
@@ -84,8 +104,8 @@ export interface Subprogram extends StepBase {
   readonly body: readonly Step[];
 }
 
-export interface Program {
-  readonly body: readonly Step[];
+export interface Program<T extends Step = Step> extends Partial<StepBase> {
+  readonly body: readonly T[];
   readonly subprograms?: readonly Subprogram[];
 }
 

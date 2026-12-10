@@ -144,12 +144,13 @@ frontend: DOMPurify → схема на странице; ошибка — по�
 
 ## 7. CI/CD
 
-GitHub Actions, `.github/workflows/ci.yml`: workflow `CI`, две задачи на `ubuntu-latest`, идут параллельно: `check` и `e2e`.
+GitHub Actions, `.github/workflows/ci.yml`: workflow `CI`, две задачи идут параллельно: `check` на `ubuntu-latest` и `e2e` в контейнере образа Playwright ([ADR-0024](adr/0024-e2e-playwright-image.md)).
 
 - **Когда:** каждый PR в `master` и каждый push в `master` (то есть после слияния). Запуски на `master` наполняют кэш Yarn, которым пользуются все PR.
-- **Шаги `check`:** `corepack enable` → Node из `.nvmrc` с кэшем Yarn → `yarn install --immutable` → `yarn lint`, `yarn format:check`, `yarn deps`, `yarn typecheck`, `yarn test`, `yarn build`.
-- **Шаги `e2e`:** те же до `yarn install --immutable` → `playwright install --with-deps chromium --only-shell` → `yarn e2e`; при падении HTML-отчёт с trace — артефакт `playwright-report` на 14 дней.
-- **База:** сервис `postgres:18` в задачах `check` и `e2e` (`POSTGRES_DB: writechart_test`, порт 5432) и `DATABASE_URL_TEST` на уровне задачи — для тестов бэка в `yarn test` и для бэка в `yarn e2e`.
+- **Шаги `check`:** `corepack enable` → Node из `.nvmrc` с кэшем Yarn → `yarn install --immutable` → `yarn lint`, `yarn format:check`, `yarn deps`, `yarn typecheck`, `yarn coverage` (без замеров времени `*.perf.test.ts`), `yarn test:perf` (замеры отдельно, без покрытия), `yarn test:scripts`, `yarn build`.
+- **Шаги `e2e`:** в контейнере `mcr.microsoft.com/playwright:v<версия>-noble` (Chromium и системные библиотеки уже в образе, тег совпадает с версией Playwright в `yarn.lock` — проверяет `scripts/playwright-image.test.mjs`) `npm uninstall -g yarn && npm install -g corepack` (в образе Yarn 1 и нет corepack), дальше те же шаги до `yarn install --immutable` → `yarn e2e`; при падении HTML-отчёт с trace — артефакт `playwright-report` на 14 дней.
+- **База:** сервис `postgres:18` в задачах `check` и `e2e` (`POSTGRES_DB: writechart_test`) и `DATABASE_URL_TEST` на уровне задачи — для тестов бэка в `yarn test` (`localhost:5432`) и для бэка в `yarn e2e` (из контейнера — `postgres:5432`).
+- **Таймауты:** `check` — 20 минут, `e2e` — 15, `quality-guard` — 25; зависший шаг обрывается, задачу можно перезапустить.
 - **Защита `master`** (настройки GitHub): обязательные проверки `check` и `e2e`, ветка должна быть актуальной перед слиянием.
 
 Деплой — на свой сервер, детали отложены.
