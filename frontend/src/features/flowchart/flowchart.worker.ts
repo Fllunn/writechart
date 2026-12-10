@@ -1,4 +1,5 @@
 // Воркер схемы: разбор tree-sitter и ядро вне главного потока. Код не уходит из браузера.
+import csharpWasmUrl from "@writechart/core/csharp-grammar.wasm?url";
 import { renderDrawio } from "@writechart/core/drawio";
 import {
   checkCodeLength,
@@ -31,6 +32,7 @@ const grammarUrls = {
   python: pythonWasmUrl,
   pascal: pascalWasmUrl,
   cpp: cppWasmUrl,
+  csharp: csharpWasmUrl,
 } satisfies Record<FlowchartLanguage, string>;
 
 async function createParser(language: FlowchartLanguage): Promise<Parser> {

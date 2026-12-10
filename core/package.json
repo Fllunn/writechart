@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./csharp-grammar.wasm": "./grammars/csharp/tree-sitter-c_sharp.wasm",
     "./drawio": "./src/drawio/render-drawio.ts",
     "./flowchart": "./src/flowchart.ts",
     "./sample-code": "./src/sample-code.ts",

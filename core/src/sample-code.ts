@@ -9,6 +9,21 @@ while i <= n:
 print("Сумма чётных:", s)
 `;
 
+/** Пример C#: сумма чётных чисел от 1 до n. */
+export const csharpSampleCode = `using System;
+
+int n = int.Parse(Console.ReadLine());
+int sum = 0;
+int i = 1;
+while (i <= n) {
+    if (i % 2 == 0) {
+        sum += i;
+    }
+    i += 1;
+}
+Console.WriteLine(sum);
+`;
+
 /** Готовые программы для списка шаблонов в редакторе. */
 export const starterTemplates = [
   {

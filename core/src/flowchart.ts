@@ -2,6 +2,7 @@
 import type { DrawingPage } from "./drawing.ts";
 import type { ConversionResult } from "./languages/conversion.ts";
 import { convertCpp } from "./languages/cpp.ts";
+import { convertCSharp } from "./languages/csharp.ts";
 import { convertPascal } from "./languages/pascal.ts";
 import { convertPython } from "./languages/python.ts";
 import type { SyntaxNode } from "./languages/syntax-node.ts";
@@ -16,7 +17,7 @@ export type { SyntaxNode } from "./languages/syntax-node.ts";
 export { checkCodeLength, limits } from "./limits.ts";
 
 /** Язык дерева разбора, для которого в ядре есть конвертер. */
-export type FlowchartLanguage = "python" | "pascal" | "cpp";
+export type FlowchartLanguage = "python" | "pascal" | "cpp" | "csharp";
 
 /**
  * Дерево разбора → структура выбранного языка. Язык приходит от вызывающего (в воркере — из
@@ -33,6 +34,8 @@ function convert(
       return convertPascal(root, { comments });
     case "cpp":
       return convertCpp(root, { comments });
+    case "csharp":
+      return convertCSharp(root);
     default:
       return convertPython(root, { comments });
   }
