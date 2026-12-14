@@ -4,7 +4,7 @@ import { boxAroundShape, type Box } from "./box.ts";
 import { Measurements, type AxisWidths, type PendingBlock } from "./measure.ts";
 import type { LayoutOptions } from "./options.ts";
 import { IfPlacementState } from "./placement.ts";
-import type { DecisionStep } from "./steps.ts";
+import { stepSource, type DecisionStep } from "./steps.ts";
 import { decisionWidth, type SymbolKind } from "./symbol-geometry.ts";
 import type { TextLine } from "./symbols.ts";
 
@@ -73,7 +73,7 @@ export class LayoutContext {
     const height = this.measure.decisionHeight;
     return this.shapeBox("decision", decisionWidth(height), height, this.measure.linesFor(step), {
       dashed: false,
-      sourceLine: step.line,
+      ...stepSource(step),
     });
   }
 }

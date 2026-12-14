@@ -9,6 +9,7 @@ import {
   blockKind,
   blockText,
   isBlock,
+  stepSource,
   type BlockKind,
   type BlockStep,
   type DecisionStep,
@@ -21,7 +22,7 @@ export interface PendingBlock {
   readonly lines: readonly TextLine[];
   readonly height: number;
   readonly width: number;
-  readonly extra: Pick<Shape, "dashed" | "role" | "sourceLine" | "axisId">;
+  readonly extra: Pick<Shape, "dashed" | "role" | "sourceLine" | "sourceRange" | "axisId">;
 }
 
 /** Ширины колонок одной вертикальной оси. */
@@ -110,7 +111,7 @@ export class Measurements {
       lines,
       height: this.blockHeight,
       width: blockWidth(kind, lines, this.blockHeight, style, rules),
-      extra: { dashed: step.kind === "unsupported", sourceLine: step.line },
+      extra: { dashed: step.kind === "unsupported", ...stepSource(step) },
     };
     this.#blocks.set(step, block);
     return block;
