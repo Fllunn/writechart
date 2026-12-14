@@ -16,7 +16,7 @@ import {
   unsupportedStep,
   type ConversionResult,
 } from "./conversion.ts";
-import type { SyntaxNode } from "./syntax-node.ts";
+import { headerRange, rangeOf, type SyntaxNode } from "./syntax-node.ts";
 
 class DeclarationError extends Error {
   readonly line: number;
@@ -296,6 +296,7 @@ function forStep(node: SyntaxNode, depth: number, context: Conversion): ForStep 
   return {
     kind: "for",
     line: lineOf(node),
+    sourceRange: headerRange(node, "kDo", last),
     target: target.text,
     iterable: `${first.text} ${direction.text.toLowerCase()} ${last.text}`,
     text: joinText(target.text, " от ", from, descending ? " вниз до " : " до ", to),
@@ -315,11 +316,13 @@ function step(node: SyntaxNode, depth: number, context: Conversion): Step | unde
       return forStep(node, depth, context);
     case "if":
     case "ifElse": {
-      const condition = expression(node.childForFieldName("condition"), context.scope);
-      if (!condition) return undefined;
+      const conditionNode = node.childForFieldName("condition");
+      const condition = expression(conditionNode, context.scope);
+      if (!conditionNode || !condition) return undefined;
       return {
         kind: "if",
         line,
+        sourceRange: headerRange(node, "kThen", conditionNode),
         condition,
         then: statements(node.childForFieldName("then"), depth + 1, context),
         else: statements(node.childForFieldName("else"), depth + 1, context),
@@ -327,15 +330,20 @@ function step(node: SyntaxNode, depth: number, context: Conversion): Step | unde
     }
     case "while":
     case "repeat": {
-      const condition = expression(node.childForFieldName("condition"), context.scope);
-      return (
-        condition && {
-          kind: node.type,
-          line,
-          condition,
-          body: statements(node.childForFieldName("body"), depth + 1, context),
-        }
-      );
+      const conditionNode = node.childForFieldName("condition");
+      const condition = expression(conditionNode, context.scope);
+      if (!conditionNode || !condition) return undefined;
+      const until = node.children.find((child) => child.type === "kUntil");
+      return {
+        kind: node.type,
+        line,
+        sourceRange:
+          node.type === "repeat"
+            ? rangeOf(until ?? conditionNode, conditionNode)
+            : headerRange(node, "kDo", conditionNode),
+        condition,
+        body: statements(node.childForFieldName("body"), depth + 1, context),
+      };
     }
     default:
       return undefined;
@@ -385,6 +393,7 @@ function caseSteps(node: SyntaxNode, depth: number, context: Conversion): Step[]
   const elseIndex = parts.findIndex(({ type }) => type === "kElse");
   const arms: CaseArm[] = branches.map((branch, index) => ({
     line: lineOf(branch),
+    sourceRange: rangeOf(branch.childForFieldName("label") ?? branch),
     condition: conditions[index] ?? [],
     body: statements(branch.childForFieldName("body"), depth + 1, context),
   }));
@@ -393,10 +402,21 @@ function caseSteps(node: SyntaxNode, depth: number, context: Conversion): Step[]
       ? []
       : parts.slice(elseIndex + 1, -1).flatMap((part) => statements(part, depth + 1, context));
   addBlocks(context, branches.length - 1 + Number(calculate));
-  const selection: Step = { kind: "case", line, arms, otherwise };
+  const selection: Step = {
+    kind: "case",
+    line,
+    sourceRange: headerRange(node, "kOf", selector),
+    arms,
+    otherwise,
+  };
   return calculate
     ? [
-        { kind: hasCall ? "predefined" : "process", line, text: joinText(value, " = ", text) },
+        {
+          kind: hasCall ? "predefined" : "process",
+          line,
+          sourceRange: rangeOf(selector),
+          text: joinText(value, " = ", text),
+        },
         selection,
       ]
     : [selection];
@@ -417,10 +437,13 @@ function statements(node: SyntaxNode | null, depth: number, context: Conversion)
     return children(node).flatMap((child) => statements(child, depth, context));
   }
   addBlocks(context, 1);
-  const steps =
+  const converted =
     node.type === "case"
       ? (caseSteps(node, depth, context) ?? [unsupported(node, context)])
       : [step(node, depth, context) ?? unsupported(node, context)];
+  const steps = converted.map((step) =>
+    step.sourceRange ? step : { ...step, sourceRange: rangeOf(node) },
+  );
   const [first] = steps;
   if (first && context.targets) context.targets.push(...commentTargets(node, first));
   return steps;

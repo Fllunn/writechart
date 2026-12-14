@@ -26,7 +26,7 @@ import {
   unsupportedStep,
   type ConversionResult,
 } from "./conversion.ts";
-import { field, type SyntaxNode } from "./syntax-node.ts";
+import { field, headerRange, rangeOf, type SyntaxNode } from "./syntax-node.ts";
 
 type PythonStep = Exclude<Step, CaseStep | RepeatStep>;
 
@@ -83,7 +83,10 @@ const locationKey = ({ startPosition: { row, column } }: SyntaxNode): string => 
 const isAsync = (node: SyntaxNode) => node.children.some((child) => child.type === "async");
 
 function unsupported(node: SyntaxNode, keyword: string, context: Context): PythonStep {
-  return unsupportedStep(lineOf(node), keyword, firstLine(node), context.warnings);
+  return {
+    ...unsupportedStep(lineOf(node), keyword, firstLine(node), context.warnings),
+    sourceRange: rangeOf(node),
+  };
 }
 
 function countBlocks(context: Context, count = 1): void {
@@ -97,10 +100,12 @@ function ifStatement(node: SyntaxNode, depth: number, context: Context): readonl
   );
   const decision = (clause: SyntaxNode, yes: readonly Step[], no: readonly Step[]): PythonStep => {
     countBlocks(context);
+    const condition = field(clause, "condition");
     return {
       kind: "if",
       line: lineOf(clause),
-      condition: expression(field(clause, "condition")),
+      sourceRange: headerRange(clause, ":", condition),
+      condition: expression(condition),
       then: yes,
       else: no,
     };
@@ -209,6 +214,7 @@ function forStatement(node: SyntaxNode, depth: number, context: Context): ForSte
   return {
     kind: "for",
     line,
+    sourceRange: headerRange(node, ":", iterable),
     target,
     iterable: iterable.text,
     text: numericHeading ?? joinText(`${target} in ${iterable.text}`),
@@ -253,6 +259,7 @@ function statement(
     const transfer: TransferStep = {
       kind: transferKind,
       line: lineOf(node),
+      sourceRange: rangeOf(node),
       targetLine,
       text: value ? expression(value) : [],
     };
@@ -262,17 +269,19 @@ function statement(
   if (definition.type === "function_definition") return unsupported(node, "async def", context);
   switch (node.type) {
     case "expression_statement":
-      return expressionStatement(node, context.bindings);
+      return { ...expressionStatement(node, context.bindings), sourceRange: rangeOf(node) };
     case "for_statement":
       return isAsync(node)
         ? unsupported(node, "async for", context)
         : forStatement(node, depth, context);
     case "while_statement": {
       if (node.childForFieldName("alternative")) return unsupported(node, "while … else", context);
+      const condition = field(node, "condition");
       return {
         kind: "while",
         line: lineOf(node),
-        condition: expression(field(node, "condition")),
+        sourceRange: headerRange(node, ":", condition),
+        condition: expression(condition),
         body: block(field(node, "body"), depth + 1, context),
       };
     }

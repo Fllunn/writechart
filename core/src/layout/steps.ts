@@ -10,10 +10,16 @@ import type {
   WhileStep,
 } from "../structure.ts";
 import { joinText, type Text } from "../text.ts";
+import type { SourceRange } from "../source-range.ts";
 import type { IfPlacement } from "./branch.ts";
 import type { SymbolKind } from "./symbol-geometry.ts";
 
 export type DecisionStep = IfStep | WhileStep | RepeatStep | CaseArm;
+
+export function stepSource(step: { readonly line: number; readonly sourceRange?: SourceRange }) {
+  const { line, sourceRange } = step;
+  return { sourceLine: line, sourceRange: sourceRange ?? { startLine: line, endLine: line } };
+}
 export type LoopStep = ForStep | WhileStep | RepeatStep;
 /** Шаг, который рисуется одним блоком: процесс, данные, подготовка, возврат со значением. */
 export type BlockStep =

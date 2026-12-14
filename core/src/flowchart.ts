@@ -14,6 +14,7 @@ import { renderSvg } from "./svg/render-svg.ts";
 
 export type { Diagnostic } from "./structure.ts";
 export type { SyntaxNode } from "./languages/syntax-node.ts";
+export type { SourceRange } from "./source-range.ts";
 export { checkCodeLength, limits } from "./limits.ts";
 
 /** Язык дерева разбора, для которого в ядре есть конвертер. */

@@ -2,6 +2,7 @@
 import { textWidth } from "./layout/fonts/font-metrics.ts";
 import type { SymbolKind, SymbolRules } from "./layout/symbol-geometry.ts";
 import type { TextLine, TextStyle } from "./layout/symbols.ts";
+import type { SourceRange } from "./source-range.ts";
 
 export interface Point {
   readonly x: number;
@@ -25,6 +26,7 @@ export interface Shape {
   readonly role?: "start" | "end";
   /** Строка кода, с 1. */
   readonly sourceLine?: number;
+  readonly sourceRange?: SourceRange;
 }
 
 export type ExitLabel = "да" | "нет";

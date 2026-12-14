@@ -11,7 +11,7 @@ import {
 } from "./conversion.ts";
 import { collectCppComments } from "./cpp-comments.ts";
 import { expressionStep, sourceText, withoutSemicolon } from "./cpp-expressions.ts";
-import { field, type SyntaxNode } from "./syntax-node.ts";
+import { field, headerRange, rangeOf, type SyntaxNode } from "./syntax-node.ts";
 
 /** Узлы без шага в схеме и без предупреждения: подключения, псевдонимы, комментарии. */
 const ignoredTypes: ReadonlySet<string> = new Set([
@@ -112,6 +112,7 @@ function branchOrLoop(node: SyntaxNode, scope: Scope, context: Conversion): Step
       return {
         kind: "if",
         line,
+        sourceRange: rangeOf(node, field(node, "condition")),
         condition: joinText(sourceText(condition)),
         then: statements(field(node, "consequence"), nested, context),
         else: statements(node.childForFieldName("alternative"), nested, context),
@@ -123,6 +124,7 @@ function branchOrLoop(node: SyntaxNode, scope: Scope, context: Conversion): Step
       return {
         kind: "while",
         line,
+        sourceRange: rangeOf(node, field(node, "condition")),
         condition: joinText(sourceText(condition)),
         body: statements(field(node, "body"), { ...nested, loopLine: line }, context),
       };
@@ -131,9 +133,14 @@ function branchOrLoop(node: SyntaxNode, scope: Scope, context: Conversion): Step
     case "for_statement": {
       const header = forHeader(node);
       if (!header) break;
+      const last =
+        node.childForFieldName("update") ??
+        node.childForFieldName("right") ??
+        field(node, "condition");
       return {
         kind: "for",
         line,
+        sourceRange: headerRange(node, ")", last),
         ...header,
         body: statements(field(node, "body"), { ...nested, loopLine: line }, context),
         else: [],
@@ -202,7 +209,13 @@ function statements(node: SyntaxNode | null, scope: Scope, context: Conversion):
   ) {
     addBlocks(context, 1);
   }
-  return [comment ? { ...step, comment } : step];
+  return [
+    {
+      ...step,
+      sourceRange: step.sourceRange ?? rangeOf(node),
+      ...(comment ? { comment } : {}),
+    },
+  ];
 }
 
 function isPrototype(node: SyntaxNode): boolean {

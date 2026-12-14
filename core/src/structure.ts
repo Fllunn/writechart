@@ -1,10 +1,12 @@
 // Структура программы: дерево шагов алгоритма, не зависит от языка.
 // Текст уже в математической записи.
+import type { SourceRange } from "./source-range.ts";
 import type { Text } from "./text.ts";
 
 interface StepBase {
   /** Строка кода, с 1. */
   readonly line: number;
+  readonly sourceRange?: SourceRange;
   /** Комментарий из кода, по строке текста на строку; есть только при включённых комментариях. */
   readonly comment?: readonly string[];
 }
@@ -60,6 +62,7 @@ export interface ForStep extends StepBase {
 
 export interface CaseArm {
   readonly line: number;
+  readonly sourceRange?: SourceRange;
   readonly condition: Text;
   readonly body: readonly Step[];
 }

@@ -1,5 +1,5 @@
 import { checkCodeLength, limitMessages, limits } from "../limits.ts";
-import type { Diagnostic, Program, Step } from "../structure.ts";
+import type { Diagnostic, Step } from "../structure.ts";
 import { joinText } from "../text.ts";
 import {
   CSharpLimitError,
@@ -9,82 +9,9 @@ import {
   outputText,
   readLine,
 } from "./csharp-expressions.ts";
-import { field, type SyntaxNode } from "./syntax-node.ts";
-
-type CSharpResult =
-  | { readonly ok: true; readonly program: Program; readonly warnings: readonly Diagnostic[] }
-  | { readonly ok: false; readonly errors: readonly Diagnostic[] };
-
-const lineOf = (node: SyntaxNode) => node.startPosition.row + 1;
-const at = (line: number, message: string): Diagnostic => ({
-  line,
-  message: `Строка ${line}: ${message}`,
-});
-
-const statementWithoutSemicolon = new Set([
-  "assignment_expression",
-  "invocation_expression",
-  "postfix_unary_expression",
-  "prefix_unary_expression",
-  "variable_declaration",
-]);
-
-/** После пропуска «;» перед «}» парсер может прочитать тело как инициализатор. */
-function recoveredStatementEnd(node: SyntaxNode): number | undefined {
-  const last = operands(node).at(-1);
-  if (!last) return undefined;
-  const candidate = last.type === "initializer_expression" ? operands(last).at(-1) : last;
-  if (
-    (node.type === "initializer_expression" ||
-      last.type === "initializer_expression" ||
-      node.children.length === 1) &&
-    candidate &&
-    statementWithoutSemicolon.has(candidate.type)
-  ) {
-    return candidate.endPosition.row + 1;
-  }
-  return undefined;
-}
-
-function syntaxErrors(root: SyntaxNode): Diagnostic[] {
-  const byLine = new Map<number, string>();
-  const pending = [root];
-  for (let node = pending.pop(); node; node = pending.pop()) {
-    if (node.isMissing) {
-      byLine.set(lineOf(node), `не хватает «${node.type}»`);
-    } else if (node.type === "ERROR") {
-      const missingSemicolonLine = recoveredStatementEnd(node);
-      if (missingSemicolonLine !== undefined) {
-        byLine.set(missingSemicolonLine, "не хватает «;»");
-      } else if (!byLine.has(lineOf(node))) {
-        byLine.set(lineOf(node), "ошибка в коде C#");
-      }
-    } else if (node.hasError) {
-      const children = node.children;
-      for (const [index, child] of children.entries()) {
-        const previous = children[index - 1];
-        // Без «;» следующий вызов может оказаться частью предыдущего выражения.
-        if (
-          child.type === "ERROR" &&
-          previous &&
-          ["invocation_expression", "member_access_expression"].includes(node.type) &&
-          previous.endPosition.row < child.startPosition.row &&
-          /^\p{ID_Start}[\p{ID_Continue}]*$/u.test(child.text)
-        ) {
-          const end = previous.type === "initializer_expression" && recoveredStatementEnd(previous);
-          byLine.set(end || previous.endPosition.row + 1, "не хватает «;»");
-        } else if (child.hasError || child.isMissing || child.type === "ERROR") {
-          pending.push(child);
-        }
-      }
-    }
-  }
-  return byLine.size > 0
-    ? [...byLine]
-        .sort(([left], [right]) => left - right)
-        .map(([line, message]) => at(line, message))
-    : [{ message: "Ошибка в коде C#" }];
-}
+import { lineDiagnostic as at, lineOf, type ConversionResult } from "./conversion.ts";
+import { syntaxErrors } from "./csharp-diagnostics.ts";
+import { field, headerRange, rangeOf, type SyntaxNode } from "./syntax-node.ts";
 
 function isNamedMain(node: SyntaxNode): boolean {
   return node.type === "method_declaration" && field(node, "name").text === "Main";
@@ -165,6 +92,7 @@ function unsupported(node: SyntaxNode, warnings: Diagnostic[]): Step {
   return {
     kind: "unsupported",
     line,
+    sourceRange: rangeOf(node),
     keyword,
     firstLine: node.text.split("\n", 1)[0]?.trim() ?? "",
   };
@@ -229,7 +157,9 @@ function localSteps(node: SyntaxNode, warnings: Diagnostic[]): Step[] {
     if (name && parts.length === 1) continue;
     const value = parts[1];
     const step = name && value && assignment(declarator, name.text, "=", value);
-    steps.push(step || unsupported(declarator, warnings));
+    steps.push(
+      step ? { ...step, sourceRange: rangeOf(declarator) } : unsupported(declarator, warnings),
+    );
   }
   return steps;
 }
@@ -254,10 +184,20 @@ function convertBody(nodes: readonly SyntaxNode[], warnings: Diagnostic[]): Step
     count(1, node);
     const line = lineOf(node);
     if (node.type === "if_statement" || node.type === "while_statement") {
-      const condition = expression(field(node, "condition"));
+      const conditionNode = field(node, "condition");
+      const condition = expression(conditionNode);
       if (!condition) return [unsupported(node, warnings)];
+      const sourceRange = headerRange(node, ")", conditionNode);
       if (node.type === "while_statement") {
-        return [{ kind: "while", line, condition, body: body(field(node, "body"), depth + 1) }];
+        return [
+          {
+            kind: "while",
+            line,
+            sourceRange,
+            condition,
+            body: body(field(node, "body"), depth + 1),
+          },
+        ];
       }
       const then = body(field(node, "consequence"), depth + 1);
       const alternative = node.childForFieldName("alternative");
@@ -265,6 +205,7 @@ function convertBody(nodes: readonly SyntaxNode[], warnings: Diagnostic[]): Step
         {
           kind: "if",
           line,
+          sourceRange,
           condition,
           then,
           else: alternative ? body(alternative, depth + 1) : [],
@@ -272,7 +213,7 @@ function convertBody(nodes: readonly SyntaxNode[], warnings: Diagnostic[]): Step
       ];
     }
     const step = node.type === "expression_statement" ? expressionStep(node) : undefined;
-    return [step ?? unsupported(node, warnings)];
+    return [step ? { ...step, sourceRange: rangeOf(node) } : unsupported(node, warnings)];
   }
   function statements(source: readonly SyntaxNode[], depth: number): Step[] {
     if (depth > limits.depth) {
@@ -284,7 +225,7 @@ function convertBody(nodes: readonly SyntaxNode[], warnings: Diagnostic[]): Step
   return statements(nodes, 0);
 }
 
-export function convertCSharp(root: SyntaxNode): CSharpResult {
+export function convertCSharp(root: SyntaxNode): ConversionResult {
   const tooLong = checkCodeLength(root.text);
   if (tooLong) return { ok: false, errors: [{ message: tooLong }] };
   if (root.hasError) return { ok: false, errors: syntaxErrors(root) };
