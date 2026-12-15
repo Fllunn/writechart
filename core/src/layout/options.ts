@@ -1,4 +1,5 @@
 // Параметры раскладки и значения по умолчанию (design, решения 19–21).
+import type { FlowchartAppearance } from "../appearance.ts";
 import { arrowOnLeftOrUp, type ArrowRule } from "../drawing.ts";
 import { tinos } from "./fonts/tinos.ts";
 import { symbolRules, type SymbolRules } from "./symbol-geometry.ts";
@@ -22,6 +23,7 @@ export interface LayoutOptions {
   /** Кегль подписей «да»/«нет» относительно основного. */
   readonly labelScale: number;
   readonly arrowRule: ArrowRule;
+  readonly appearance?: FlowchartAppearance;
 }
 
 /** Кегль по умолчанию, мм: ряд шрифтов ЕСКД. Все размеры ниже — от него. */

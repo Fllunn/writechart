@@ -44,15 +44,17 @@ export class Measurements {
   readonly starts: readonly PendingBlock[];
   readonly end: PendingBlock;
 
-  constructor(options: Pick<LayoutOptions, "style" | "rules">, program: Program) {
+  constructor(options: Pick<LayoutOptions, "style" | "rules" | "appearance">, program: Program) {
     this.#options = options;
-    const { style, rules } = options;
+    const { style, rules, appearance } = options;
+    const startLabel = appearance?.startLabel?.trim() || "Начало";
+    const endLabel = appearance?.endLabel?.trim() || "Конец";
     const subprograms = program.subprograms ?? [];
     const startLines = [
-      joinText("Начало"),
-      ...subprograms.map((part) => joinText("Начало", [{ kind: "break" }], part.signature)),
+      joinText(startLabel),
+      ...subprograms.map((part) => joinText(startLabel, [{ kind: "break" }], part.signature)),
     ].map((text) => symbolLines("terminator", text, style, rules));
-    const endLines = symbolLines("terminator", joinText("Конец"), style, rules);
+    const endLines = symbolLines("terminator", joinText(endLabel), style, rules);
     let maxBlockHeight = Math.max(
       ...startLines.map((lines) => blockHeight(lines, style, rules)),
       blockHeight(endLines, style, rules),
