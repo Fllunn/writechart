@@ -6,6 +6,7 @@ import type { FlowchartImageFormat } from "./export/download-sheet";
 import { DrawioExportButton } from "./export/drawio-export-button";
 import { GridPaper } from "./grid-paper";
 import { pageSize } from "./page-grid";
+import type { BlockNavigation } from "./use-block-navigation";
 import type { ExportDrawio } from "./use-flowchart";
 import { ZoomViewport } from "./zoom-viewport";
 
@@ -17,6 +18,8 @@ interface FlowchartViewProps {
   /** Схема от прежнего кода: в текущем ошибка. */
   readonly stale: boolean;
   readonly exportDrawio?: ExportDrawio | null;
+  readonly updating?: boolean;
+  readonly navigation?: BlockNavigation;
 }
 
 const sanitize = (svg: string) =>
@@ -38,6 +41,8 @@ export function FlowchartView({
   preparing,
   splitSheets = true,
   exportDrawio,
+  updating,
+  navigation,
 }: FlowchartViewProps) {
   const [exportingPng, setExportingPng] = useState(false);
   const [exportError, setExportError] = useState("");
@@ -51,9 +56,10 @@ export function FlowchartView({
     [clean, splitSheets],
   );
   const paperWidth = Math.max(0, ...pages.map(({ page }) => page.width));
+  const exportUnavailable = stale || preparing || updating === true;
 
   async function exportSheet(sheet: FlowchartSheet, format: FlowchartImageFormat, number?: number) {
-    if (stale || preparing || (format === "png" && exportingPng)) return;
+    if (exportUnavailable || (format === "png" && exportingPng)) return;
     setExportError("");
     if (format === "png") setExportingPng(true);
     try {
@@ -84,7 +90,7 @@ export function FlowchartView({
                 type="button"
                 aria-label={number === undefined ? undefined : `${label}, лист ${number}`}
                 className="rounded-md border bg-background px-2 py-1 text-xs text-foreground enabled:hover:bg-accent disabled:opacity-50"
-                disabled={stale || preparing || (format === "png" && exportingPng)}
+                disabled={exportUnavailable || (format === "png" && exportingPng)}
                 onClick={() => void exportSheet(sheet, format, number)}
               >
                 {label}
@@ -112,7 +118,7 @@ export function FlowchartView({
         </figcaption>
       )}
       {clean.length > 0 && (
-        <DrawioExportButton prepare={stale || preparing ? null : (exportDrawio ?? null)} />
+        <DrawioExportButton prepare={exportUnavailable ? null : (exportDrawio ?? null)} />
       )}
       {exportingPng && (
         <output className="mb-2 block text-sm text-muted-foreground">Подготавливаем PNG…</output>
@@ -156,7 +162,7 @@ export function FlowchartView({
                 style={{ width: `${(page.width / sheet.width) * 100}%` }}
               >
                 {pages.length > 1 && renderDownloads(sheet, index)}
-                <GridPaper sheet={sheet} page={page} />
+                <GridPaper sheet={sheet} page={page} sheetIndex={index} navigation={navigation} />
               </div>
             </section>
           ))}

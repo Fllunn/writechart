@@ -2,6 +2,7 @@
 import "@fontsource/tinos/400.css";
 import { useMemo, useState } from "react";
 import { CodeInput } from "@/features/flowchart/code-input";
+import { FlowchartAppearancePanel } from "@/features/flowchart/flowchart-appearance-panel";
 import type { FlowchartLanguage } from "@/features/flowchart/flowchart-protocol";
 import { FlowchartView } from "@/features/flowchart/flowchart-view";
 import {
@@ -12,6 +13,8 @@ import {
   starterTemplates,
 } from "@/features/flowchart/sample-code";
 import { useFlowchart } from "@/features/flowchart/use-flowchart";
+import { useFlowchartAppearance } from "@/features/flowchart/use-flowchart-appearance";
+import { useCodeNavigation } from "@/features/flowchart/use-code-navigation";
 import { useStoredFlag } from "@/features/flowchart/use-stored-flag";
 
 /** Ключ галочки «Показывать комментарии» в `localStorage`. */
@@ -36,6 +39,7 @@ export function HomePage() {
   });
   const [showComments, setShowComments] = useStoredFlag(showCommentsKey, false);
   const [splitSheets, setSplitSheets] = useStoredFlag(splitSheetsKey, true);
+  const { settings, update: updateAppearance } = useFlowchartAppearance();
   const isPython = language === "python";
   const isCSharp = language === "csharp";
   const {
@@ -46,11 +50,18 @@ export function HomePage() {
     warnings,
     splitSheets: displayedSplit,
     exportDrawio,
+    updating,
+    sourceBlocks,
   } = useFlowchart(drafts[language], {
     language,
     comments: !isCSharp && showComments,
     splitSheets,
+    appearance: settings.preset === "custom" ? settings.custom : undefined,
   });
+  const { selection, moveCaret, clearSelection, navigation } = useCodeNavigation(
+    language,
+    sourceBlocks,
+  );
   const errorLines = useMemo(
     () => new Set(errors.flatMap((error) => (error.line === undefined ? [] : [error.line]))),
     [errors],
@@ -67,7 +78,10 @@ export function HomePage() {
               <select
                 className="rounded-md border bg-background px-2 py-1"
                 value={language}
-                onChange={({ currentTarget }) => setLanguage(languageOf(currentTarget.value))}
+                onChange={({ currentTarget }) => {
+                  clearSelection();
+                  setLanguage(languageOf(currentTarget.value));
+                }}
               >
                 <option value="python">Python</option>
                 <option value="pascal">Pascal</option>
@@ -109,6 +123,7 @@ export function HomePage() {
                     const selectedId = event.currentTarget.value;
                     const template = starterTemplates.find(({ id }) => id === selectedId);
                     if (template) {
+                      clearSelection();
                       setDrafts((previous) => ({ ...previous, python: template.code }));
                     }
                   }}
@@ -139,9 +154,12 @@ export function HomePage() {
             onChange={(code) => setDrafts((previous) => ({ ...previous, [language]: code }))}
             errorLines={errorLines}
             label="Код программы"
+            selection={selection}
+            onCaretLine={moveCaret}
           />
         </section>
         <section className="flex flex-col gap-2">
+          <FlowchartAppearancePanel settings={settings} onChange={updateAppearance} />
           <FlowchartView
             key={language}
             sheets={sheets}
@@ -149,6 +167,8 @@ export function HomePage() {
             preparing={preparing}
             splitSheets={displayedSplit}
             exportDrawio={exportDrawio}
+            updating={updating}
+            navigation={navigation}
           />
           {errors.length > 0 && (
             <ul aria-label="Ошибки" className="flex flex-col gap-1 text-sm text-destructive">

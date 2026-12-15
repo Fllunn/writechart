@@ -1,5 +1,10 @@
 // Сообщения между страницей и воркером схемы.
-import type { FlowchartOptions, FlowchartResult } from "@writechart/core/flowchart";
+import type {
+  FlowchartAppearance,
+  FlowchartOptions,
+  FlowchartResult,
+} from "@writechart/core/flowchart";
+import type { FlowchartSourceBlock } from "./flowchart-source";
 
 export type FlowchartLanguage = NonNullable<FlowchartOptions["language"]>;
 
@@ -15,6 +20,7 @@ export interface FlowchartRequest {
   readonly comments: boolean;
   /** Разбивать схему на листы для отчёта. */
   readonly splitSheets: boolean;
+  readonly appearance?: FlowchartAppearance;
 }
 
 export type FlowchartMessage = FlowchartInit | FlowchartRequest;
@@ -36,6 +42,7 @@ export type FlowchartWorkerRequest = FlowchartMessage | DrawioRequest;
 
 export type FlowchartBuildResponse = {
   readonly type: "result";
+  readonly sourceBlocks?: readonly FlowchartSourceBlock[];
   /** Номер подготовленного чертежа для экспорта. */
   readonly revision?: number;
 } & FlowchartResult;

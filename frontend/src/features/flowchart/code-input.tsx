@@ -1,5 +1,7 @@
-import { useRef, type KeyboardEvent } from "react";
+import type { SourceRange } from "@writechart/core/flowchart";
+import { useId, useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import { cn } from "@/lib/utils";
+import { caretLine, revealSource } from "./code-selection";
 
 /** Отступ по Tab — PEP 8 (design: значения по умолчанию). */
 const indent = "    ";
@@ -10,6 +12,8 @@ interface CodeInputProps {
   /** Номера строк с ошибкой, с 1: выделяются в колонке номеров. */
   readonly errorLines?: ReadonlySet<number>;
   readonly label: string;
+  readonly selection?: { readonly range: SourceRange };
+  readonly onCaretLine?: (line: number) => void;
 }
 
 /** Убирает до четырёх пробелов в начале строки; возвращает строку и сколько убрано. */
@@ -45,19 +49,38 @@ function handleTab(textarea: HTMLTextAreaElement, outdent: boolean): void {
 }
 
 /** Поле кода: номера строк, Tab и Shift+Tab для отступа. */
-export function CodeInput({ value, onChange, errorLines, label }: CodeInputProps) {
+export function CodeInput({
+  value,
+  onChange,
+  errorLines,
+  label,
+  selection,
+  onCaretLine,
+}: CodeInputProps) {
   const gutter = useRef<HTMLDivElement>(null);
+  const keyboardHelp = useId();
+  const input = useRef<HTMLTextAreaElement>(null);
+  const tabMovesFocus = useRef(false);
   const lineCount = value.split("\n").length;
 
+  useLayoutEffect(() => {
+    if (input.current && selection) revealSource(input.current, selection.range);
+  }, [selection]);
+
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey) return;
+    const leave = tabMovesFocus.current;
+    tabMovesFocus.current = event.key === "Escape";
+    if (event.key !== "Tab" || leave || event.altKey || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
     handleTab(event.currentTarget, event.shiftKey);
     onChange(event.currentTarget.value);
   };
 
   return (
-    <div className="flex h-full min-h-80 overflow-hidden rounded-md border bg-background font-mono text-sm leading-6">
+    <div className="flex h-full max-h-[clamp(20rem,64dvh,80rem)] min-h-80 overflow-hidden rounded-md border bg-background font-mono text-sm leading-6">
+      <span id={keyboardHelp} className="sr-only">
+        Чтобы выйти из поля клавишей Tab, сначала нажмите Escape.
+      </span>
       <div
         ref={gutter}
         aria-hidden="true"
@@ -81,10 +104,19 @@ export function CodeInput({ value, onChange, errorLines, label }: CodeInputProps
         })}
       </div>
       <textarea
+        ref={input}
         aria-label={label}
+        aria-describedby={keyboardHelp}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
+        onBlur={() => {
+          tabMovesFocus.current = false;
+        }}
+        onSelect={({ currentTarget }) => {
+          const line = caretLine(currentTarget, selection?.range);
+          if (line !== undefined) onCaretLine?.(line);
+        }}
         onScroll={(event) => {
           if (gutter.current) gutter.current.scrollTop = event.currentTarget.scrollTop;
         }}
@@ -92,7 +124,7 @@ export function CodeInput({ value, onChange, errorLines, label }: CodeInputProps
         autoCapitalize="off"
         autoComplete="off"
         wrap="off"
-        className="flex-1 resize-none bg-transparent px-3 py-2 outline-none"
+        className="min-w-0 flex-1 resize-none bg-transparent px-3 py-2 outline-none"
       />
     </div>
   );

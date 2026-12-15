@@ -1,6 +1,11 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { FlowchartInit, FlowchartMessage, FlowchartResponse } from "./flowchart-protocol";
+import type {
+  FlowchartInit,
+  FlowchartMessage,
+  FlowchartRequest,
+  FlowchartResponse,
+} from "./flowchart-protocol";
 import { flowchartTimeoutMs, timeoutMessage, useFlowchart } from "./use-flowchart";
 
 /** Лист ответа ядра; размеры в тесте хука не важны. */
@@ -12,7 +17,7 @@ class FakeWorker {
   onmessage: ((event: { data: FlowchartResponse }) => void) | null = null;
   onerror: (() => void) | null = null;
   sent: string[] = [];
-  requests: { code: string; comments: boolean; splitSheets: boolean }[] = [];
+  requests: FlowchartRequest[] = [];
   terminated = false;
   init: FlowchartInit | undefined;
 
@@ -196,5 +201,34 @@ describe("useFlowchart", () => {
     expect(result.current.sheets).toHaveLength(2);
     rerender({ splitSheets: false });
     expect(worker.requests.at(-1)?.splitSheets).toBe(false);
+  });
+
+  test("новые настройки и код отключают связи и экспорт до принятия актуальной схемы", () => {
+    const { result, rerender } = renderHook(
+      ({ code, endLabel }) => useFlowchart(code, { appearance: { endLabel } }),
+      { initialProps: { code: "x = 1", endLabel: "Конец" } },
+    );
+    const worker = lastWorker();
+    worker.reply({ type: "ready" });
+    const sourceBlocks = [{ sheet: 0, id: "x", startLine: 1, endLine: 1 }];
+    const preview = { type: "result", sheets: [sheet("<svg/>")], sourceBlocks } as const;
+    const reply = (revision: number) =>
+      worker.reply({ ...preview, revision, errors: [], warnings: [] });
+    reply(1);
+    expect(result.current.sourceBlocks).toEqual(sourceBlocks);
+
+    rerender({ code: "x = 1", endLabel: "Стоп" });
+    rerender({ code: "x = 2", endLabel: "Готово" });
+    expect(result.current).toMatchObject({ updating: true, exportDrawio: null });
+    expect(result.current.sourceBlocks).toBeUndefined();
+    reply(2);
+    expect(result.current.sourceBlocks).toBeUndefined();
+    expect(worker.requests.at(-1)).toMatchObject({
+      code: "x = 2",
+      appearance: { endLabel: "Готово" },
+    });
+    reply(3);
+    expect(result.current.sourceBlocks).toEqual(sourceBlocks);
+    expect(result.current.exportDrawio).toEqual(expect.any(Function));
   });
 });
