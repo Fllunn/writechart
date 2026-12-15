@@ -61,7 +61,7 @@ export interface Comment {
 export interface Label {
   readonly x: number;
   readonly y: number;
-  readonly text: ExitLabel;
+  readonly text: string;
 }
 
 /**
@@ -136,6 +136,8 @@ export type ArrowRule = (from: Point, to: Point) => boolean;
 
 /** По умолчанию: стрелка на каждом отрезке влево или вверх (спека «Линии и стрелки»). */
 export const arrowOnLeftOrUp: ArrowRule = (from, to) => to.x < from.x || to.y < from.y;
+
+export const arrowOnEverySegment: ArrowRule = (from, to) => from.x !== to.x || from.y !== to.y;
 
 /** Где по правилу стоят стрелки линии: номера точек-концов отрезков. */
 export function arrowsOf(points: readonly Point[], rule: ArrowRule): number[] {
