@@ -1,7 +1,8 @@
-import type { Diagnostic, FlowchartSheet } from "@writechart/core/flowchart";
+import type { Diagnostic, FlowchartAppearance, FlowchartSheet } from "@writechart/core/flowchart";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FlowchartClient } from "./flowchart-client";
 import type { FlowchartLanguage, FlowchartRequest } from "./flowchart-protocol";
+import type { FlowchartSourceBlock } from "./flowchart-source";
 
 export { flowchartTimeoutMs, timeoutMessage } from "./flowchart-client";
 
@@ -16,6 +17,7 @@ interface FlowchartPreview {
   readonly stale: boolean;
   readonly errors: readonly Diagnostic[];
   readonly warnings: readonly Diagnostic[];
+  readonly sourceBlocks?: readonly FlowchartSourceBlock[];
 }
 
 /** Сериализация принятого чертежа. null означает отмену при смене предпросмотра. */
@@ -23,6 +25,7 @@ export type ExportDrawio = () => Promise<string | null>;
 
 export interface FlowchartState extends FlowchartPreview {
   readonly exportDrawio: ExportDrawio | null;
+  readonly updating?: boolean;
 }
 
 const initialState: FlowchartState = {
@@ -41,6 +44,7 @@ export interface FlowchartOptions {
   readonly comments?: boolean;
   /** Разбивать схему на листы для отчёта; по умолчанию нет. */
   readonly splitSheets?: boolean;
+  readonly appearance?: FlowchartAppearance;
 }
 
 /** Схема по коду строится в воркере на каждое изменение кода или параметров. */
@@ -50,10 +54,14 @@ export function useFlowchart(code: string, options: FlowchartOptions = {}): Flow
   const parser = useMemo(() => ({ language }), [language]);
   const comments = options.comments === true;
   const splitSheets = options.splitSheets === true;
-  const request = useMemo<FlowchartRequest>(
-    () => ({ type: "build", code, comments, splitSheets }),
-    [code, comments, splitSheets],
-  );
+  const { arrows, branchLabels, startLabel, endLabel } = options.appearance ?? {};
+  const request = useMemo<FlowchartRequest>(() => {
+    const build = { type: "build", code, comments, splitSheets } as const;
+    if ([arrows, branchLabels, startLabel, endLabel].every((value) => value === undefined)) {
+      return build;
+    }
+    return { ...build, appearance: { arrows, branchLabels, startLabel, endLabel } };
+  }, [code, comments, splitSheets, arrows, branchLabels, startLabel, endLabel]);
   const [state, setState] = useState({
     parser,
     preview: initialState,
@@ -82,7 +90,7 @@ export function useFlowchart(code: string, options: FlowchartOptions = {}): Flow
         const sheets = preview?.sheets ?? null;
         return {
           parser,
-          request: drawing?.request ?? null,
+          request: outcome.kind === "result" ? outcome.request : null,
           preview: {
             splitSheets:
               outcome.kind === "result" && sheets !== null
@@ -94,6 +102,7 @@ export function useFlowchart(code: string, options: FlowchartOptions = {}): Flow
             errors:
               outcome.kind === "failure" ? [{ message: outcome.message }] : outcome.preview.errors,
             warnings: preview?.warnings ?? [],
+            sourceBlocks: sheets ? preview?.sourceBlocks : undefined,
             exportDrawio: drawing ? () => instance.exportDrawio(drawing) : null,
           },
         };
@@ -111,5 +120,11 @@ export function useFlowchart(code: string, options: FlowchartOptions = {}): Flow
   }, [parser, request]);
 
   if (state.parser !== parser) return initialState;
-  return state.request === request ? state.preview : { ...state.preview, exportDrawio: null };
+  if (state.request === request) return state.preview;
+  return {
+    ...state.preview,
+    exportDrawio: null,
+    sourceBlocks: undefined,
+    updating: state.preview.sheets !== null,
+  };
 }

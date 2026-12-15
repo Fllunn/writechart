@@ -16,6 +16,7 @@ export function ZoomViewport({ paperWidth, count, children }: Props) {
       <section
         ref={viewport}
         onScroll={(e) => keepVisible(e.currentTarget)}
+        data-flowchart-viewport=""
         aria-label="Область просмотра схемы"
         className="flex h-[clamp(20rem,64dvh,80rem)] flex-col overflow-auto p-2 [scrollbar-width:thin] [overflow-anchor:none] touch-none"
       >

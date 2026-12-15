@@ -19,6 +19,7 @@ import type {
   FlowchartResponse,
   FlowchartWorkerRequest,
 } from "./flowchart-protocol";
+import { collectSourceBlocks } from "./flowchart-source";
 
 interface WorkerScope {
   onmessage: ((event: MessageEvent<FlowchartWorkerRequest>) => void) | null;
@@ -48,7 +49,7 @@ function preparePreview(
   language: FlowchartLanguage,
   request: FlowchartRequest,
 ): PreparedFlowchart {
-  const { code, comments, splitSheets } = request;
+  const { code, comments, splitSheets, appearance } = request;
   const tooLong = checkCodeLength(code);
   if (tooLong) {
     return { pages: null, warnings: [], errors: [{ message: tooLong }] };
@@ -58,7 +59,7 @@ function preparePreview(
     return { pages: null, warnings: [], errors: [{ message: "Ошибка в коде" }] };
   }
   try {
-    return prepareFlowchart(tree.rootNode, { language, comments, splitSheets });
+    return prepareFlowchart(tree.rootNode, { language, comments, splitSheets, appearance });
   } finally {
     tree.delete();
   }
@@ -87,7 +88,7 @@ function serve(parser: Parser, language: FlowchartLanguage): void {
       scope.postMessage({
         type: "result",
         ...renderFlowchart(prepared),
-        ...(pages === null ? {} : { revision }),
+        ...(pages === null ? {} : { revision, sourceBlocks: collectSourceBlocks(pages) }),
       });
     } else if (data.type === "export-drawio") {
       postDrawio(data, data.revision === revision ? pages : null);
