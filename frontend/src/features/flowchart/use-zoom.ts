@@ -4,6 +4,7 @@ import {
   anchorDelta,
   bounded,
   constrain,
+  drawingPercent,
   fitPercent,
   visiblePage,
   type Box,
@@ -11,12 +12,43 @@ import {
   type Fit,
 } from "./zoom-geometry";
 
+const paperSelector = "[data-page-content] > :last-child";
+
 function measure(node: HTMLElement): Box[] {
   const origin = node.getBoundingClientRect();
-  return Array.from(node.querySelectorAll("[data-page-content] > :last-child"), (paper) => {
+  return Array.from(node.querySelectorAll(paperSelector), (paper) => {
     const { left, top, width, height } = paper.getBoundingClientRect();
     return { x: left - origin.left, y: top - origin.top, width, height };
   });
+}
+
+function fitDrawing(
+  node: HTMLElement,
+  mode: Fit,
+  index: number,
+  current: number,
+  apply: (node: HTMLElement, value: number) => void,
+) {
+  const papers = node.querySelectorAll(paperSelector);
+  if (mode !== "page" && !(mode === "initial" && papers.length === 1)) return false;
+  const svg = papers[index]?.querySelector("svg");
+  const matrix = svg?.getScreenCTM?.();
+  if (!svg || !matrix) return false;
+  // SVG ядра масштабируется без поворота. getBBox исключает поля самого SVG.
+  const bounds = svg.getBBox();
+  const drawing = { width: bounds.width * matrix.a, height: bounds.height * matrix.d };
+  const view = { width: node.clientWidth - 32, height: node.clientHeight - 32 };
+  const value = drawingPercent(mode, view, drawing, current);
+  if (value === null) return false;
+  apply(node, value);
+  const scaled = svg.getScreenCTM();
+  if (!scaled) return false;
+  const origin = node.getBoundingClientRect();
+  node.scrollLeft +=
+    scaled.e + (bounds.x + bounds.width / 2) * scaled.a - origin.left - node.clientWidth / 2;
+  node.scrollTop +=
+    scaled.f + (bounds.y + bounds.height / 2) * scaled.d - origin.top - node.clientHeight / 2;
+  return true;
 }
 
 function size(node: HTMLElement) {
@@ -95,6 +127,7 @@ export function useZoom(count: number, content: ReactNode) {
     const index = reuse ? Math.min(state.current.index, boxes.length - 1) : target;
     Object.assign(state.current, { mode, index });
     if (!boxes[index]?.width || !node.clientWidth) return;
+    if (fitDrawing(node, mode, index, state.current.percent, apply)) return;
     const factor = 100 / state.current.percent;
     const pages = boxes.map((box) => ({ width: box.width * factor, height: box.height * factor }));
     const available = { width: node.clientWidth - 16, height: node.clientHeight - 16 };

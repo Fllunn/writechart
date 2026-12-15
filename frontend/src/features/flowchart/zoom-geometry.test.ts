@@ -4,12 +4,22 @@ import {
   bounded,
   buttonStep,
   constrain,
+  drawingPercent,
   fitPercent,
   visiblePage,
 } from "./zoom-geometry";
 const view = { width: 500, height: 640 };
 const portrait = { width: 400, height: 500 };
 const wide = { width: 800, height: 400 };
+test("масштаб рисунка учитывает исходное увеличение и пределы режима", () => {
+  const tiny = { width: 50, height: 80 };
+  expect(drawingPercent("initial", view, tiny, 100)).toBe(125);
+  expect(drawingPercent("page", view, tiny, 100)).toBe(400);
+  expect(drawingPercent("initial", view, wide, 100)).toBeNull();
+  expect(drawingPercent("page", view, wide, 200)).toBe(125);
+  expect(drawingPercent("page", view, wide, 20)).toBe(20);
+  expect(drawingPercent("page", view, { width: 0, height: 0 }, 100)).toBeNull();
+});
 test("начальное вписывание учитывает поля, ориентацию и длинную бумагу", () => {
   const fit = (...pages: (typeof portrait)[]) => fitPercent("initial", view, pages, 0, 40, 20);
   expect(fit(portrait)).toBe(120);

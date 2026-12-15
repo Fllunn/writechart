@@ -94,6 +94,36 @@ test("кнопки скачивания одного листа остаются
   }
 });
 
+test("вписывание ориентируется на содержимое SVG, а по ширине — на бумагу", () => {
+  layout();
+  const app = render(preview());
+  const svg = screen.getByTestId("grid-paper").querySelector("svg")!;
+  Object.assign(svg, {
+    getBBox: () => ({ x: 10, y: 20, width: 120, height: 100 }),
+    getScreenCTM: () => {
+      const region = svg.closest<HTMLElement>('[aria-label="Область просмотра схемы"]')!;
+      const scale = Number(region.style.getPropertyValue("--zoom") || 1);
+      return {
+        a: scale,
+        d: scale,
+        e: 100 * scale - region.scrollLeft,
+        f: 100 * scale - region.scrollTop,
+      };
+    },
+  });
+  fireEvent.click(button("Вписать"));
+  expect(button(/Масштаб/)).toHaveTextContent("320%");
+  expect(view().scrollLeft).toBeCloseTo(336);
+  expect(view().scrollTop).toBeCloseTo(268);
+  menu();
+  fireEvent.click(screen.getByText("По ширине"));
+  expect(button(/Масштаб/)).toHaveTextContent("100%");
+  app.rerender(preview(2));
+  menu();
+  fireEvent.click(screen.getByText("Вписать все листы"));
+  expect(button(/Масштаб/)).toHaveTextContent("29%");
+});
+
 test("меню управляется клавиатурой, кнопки используют шаг 10", () => {
   render(preview());
   menu();

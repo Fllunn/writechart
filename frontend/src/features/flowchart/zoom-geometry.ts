@@ -19,6 +19,19 @@ export function buttonStep(percent: number, direction: 1 | -1) {
   return bounded(next) === next ? next : null;
 }
 
+/** Рисунок измерен при текущем масштабе. null оставляет обычную подгонку бумаги. */
+export function drawingPercent(
+  mode: "initial" | "page",
+  view: Size,
+  drawing: Size,
+  current: number,
+) {
+  if (drawing.width <= 0 || drawing.height <= 0) return null;
+  const percent = current * Math.min(view.width / drawing.width, view.height / drawing.height);
+  if (mode === "initial" && percent < 100) return null;
+  return mode === "initial" ? Math.min(125, percent) : bounded(percent);
+}
+
 // Размеры бумаги при 100 %. header и gap остаются неизменными при масштабировании.
 export function fitPercent(
   mode: Fit,
