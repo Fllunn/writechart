@@ -7,6 +7,7 @@ import { DrawioExportButton } from "./export/drawio-export-button";
 import { GridPaper } from "./grid-paper";
 import { pageSize } from "./page-grid";
 import type { ExportDrawio } from "./use-flowchart";
+import { ZoomViewport } from "./zoom-viewport";
 
 interface FlowchartViewProps {
   readonly splitSheets?: boolean;
@@ -29,7 +30,7 @@ const formats = ["svg", "png"] as const;
 
 /**
  * Схема на странице: листы один под другим. SVG ядра проходит DOMPurify — второй слой к белому
- * списку строителя. Все листы в одном масштабе: самый широкий ужимается по области, не крупнее 100 %.
+ * списку строителя. Масштаб просмотра не изменяет данные листов для скачивания.
  */
 export function FlowchartView({
   sheets,
@@ -69,6 +70,32 @@ export function FlowchartView({
     }
   }
 
+  function renderDownloads(sheet: FlowchartSheet, index: number) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {clean.length > 1 && <p className="text-sm text-muted-foreground">Лист {index + 1}</p>}
+        <div className="flex flex-wrap gap-1">
+          {formats.map((format) => {
+            const label = `Скачать ${format.toUpperCase()}`;
+            const number = clean.length > 1 ? index + 1 : undefined;
+            return (
+              <button
+                key={format}
+                type="button"
+                aria-label={number === undefined ? undefined : `${label}, лист ${number}`}
+                className="rounded-md border bg-background px-2 py-1 text-xs text-foreground enabled:hover:bg-accent disabled:opacity-50"
+                disabled={stale || preparing || (format === "png" && exportingPng)}
+                onClick={() => void exportSheet(sheet, format, number)}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <figure
       aria-label="Блок-схема"
@@ -95,7 +122,12 @@ export function FlowchartView({
           {exportError}
         </p>
       )}
-      <div className="mx-auto w-full" style={{ maxWidth: `${paperWidth}mm` }}>
+      {pages.length === 1 && (
+        <div className="mx-auto mb-2 w-full" style={{ maxWidth: `${paperWidth}mm` }}>
+          {renderDownloads(pages[0].sheet, 0)}
+        </div>
+      )}
+      <ZoomViewport paperWidth={paperWidth} count={pages.length}>
         <div
           data-testid="flowchart-svg"
           className={cn(
@@ -105,6 +137,7 @@ export function FlowchartView({
           // Рисунки сохраняют относительные размеры внутри общего масштаба бумаги.
           style={{
             maxWidth: `${widest}mm`,
+            minWidth: paperWidth ? `${(widest / paperWidth) * 100}%` : undefined,
             width: paperWidth ? `${(widest / paperWidth) * 100}%` : undefined,
           }}
         >
@@ -118,38 +151,17 @@ export function FlowchartView({
               style={{ width: `${(sheet.width / widest) * 100}%` }}
             >
               <div
+                data-page-content=""
                 className="flex flex-col gap-2"
                 style={{ width: `${(page.width / sheet.width) * 100}%` }}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  {clean.length > 1 && (
-                    <p className="text-sm text-muted-foreground">Лист {index + 1}</p>
-                  )}
-                  <div className="flex flex-wrap gap-1">
-                    {formats.map((format) => {
-                      const label = `Скачать ${format.toUpperCase()}`;
-                      const number = clean.length > 1 ? index + 1 : undefined;
-                      return (
-                        <button
-                          key={format}
-                          type="button"
-                          aria-label={number === undefined ? undefined : `${label}, лист ${number}`}
-                          className="rounded-md border bg-background px-2 py-1 text-xs text-foreground enabled:hover:bg-accent disabled:opacity-50"
-                          disabled={stale || preparing || (format === "png" && exportingPng)}
-                          onClick={() => void exportSheet(sheet, format, number)}
-                        >
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                {pages.length > 1 && renderDownloads(sheet, index)}
                 <GridPaper sheet={sheet} page={page} />
               </div>
             </section>
           ))}
         </div>
-      </div>
+      </ZoomViewport>
     </figure>
   );
 }
