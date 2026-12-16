@@ -32,7 +32,7 @@ export default defineConfig(({ mode }) => {
       environment: "jsdom",
       // Тест без expect падает (ADR-0022).
       expect: { requireAssertions: true },
-      setupFiles: ["./src/test-setup.ts"],
+      setupFiles: ["./tests/setup.ts"],
     },
   };
 });

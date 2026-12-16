@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { ExportDrawio } from "../use-flowchart";
+import type { ExportDrawio } from "../engine/use-flowchart";
 import { downloadFile } from "./download-file";
 
 export function DrawioExportButton({ prepare }: { readonly prepare: ExportDrawio | null }) {

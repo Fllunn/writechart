@@ -1,0 +1,23 @@
+import { expect, test } from "vitest";
+import { blockAtLine, collectSourceBlocks } from "@/features/flowchart/engine/flowchart-source";
+
+test("связывает диапазоны с листами, пропуская блоки без исходника", () => {
+  const pages = [
+    { drawing: { shapes: [{ id: "start" }] } },
+    {
+      drawing: {
+        shapes: [{ id: "step", sourceRange: { startLine: 3, endLine: 4 } }],
+      },
+    },
+  ];
+  expect(collectSourceBlocks(pages)).toEqual([{ sheet: 1, id: "step", startLine: 3, endLine: 4 }]);
+  expect(collectSourceBlocks(null)).toEqual([]);
+});
+
+test("выбирает самый узкий диапазон, а при равенстве — первый по порядку", () => {
+  const wide = { sheet: 0, id: "a", startLine: 2, endLine: 10 };
+  const narrow = { sheet: 1, id: "b", startLine: 3, endLine: 5 };
+  const same = { ...narrow, sheet: 2 };
+  expect(blockAtLine([wide, narrow, same], 5)).toBe(narrow);
+  expect(blockAtLine([wide, narrow, same], 11)).toBeUndefined();
+});
