@@ -590,6 +590,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@fontsource/noto-sans-math@npm:^5.3.1":
+  version: 5.3.1
+  resolution: "@fontsource/noto-sans-math@npm:5.3.1"
+  checksum: 10c0/d999bc520ddf1cfc0b5a108a3e1e7a86dd9539d2ba0f9bd9d49636efd1826e1cd5ea775899b33be4678a5c53b5c0246dffcee03091ea3c029e98d3ad238b554b
+  languageName: node
+  linkType: hard
+
 "@fontsource/tinos@npm:^5.3.0":
   version: 5.3.0
   resolution: "@fontsource/tinos@npm:5.3.0"
@@ -2522,6 +2529,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@writechart/core@workspace:core"
   dependencies:
+    "@fontsource/noto-sans-math": "npm:^5.3.1"
     "@fontsource/tinos": "npm:^5.3.0"
     "@types/node": "npm:^24"
     opentype.js: "npm:^2.0.0"
@@ -2553,6 +2561,7 @@ __metadata:
   dependencies:
     "@base-ui/react": "npm:^1.9.0"
     "@fontsource-variable/geist": "npm:^5.3.0"
+    "@fontsource/noto-sans-math": "npm:^5.3.1"
     "@fontsource/tinos": "npm:^5.3.0"
     "@tailwindcss/vite": "npm:^4.3.5"
     "@tanstack/react-query": "npm:^5.108.0"

@@ -1,3 +1,5 @@
+import notoMath from "@fontsource/noto-sans-math/files/noto-sans-math-latin-400-normal.woff2?url";
+import notoMathLicense from "@fontsource/noto-sans-math/LICENSE?raw";
 import tinosCyrillicExt from "@fontsource/tinos/files/tinos-cyrillic-ext-400-normal.woff2?inline";
 import tinosCyrillic from "@fontsource/tinos/files/tinos-cyrillic-400-normal.woff2?inline";
 import tinosGreekExt from "@fontsource/tinos/files/tinos-greek-ext-400-normal.woff2?inline";
@@ -30,8 +32,25 @@ const fontStyles = embeddedFonts
   )
   .join("\n");
 
+const mathGlyphs = /[√∛⌈⌉⌊⌋]/u;
+
+async function mathFontDataUrl(): Promise<string> {
+  const response = await fetch(notoMath);
+  if (!response.ok) throw new Error("Не удалось загрузить шрифт математических знаков");
+  const file = await response.blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("Не удалось прочитать шрифт математических знаков"));
+    };
+    reader.onerror = () => reject(new Error("Не удалось прочитать шрифт математических знаков"));
+    reader.readAsDataURL(file);
+  });
+}
+
 /** Собирает автономную копию уже очищенного SVG листа. */
-export function prepareExportSvg(cleanSvg: string): SVGSVGElement {
+export function prepareExportSvg(cleanSvg: string, mathFont?: string): SVGSVGElement {
   // DOMPurify сериализует разметку как HTML, где допустимы сущности вроде &nbsp;.
   const document = new DOMParser().parseFromString(cleanSvg, "text/html");
   const svg = document.body.firstElementChild;
@@ -51,9 +70,16 @@ export function prepareExportSvg(cleanSvg: string): SVGSVGElement {
   background.setAttribute("fill", "#fff");
 
   const style = document.createElementNS(svgNamespace, "style");
-  style.textContent = fontStyles;
+  style.textContent = mathFont
+    ? `${fontStyles}\n@font-face { font-family: "Noto Sans Math"; font-style: normal; font-weight: 400; src: url(${mathFont}) format('woff2'); unicode-range: U+221A-221B, U+2308-230B; }`
+    : fontStyles;
   const license = document.createElementNS(svgNamespace, "metadata");
-  license.textContent = tinosLicense;
+  license.textContent = mathFont ? `${tinosLicense}\n${notoMathLicense}` : tinosLicense;
   svg.prepend(license, style, background);
   return svg;
+}
+
+export async function prepareDownloadSvg(cleanSvg: string): Promise<SVGSVGElement> {
+  const mathFont = mathGlyphs.test(cleanSvg) ? await mathFontDataUrl() : undefined;
+  return prepareExportSvg(cleanSvg, mathFont);
 }

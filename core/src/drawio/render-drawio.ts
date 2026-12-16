@@ -9,7 +9,9 @@ import {
   type Shape,
 } from "../drawing.ts";
 import { bracketArm, commentPaddingX } from "../layout/comments.ts";
+import { mathFont } from "../layout/fonts/font-metrics.ts";
 import { dataSkew, predefinedInset, preparationSkew } from "../layout/symbol-geometry.ts";
+import { labelUsesMathFont, type TextLine } from "../layout/symbols.ts";
 import { connectedVertex, flowEdges, type Edge, type Vertex } from "./flow-edges.ts";
 import { richLabel } from "./labels.ts";
 import { rounded, xml } from "./xml.ts";
@@ -53,8 +55,9 @@ function vertexCell(
   return xml("mxCell", { id, value, style, vertex: 1, parent }, [rectGeometry(rect, px)]);
 }
 
-function textStyle(size: number, color = "#222222"): string {
-  return `fontFamily=Tinos,Times New Roman,serif;fontColor=${color};fontSize=${size};verticalAlign=middle;spacing=0;whiteSpace=nowrap;`;
+function textStyle(size: number, color = "#222222", lines: readonly TextLine[] = []): string {
+  const fallback = labelUsesMathFont(lines) ? `${mathFont},` : "";
+  return `fontFamily=Tinos,${fallback}Times New Roman,serif;fontColor=${color};fontSize=${size};verticalAlign=middle;spacing=0;whiteSpace=nowrap;`;
 }
 
 function shapePaint(drawing: Drawing, px: Pixels): string {
@@ -67,11 +70,11 @@ function shapeCell(drawing: Drawing, shape: Shape, vertex: Vertex, px: Pixels): 
     [
       shapeOutline(shape, px),
       shapePaint(drawing, px),
-      textStyle(px(drawing.style.size)),
+      textStyle(px(drawing.style.size), undefined, shape.lines),
       "align=center;html=1;",
       shape.dashed ? dash(2, 1, 2 * drawing.strokeWidth) : "",
     ].join(""),
-    richLabel(shape.lines, drawing.style.supScale),
+    richLabel(shape.lines, drawing.style),
     px,
   );
 }
@@ -99,8 +102,8 @@ function commentCells(
   const id = `comment-${index + 1}`;
   const text = vertexCell(
     { id, rect: comment },
-    `shape=rectangle;fillColor=none;strokeColor=none;${textStyle(px(drawing.style.size))}align=left;html=1;spacingLeft=${px(commentPaddingX(drawing.rules))};`,
-    richLabel(comment.lines, drawing.style.supScale),
+    `shape=rectangle;fillColor=none;strokeColor=none;${textStyle(px(drawing.style.size), undefined, comment.lines)}align=left;html=1;spacingLeft=${px(commentPaddingX(drawing.rules))};`,
+    richLabel(comment.lines, drawing.style),
     px,
   );
   const bracket = vertexCell(

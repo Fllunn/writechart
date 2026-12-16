@@ -20,6 +20,10 @@ export interface SyntaxNode {
   readonly hasError: boolean;
 }
 
+export function nodeKey({ type, startPosition: start, endPosition: end }: SyntaxNode): string {
+  return `${start.row}:${start.column}:${end.row}:${end.column}:${type}`;
+}
+
 export function field(node: SyntaxNode, name: string): SyntaxNode {
   const child = node.childForFieldName(name);
   if (!child) throw new Error(`У узла ${node.type} нет поля ${name}`);

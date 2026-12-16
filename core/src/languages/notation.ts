@@ -1,24 +1,10 @@
 // Перевод выражений Python в математическую запись (таблица спеки flowchart-generation).
 import { joinText, joinWith, type Text } from "../text.ts";
-import { field, type SyntaxNode } from "./syntax-node.ts";
-
-/** Текст одной строкой без разметки — для надстрочного текста. */
-function flatten(text: Text): string {
-  return text
-    .map((part) => {
-      switch (part.kind) {
-        case "text":
-          return part.text;
-        case "sup":
-          return `^${part.text}`;
-        case "quoted":
-          return `«${part.text}»`;
-        case "break":
-          return " ";
-      }
-    })
-    .join("");
-}
+import { rewriteExpressionSource } from "./expression-source.ts";
+import { formatMathCall, inlineExpression, type MathArgument } from "./math-notation.ts";
+import { mathSignatures, pythonBuiltinMath, pythonMath } from "./math-signatures.ts";
+import { comprehensionBindings, standardCall, type PythonBindings } from "./python-bindings.ts";
+import { field, nodeKey, type SyntaxNode } from "./syntax-node.ts";
 
 const operatorWords: Readonly<Record<string, string>> = {
   "*": "·",
@@ -90,41 +76,101 @@ const unwrapParentheses = (node: SyntaxNode) =>
   node.type === "parenthesized_expression" ? (operands(node)[0] ?? node) : node;
 
 /** `left op right`: степень надстрочно, целочисленное деление в ⌊ ⌋, остальное по таблице. */
-function binary(left: Text, operator: string, right: SyntaxNode, wrapRight = false): Text {
+function binary(
+  left: Text,
+  operator: string,
+  right: SyntaxNode,
+  bindings: PythonBindings,
+  wrapRight = false,
+): Text {
   if (operator === "**") {
-    return joinText(left, [{ kind: "sup", text: flatten(expression(unwrapParentheses(right))) }]);
+    const exponent = inlineExpression(expression(unwrapParentheses(right), bindings));
+    const base = left.some(({ kind }) => kind === "sup" || kind === "sub" || kind === "math")
+      ? joinText("(", left, ")")
+      : left;
+    return joinText(base, [{ kind: "sup", text: exponent }]);
   }
+  const formatted = expression(right, bindings);
   const rightText =
-    wrapRight && needsParentheses(right, operator)
-      ? joinText("(", expression(right), ")")
-      : expression(right);
+    wrapRight && needsParentheses(right, operator) ? joinText("(", formatted, ")") : formatted;
   if (operator === "//") return joinText("⌊", left, " / ", rightText, "⌋");
   return joinText(left, ` ${operatorWords[operator] ?? operator} `, rightText);
 }
 
-function argument(node: SyntaxNode): Text {
+function argument(node: SyntaxNode, render: (node: SyntaxNode) => Text): Text {
   if (node.type === "keyword_argument") {
-    return joinText(field(node, "name").text, "=", expression(field(node, "value")));
+    return joinText(field(node, "name").text, "=", render(field(node, "value")));
   }
-  return expression(node);
+  return render(node);
+}
+
+function callMath(node: SyntaxNode, bindings: PythonBindings): Text | undefined {
+  const standard = standardCall(node, bindings);
+  if (typeof standard !== "object") return undefined;
+  const signatures = mathSignatures(
+    standard.module === "math" ? pythonMath : pythonBuiltinMath,
+    standard.name,
+  );
+  const list = field(node, "arguments");
+  if (!signatures || list.type !== "argument_list") return undefined;
+  const args: MathArgument<SyntaxNode>[] = [];
+  for (const arg of operands(list)) {
+    if (arg.type === "list_splat" || arg.type === "dictionary_splat") return undefined;
+    args.push(
+      arg.type === "keyword_argument"
+        ? { name: field(arg, "name").text, value: field(arg, "value") }
+        : { value: arg },
+    );
+  }
+  return formatMathCall(signatures, args, (value) => ({
+    text: expression(value, bindings),
+    parenthesized: value.type === "parenthesized_expression",
+  }));
+}
+
+const comprehensions = new Set([
+  "generator_expression",
+  "list_comprehension",
+  "set_comprehension",
+  "dictionary_comprehension",
+]);
+
+function replaceMath(part: SyntaxNode, bindings: PythonBindings): Text | null | undefined {
+  if (part.type === "lambda" || part.type === "string") return null;
+  if (comprehensions.has(part.type)) return mathInComprehension(part, bindings) ?? null;
+  return part.type === "call" ? callMath(part, bindings) : undefined;
+}
+
+function mathInComprehension(node: SyntaxNode, bindings: PythonBindings): Text | undefined {
+  const local = comprehensionBindings(node, bindings);
+  const clause = node.namedChildren.find(({ type }) => type === "for_in_clause");
+  const firstIterable = clause?.childForFieldName("right");
+  const firstKey = firstIterable && nodeKey(firstIterable);
+  return rewriteExpressionSource(node, (part) => {
+    if (part === node) return undefined;
+    // Внешний итерируемый объект вычисляется до привязки переменных генератора.
+    if (firstKey === nodeKey(part)) return mathInSource(part, bindings) ?? null;
+    return replaceMath(part, local);
+  });
+}
+
+export function mathInSource(node: SyntaxNode, bindings: PythonBindings): Text | undefined {
+  return rewriteExpressionSource(node, (part) => replaceMath(part, bindings));
 }
 
 /** Выражение в математической записи. */
-export function expression(node: SyntaxNode): Text {
+export function expression(node: SyntaxNode, bindings: PythonBindings): Text {
+  const render = (part: SyntaxNode) => expression(part, bindings);
   switch (node.type) {
     case "parenthesized_expression":
-      return joinText("(", expression(unwrapParentheses(node)), ")");
+      return joinText("(", render(unwrapParentheses(node)), ")");
     case "binary_operator":
-      return binary(
-        expression(field(node, "left")),
-        field(node, "operator").type,
-        field(node, "right"),
-      );
     case "boolean_operator":
       return binary(
-        expression(field(node, "left")),
+        render(field(node, "left")),
         field(node, "operator").type,
         field(node, "right"),
+        bindings,
       );
     case "comparison_operator":
       return joinWith(
@@ -132,14 +178,14 @@ export function expression(node: SyntaxNode): Text {
           .filter((child) => child.type !== "comment")
           .map((child) => {
             const operator = comparisonOperators[child.type];
-            return operator === undefined ? expression(child) : joinText(operator);
+            return operator === undefined ? render(child) : joinText(operator);
           }),
         " ",
       );
     case "not_operator":
-      return joinText("НЕ ", expression(field(node, "argument")));
+      return joinText("НЕ ", render(field(node, "argument")));
     case "unary_operator":
-      return joinText(field(node, "operator").type, expression(field(node, "argument")));
+      return joinText(field(node, "operator").type, render(field(node, "argument")));
     case "true":
       return joinText("истина");
     case "false":
@@ -148,23 +194,27 @@ export function expression(node: SyntaxNode): Text {
       return [{ kind: "quoted", text: stringContent(node) }];
     case "concatenated_string":
       return [{ kind: "quoted", text: operands(node).map(stringContent).join("") }];
-    case "call":
-      return joinText(
-        expression(field(node, "function")),
-        "(",
-        joinWith(operands(field(node, "arguments")).map(argument), ", "),
-        ")",
+    case "call": {
+      const args = field(node, "arguments");
+      if (args.type !== "argument_list") return mathInSource(node, bindings) ?? joinText(node.text);
+      return (
+        callMath(node, bindings) ??
+        joinText(
+          render(field(node, "function")),
+          "(",
+          joinWith(
+            operands(args).map((arg) => argument(arg, render)),
+            ", ",
+          ),
+          ")",
+        )
       );
+    }
     case "attribute":
-      return joinText(expression(field(node, "object")), ".", field(node, "attribute").text);
+      return joinText(render(field(node, "object")), ".", field(node, "attribute").text);
     case "subscript": {
       const [value, ...indexes] = operands(node);
-      return joinText(
-        value ? expression(value) : "",
-        "[",
-        joinWith(indexes.map(expression), ", "),
-        "]",
-      );
+      return joinText(value ? render(value) : "", "[", joinWith(indexes.map(render), ", "), "]");
     }
     case "list":
     case "tuple":
@@ -177,37 +227,36 @@ export function expression(node: SyntaxNode): Text {
       const close = node.children.at(-1)?.type ?? "";
       return joinText(
         brackets.has(open) ? open : "",
-        joinWith(operands(node).map(expression), ", "),
+        joinWith(operands(node).map(render), ", "),
         brackets.has(close) ? close : "",
       );
     }
     default:
       // Имена, числа и всё, чего нет в таблице, — как в коде, пробелы схлопнуты.
-      return joinText(node.text.replace(/\s+/g, " "));
+      return mathInSource(node, bindings) ?? joinText(node.text.replace(/\s+/g, " "));
   }
 }
 
 /** `a = b`, `a = b = c`, `x: int = 5` → `x = 5`, `flag = a == b` → `flag = (a = b)`. */
-export function assignment(node: SyntaxNode): Text {
+export function assignment(node: SyntaxNode, bindings: PythonBindings): Text {
   const right = node.childForFieldName("right");
   if (!right) return joinText(node.text);
-  const left = expression(field(node, "left"));
-  if (right.type === "assignment") return joinText(left, " = ", assignment(right));
-  const value = logicalExpressions.has(right.type)
-    ? joinText("(", expression(right), ")")
-    : expression(right);
+  const left = expression(field(node, "left"), bindings);
+  if (right.type === "assignment") return joinText(left, " = ", assignment(right, bindings));
+  const rightText = expression(right, bindings);
+  const value = logicalExpressions.has(right.type) ? joinText("(", rightText, ")") : rightText;
   return joinText(left, " = ", value);
 }
 
 /** `x += 1` → `x = x + 1`. */
-export function augmentedAssignment(node: SyntaxNode): Text {
-  const left = expression(field(node, "left"));
+export function augmentedAssignment(node: SyntaxNode, bindings: PythonBindings): Text {
+  const left = expression(field(node, "left"), bindings);
   const operator = field(node, "operator").type.slice(0, -1);
-  return joinText(left, " = ", binary(left, operator, field(node, "right"), true));
+  return joinText(left, " = ", binary(left, operator, field(node, "right"), bindings, true));
 }
 
 /** Аргументы `print`: строки в «ёлочках», f-строка делится на текст и выражения, именованные пропускаются. */
-export function printArguments(argumentList: SyntaxNode): Text[] {
+export function printArguments(argumentList: SyntaxNode, bindings: PythonBindings): Text[] {
   return operands(argumentList)
     .filter((node) => node.type !== "keyword_argument")
     .flatMap((node): Text[] => {
@@ -215,11 +264,12 @@ export function printArguments(argumentList: SyntaxNode): Text[] {
         node.type !== "string" ||
         !node.children.some((child) => child.type === "interpolation")
       ) {
-        return [expression(node)];
+        return [expression(node, bindings)];
       }
       return node.children.flatMap((child): Text[] => {
         if (child.type === "string_content") return [[{ kind: "quoted", text: child.text }]];
-        if (child.type === "interpolation") return [expression(field(child, "expression"))];
+        if (child.type === "interpolation")
+          return [expression(field(child, "expression"), bindings)];
         return [];
       });
     });

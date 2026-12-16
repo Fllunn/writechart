@@ -10,7 +10,7 @@ import type {
   TransferStep,
 } from "../structure.ts";
 import { joinText, type Text } from "../text.ts";
-import { expression } from "./notation.ts";
+import { expression, mathInSource } from "./notation.ts";
 import { attachComments } from "./python-comments.ts";
 import {
   standardCall,
@@ -105,7 +105,7 @@ function ifStatement(node: SyntaxNode, depth: number, context: Context): readonl
       kind: "if",
       line: lineOf(clause),
       sourceRange: headerRange(clause, ":", condition),
-      condition: expression(condition),
+      condition: expression(condition, context.bindings),
       then: yes,
       else: no,
     };
@@ -150,7 +150,7 @@ function offsetText(label: Text, offset: bigint): Text {
 }
 
 /** Включительная верхняя граница `stop − 1`. Целое слагаемое `n ± k` сворачивается: `n + 1` → `n`, `n - 1` → `n − 2`. */
-function inclusiveStop(stop: SyntaxNode): Text {
+function inclusiveStop(stop: SyntaxNode, bindings: PythonBindings): Text {
   const value = readInteger(stop);
   if (value !== undefined) return joinText(signed(value - 1n));
   const bound = unwrapParentheses(stop);
@@ -159,10 +159,10 @@ function inclusiveStop(stop: SyntaxNode): Text {
     const addend = readInteger(field(bound, "right"));
     if (addend !== undefined && (operator === "+" || operator === "-")) {
       const offset = (operator === "+" ? addend : -addend) - 1n;
-      return offsetText(expression(field(bound, "left")), offset);
+      return offsetText(expression(field(bound, "left"), bindings), offset);
     }
   }
-  const label = expression(bound);
+  const label = expression(bound, bindings);
   return ["identifier", "call", "attribute", "subscript"].includes(bound.type)
     ? offsetText(label, -1n)
     : offsetText(joinText("(", label, ")"), -1n);
@@ -186,8 +186,12 @@ function rangeHeading(
     )
       return undefined;
     const startValue = readInteger(first);
-    const start = !second ? "0" : startValue === undefined ? expression(first) : signed(startValue);
-    return joinText(target, " от ", start, " до ", inclusiveStop(second ?? first));
+    const start = !second
+      ? "0"
+      : startValue === undefined
+        ? expression(first, bindings)
+        : signed(startValue);
+    return joinText(target, " от ", start, " до ", inclusiveStop(second ?? first, bindings));
   }
   const [start, stop, step] = args.map(readInteger);
   if (start === undefined || stop === undefined || step === undefined || step === 0n) {
@@ -217,7 +221,9 @@ function forStatement(node: SyntaxNode, depth: number, context: Context): ForSte
     sourceRange: headerRange(node, ":", iterable),
     target,
     iterable: iterable.text,
-    text: numericHeading ?? joinText(`${target} in ${iterable.text}`),
+    text:
+      numericHeading ??
+      joinText(target, " in ", mathInSource(iterable, context.bindings) ?? iterable.text),
     body,
     else: otherwise,
   };
@@ -261,7 +267,7 @@ function statement(
       line: lineOf(node),
       sourceRange: rangeOf(node),
       targetLine,
-      text: value ? expression(value) : [],
+      text: value ? expression(value, context.bindings) : [],
     };
     return transfer;
   }
@@ -281,7 +287,7 @@ function statement(
         kind: "while",
         line: lineOf(node),
         sourceRange: headerRange(node, ":", condition),
-        condition: expression(condition),
+        condition: expression(condition, context.bindings),
         body: block(field(node, "body"), depth + 1, context),
       };
     }

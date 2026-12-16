@@ -10,7 +10,9 @@ import {
   type ConversionResult,
 } from "./conversion.ts";
 import { collectCppComments } from "./cpp-comments.ts";
-import { expressionStep, sourceText, withoutSemicolon } from "./cpp-expressions.ts";
+import { cppLabel, expressionStep, sourceText, withoutSemicolon } from "./cpp-expressions.ts";
+import { cppMathFormatter, type CppMath } from "./cpp-math.ts";
+import { collectCppMath } from "./cpp-math-bindings.ts";
 import { field, headerRange, rangeOf, type SyntaxNode } from "./syntax-node.ts";
 
 /** Узлы без шага в схеме и без предупреждения: подключения, псевдонимы, комментарии. */
@@ -19,10 +21,12 @@ const ignoredTypes: ReadonlySet<string> = new Set([
   "preproc_include",
   "using_declaration",
   "alias_declaration",
+  "namespace_alias_definition",
 ]);
 
 interface Conversion {
   readonly functions: ReadonlySet<string>;
+  readonly math: CppMath;
   readonly comments: Map<number, string[]>;
   readonly warnings: Diagnostic[];
   readonly errors: Diagnostic[];
@@ -78,7 +82,7 @@ function conditionOf(node: SyntaxNode): SyntaxNode | null {
   return value?.type === "declaration" ? null : value;
 }
 
-function forHeader(node: SyntaxNode) {
+function forHeader(node: SyntaxNode, math: CppMath) {
   if (node.type === "for_range_loop") {
     if (node.childForFieldName("initializer")) return undefined;
     const colon = node.children.findIndex(({ type }) => type === ":");
@@ -89,16 +93,27 @@ function forHeader(node: SyntaxNode) {
       .map(sourceText)
       .join(" ");
     const iterable = sourceText(field(node, "right"));
-    return { target, iterable, text: joinText(target, " : ", iterable) };
+    return {
+      target,
+      iterable,
+      text: joinText(target, " : ", cppLabel(field(node, "right"), math)),
+    };
   }
   const condition = node.childForFieldName("condition");
   if (!condition || condition.type === "declaration") return undefined;
-  const initializer = withoutSemicolon(sourceText(node.childForFieldName("initializer")));
-  const update = sourceText(node.childForFieldName("update"));
+  const initialNode = node.childForFieldName("initializer");
+  const initializer = withoutSemicolon(sourceText(initialNode));
+  const update = node.childForFieldName("update");
   return {
     target: initializer,
     iterable: sourceText(condition),
-    text: joinText([initializer, sourceText(condition), update].join("; ").trimEnd()),
+    text: joinText(
+      cppLabel(initialNode, math, true),
+      "; ",
+      cppLabel(condition, math),
+      update ? "; " : ";",
+      cppLabel(update, math),
+    ),
   };
 }
 
@@ -113,7 +128,7 @@ function branchOrLoop(node: SyntaxNode, scope: Scope, context: Conversion): Step
         kind: "if",
         line,
         sourceRange: rangeOf(node, field(node, "condition")),
-        condition: joinText(sourceText(condition)),
+        condition: cppLabel(condition, context.math),
         then: statements(field(node, "consequence"), nested, context),
         else: statements(node.childForFieldName("alternative"), nested, context),
       };
@@ -125,13 +140,13 @@ function branchOrLoop(node: SyntaxNode, scope: Scope, context: Conversion): Step
         kind: "while",
         line,
         sourceRange: rangeOf(node, field(node, "condition")),
-        condition: joinText(sourceText(condition)),
+        condition: cppLabel(condition, context.math),
         body: statements(field(node, "body"), { ...nested, loopLine: line }, context),
       };
     }
     case "for_range_loop":
     case "for_statement": {
-      const header = forHeader(node);
+      const header = forHeader(node, context.math);
       if (!header) break;
       const last =
         node.childForFieldName("update") ??
@@ -167,10 +182,10 @@ function statement(node: SyntaxNode, scope: Scope, context: Conversion): Step | 
         kind: "return",
         line,
         targetLine: scope.functionLine,
-        text: joinText(firstOperand(node)?.text ?? ""),
+        text: cppLabel(firstOperand(node) ?? null, context.math),
       };
     case "expression_statement":
-      return expressionStep(node, line, context.functions);
+      return expressionStep(node, line, context.functions, context.math);
     case "declaration":
       if (isPrototype(node)) return undefined;
       if (
@@ -179,7 +194,7 @@ function statement(node: SyntaxNode, scope: Scope, context: Conversion): Step | 
         )
       )
         break;
-      return expressionStep(node, line, context.functions);
+      return expressionStep(node, line, context.functions, context.math);
   }
   if (ignoredTypes.has(node.type)) return undefined;
   return branchOrLoop(node, scope, context) ?? warnUnsupported(node, context.warnings);
@@ -269,6 +284,7 @@ export function convertCpp(
 
   const conversion: Conversion = {
     functions: new Set(functions.map(({ name }) => name)),
+    math: cppMathFormatter(collectCppMath(root)),
     comments: options.comments ? collectCppComments(root) : new Map(),
     warnings,
     errors: [],

@@ -1,6 +1,9 @@
 import { limitMessages, limits } from "../limits.ts";
 import { joinText, type Text } from "../text.ts";
-import { field, type SyntaxNode } from "./syntax-node.ts";
+import type { CSharpMathBindings } from "./csharp-math-bindings.ts";
+import { rewriteExpressionSource } from "./expression-source.ts";
+import { formatMathCall, type MathArgument } from "./math-notation.ts";
+import { field, nodeKey, type SyntaxNode } from "./syntax-node.ts";
 
 export const operands = (node: SyntaxNode): SyntaxNode[] =>
   node.namedChildren.filter((child) => child.type !== "comment");
@@ -29,8 +32,47 @@ export class CSharpLimitError extends Error {
   }
 }
 
-/** Форматирует только выражения без скрытых вызовов и изменений состояния. */
-export function expression(node: SyntaxNode, depth = 0): Text | undefined {
+export function standardMathText(
+  node: SyntaxNode,
+  bindings: CSharpMathBindings,
+  depth = 0,
+): Text | undefined {
+  const signatures = bindings.get(nodeKey(node));
+  if (!signatures || depth > limits.depth) return undefined;
+  const args: MathArgument<SyntaxNode>[] = [];
+  for (const arg of operands(field(node, "arguments"))) {
+    const value = operands(arg).at(-1);
+    if (
+      arg.type !== "argument" ||
+      !value ||
+      arg.children.some(({ type }) => type === "ref" || type === "out" || type === "in")
+    )
+      return undefined;
+    const name = arg.childForFieldName("name");
+    args.push(name ? { name: name.text.replace(/^@/, ""), value } : { value });
+  }
+  return formatMathCall(signatures, args, (value) => ({
+    text: expression(value, bindings, depth + 1) ?? joinText(value.text),
+    parenthesized: value.type === "parenthesized_expression",
+  }));
+}
+
+function mathInSource(node: SyntaxNode, bindings: CSharpMathBindings, depth: number) {
+  return rewriteExpressionSource(node, (part) => {
+    if (part.type === "lambda_expression" || part.type === "anonymous_method_expression")
+      return null;
+    return part.type === "invocation_expression"
+      ? standardMathText(part, bindings, depth)
+      : undefined;
+  });
+}
+
+/** Форматирует поддерживаемые выражения и распознанные математические вызовы. */
+export function expression(
+  node: SyntaxNode,
+  bindings: CSharpMathBindings,
+  depth = 0,
+): Text | undefined {
   if (depth > limits.depth) {
     throw new CSharpLimitError(limitMessages.depth, node.startPosition.row + 1);
   }
@@ -41,29 +83,29 @@ export function expression(node: SyntaxNode, depth = 0): Text | undefined {
         return undefined;
       return [{ kind: "quoted", text: node.text.slice(1, -1) }];
     case "binary_expression": {
-      const left = expression(field(node, "left"), depth + 1);
-      const right = expression(field(node, "right"), depth + 1);
+      const left = expression(field(node, "left"), bindings, depth + 1);
+      const right = expression(field(node, "right"), bindings, depth + 1);
       const operator = field(node, "operator").text;
       return left && right
         ? joinText(left, ` ${operators.get(operator) ?? operator} `, right)
-        : undefined;
+        : mathInSource(node, bindings, depth);
     }
     case "parenthesized_expression": {
       const [inner] = operands(node);
-      const text = inner && expression(inner, depth + 1);
+      const text = inner && expression(inner, bindings, depth + 1);
       return text && joinText("(", text, ")");
     }
     case "prefix_unary_expression": {
       const operator = node.children[0]?.type;
       const [operand] = operands(node);
       if (!operand || !operator || !["+", "-", "!", "~"].includes(operator)) return undefined;
-      const text = expression(operand, depth + 1);
+      const text = expression(operand, bindings, depth + 1);
       // Пробел сохраняет два унарных знака, например `- -n`, отдельно от `--n`.
       const separator = operand.type === "prefix_unary_expression" ? " " : "";
       return text && joinText(operator, separator, text);
     }
     default:
-      return undefined;
+      return mathInSource(node, bindings, depth);
   }
 }
 
@@ -121,11 +163,11 @@ export function inputExpression(node: SyntaxNode): boolean {
   return args?.length === 1 && value !== undefined && readLine(value);
 }
 
-export function outputText(node: SyntaxNode): Text | undefined {
+export function outputText(node: SyntaxNode, bindings: CSharpMathBindings): Text | undefined {
   const args = callArguments(node, "Console", "WriteLine");
   if (args?.length === 0) return joinText("Вывод");
   const [value] = args ?? [];
   if (args?.length !== 1 || !value) return undefined;
-  const label = expression(value);
+  const label = expression(value, bindings);
   return label && joinText("Вывод: ", label);
 }

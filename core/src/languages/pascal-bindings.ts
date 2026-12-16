@@ -1,3 +1,4 @@
+import { mathSignatures, pascalMath, pascalSystemMath } from "./math-signatures.ts";
 import type { SyntaxNode } from "./syntax-node.ts";
 export const children = (node: SyntaxNode) =>
   node.namedChildren.filter(({ type }) => type !== "comment");
@@ -11,6 +12,7 @@ type Binding = Routine | "variable";
 
 export class PascalScope {
   readonly #bindings = new Map<string, Binding>();
+  readonly #units = new Set<string>();
   readonly #parent?: PascalScope;
   readonly #routine?: Routine;
 
@@ -25,6 +27,44 @@ export class PascalScope {
 
   declare(name: string, value: Binding): void {
     this.#bindings.set(name.toLowerCase(), value);
+  }
+
+  importUnits(declaration: SyntaxNode): void {
+    const units = children(declaration).filter(({ type }) => type === "moduleName");
+    const explicitFiles = declaration.children.some(({ type }) => type === "kIn");
+    for (const unit of units) this.#units.add(explicitFiles ? "" : unit.text.toLowerCase());
+  }
+
+  #imports(unit: string): boolean {
+    return this.#units.has(unit) || (this.#parent !== undefined && this.#parent.#imports(unit));
+  }
+
+  #unknownUnits(): boolean {
+    return (
+      Array.from(this.#units).some((unit) => unit !== "system" && unit !== "math") ||
+      (this.#parent !== undefined && this.#parent.#unknownUnits())
+    );
+  }
+
+  standardMath(callee: SyntaxNode | null) {
+    if (callee?.type === "identifier") {
+      if (this.lookup(callee.text) || this.#unknownUnits()) return undefined;
+      const name = callee.text.toLowerCase();
+      return (
+        mathSignatures(pascalSystemMath, name) ??
+        (this.#imports("math") ? mathSignatures(pascalMath, name) : undefined)
+      );
+    }
+    if (callee?.type !== "exprDot") return undefined;
+    const unit = callee.childForFieldName("lhs");
+    const name = callee.childForFieldName("rhs");
+    if (unit?.type !== "identifier" || name?.type !== "identifier" || this.lookup(unit.text))
+      return undefined;
+    const namespace = unit.text.toLowerCase();
+    if (namespace === "system") return mathSignatures(pascalSystemMath, name.text.toLowerCase());
+    if (namespace === "math" && this.#imports("math"))
+      return mathSignatures(pascalMath, name.text.toLowerCase());
+    return undefined;
   }
 
   declareVariables(declarations: readonly SyntaxNode[]): void {

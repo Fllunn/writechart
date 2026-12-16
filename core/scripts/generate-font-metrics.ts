@@ -2,6 +2,7 @@
 // Запуск из core/: node scripts/generate-font-metrics.ts
 import { readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { mathGlyphs } from "../src/layout/fonts/font-metrics.ts";
 
 const require = createRequire(import.meta.url);
 // opentype.js 2.0 для Node — CommonJS-сборка без типов: берём require, типы — opentype.d.ts.
@@ -15,8 +16,6 @@ const fallback: Record<string, number> = {
   "≠": 1124,
   "≤": 1124,
   "≥": 1124,
-  "⌊": 717,
-  "⌋": 717,
   "⟨": 736,
   "⟩": 736,
 };
@@ -24,17 +23,31 @@ const fallback: Record<string, number> = {
 const advances = new Map<number, number>();
 let unitsPerEm = 0;
 
-for (const subset of subsets) {
-  const path = require.resolve(`@fontsource/tinos/files/tinos-${subset}-400-normal.woff`);
+async function loadFont(resource: string) {
+  const path = require.resolve(resource);
   const file = await readFile(path);
-  const font = opentype.parse(
-    file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength),
-  );
+  return opentype.parse(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
+}
+
+for (const subset of subsets) {
+  const font = await loadFont(`@fontsource/tinos/files/tinos-${subset}-400-normal.woff`);
   unitsPerEm = font.unitsPerEm;
   for (const [code, glyphIndex] of Object.entries(font.tables.cmap.glyphIndexMap)) {
     const advance = font.glyphs.get(glyphIndex).advanceWidth;
     if (advance !== undefined && advance > 0) advances.set(Number(code), advance);
   }
+}
+
+const math = await loadFont(
+  "@fontsource/noto-sans-math/files/noto-sans-math-latin-400-normal.woff",
+);
+for (const glyph of mathGlyphs) {
+  const code = glyph.codePointAt(0);
+  const index = code === undefined ? undefined : math.tables.cmap.glyphIndexMap[code];
+  if (!code || !index) throw new Error(`У Noto Sans Math нет знака ${glyph}`);
+  const advance = math.glyphs.get(index).advanceWidth;
+  if (!advance) throw new Error(`У знака ${glyph} нет ширины`);
+  advances.set(code, Math.round((advance * unitsPerEm) / math.unitsPerEm));
 }
 
 for (const [char, advance] of Object.entries(fallback)) {
@@ -51,7 +64,7 @@ const entries = [...advances]
 // Ширина по умолчанию — ширина цифры: средняя буква Tinos.
 const defaultAdvance = advances.get("0".codePointAt(0) ?? 0) ?? unitsPerEm / 2;
 
-const source = `// Сгенерировано scripts/generate-font-metrics.ts из @fontsource/tinos (400, latin + cyrillic). Не править руками.
+const source = `// Сгенерировано scripts/generate-font-metrics.ts из Tinos и Noto Sans Math. Не править руками.
 import type { FontMetrics } from "./font-metrics.ts";
 
 export const tinos: FontMetrics = {

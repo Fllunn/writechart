@@ -388,19 +388,22 @@ describe("вызовы функций", () => {
   });
 
   test.each([
-    ["import math", "y = 1 + math.sqrt(x)"],
-    ["import math as m", "y = m.sin(x) + m.cos(x)"],
-    ["from math import sqrt as root", "y = root(x)"],
-    ["from math import sqrt", "y = sqrt(x)"],
-  ])("формула с математической функцией при %s занимает один блок", async (imports, formula) => {
-    expect(await steps(imports + "\n" + formula)).toEqual([{ process: formula }]);
-  });
+    ["import math", "y = 1 + math.sqrt(x)", "y = 1 + √x"],
+    ["import math as m", "y = m.sin(x) + m.cos(x)", "y = sin(x) + cos(x)"],
+    ["from math import sqrt as root", "y = root(x)", "y = √x"],
+    ["from math import sqrt", "y = sqrt(x)", "y = √x"],
+  ])(
+    "формула с математической функцией при %s занимает один блок",
+    async (imports, formula, expected) => {
+      expect(await steps(imports + "\n" + formula)).toEqual([{ process: expected }]);
+    },
+  );
 
   test.each([
-    ["import math\nprint(math.sqrt(5))", { output: "Вывод: math.sqrt(5)" }],
+    ["import math\nprint(math.sqrt(5))", { output: "Вывод: √5" }],
     [
       "from math import sqrt as root\nif root(x) > 3:\n    pass",
-      { if: "root(x) > 3", then: [], else: [] },
+      { if: "√x > 3", then: [], else: [] },
     ],
     ["if f(input()) > 0:\n    pass", { if: "f(input()) > 0", then: [], else: [] }],
     ["while ready() and check(x):\n    pass", { while: "ready() И check(x)", body: [] }],
@@ -412,7 +415,7 @@ describe("вызовы функций", () => {
     ["y = f(x) + 1", { predefined: "y = f(x) + 1" }],
     ["y += f(x)", { predefined: "y = y + f(x)" }],
     ["y = f(g(x))", { predefined: "y = f(g(x))" }],
-    ["import math\ny = math.sqrt(f(x))", { predefined: "y = math.sqrt(f(x))" }],
+    ["import math\ny = math.sqrt(f(x))", { predefined: "y = √(f(x))" }],
     ["y = len(f(x))", { predefined: "y = len(f(x))" }],
     ["y = print(f(x))", { output: "Вывод: y = print(f(x))" }],
     ["print(transform(read_value(x)))", { output: "Вывод: transform(read_value(x))" }],
@@ -438,15 +441,15 @@ describe("вызовы функций", () => {
   });
 
   test.each([
-    ["def sqrt(x):\n    return x\nfrom math import sqrt\ny = sqrt(x)", { process: "y = sqrt(x)" }],
-    ["def math():\n    return 0\nimport math\ny = math.sqrt(x)", { process: "y = math.sqrt(x)" }],
+    ["def sqrt(x):\n    return x\nfrom math import sqrt\ny = sqrt(x)", { process: "y = √x" }],
+    ["def math():\n    return 0\nimport math\ny = math.sqrt(x)", { process: "y = √x" }],
     [
       "from math import sqrt\ndef sqrt(x):\n    return x\ny = sqrt(x)",
       { predefined: "y = sqrt(x)" },
     ],
     ["n = len(items)\ndef len(items):\n    return 0", { process: "n = len(items)" }],
     ["from math import sqrt\nfrom helpers import *\ny = sqrt(x)", { predefined: "y = sqrt(x)" }],
-    ["from math import sqrt\nsqrt = sqrt(4)", { process: "sqrt = sqrt(4)" }],
+    ["from math import sqrt\nsqrt = sqrt(4)", { process: "sqrt = √4" }],
   ] as const)("тип блока решает последняя привязка имени до вызова: %j", async (code, expected) => {
     expect((await steps(code)).at(-1)).toEqual(expected);
   });
@@ -461,9 +464,7 @@ describe("вызовы функций", () => {
       "def f(x):\n    y = sqrt(x)\ndef sqrt(x):\n    return x\nfrom math import sqrt",
     );
     if (!late.ok) throw new Error("ожидается разбор подпрограммы");
-    expect(outline(late.program.subprograms?.[0]?.body ?? [])).toEqual([
-      { process: "y = sqrt(x)" },
-    ]);
+    expect(outline(late.program.subprograms?.[0]?.body ?? [])).toEqual([{ process: "y = √x" }]);
   });
 
   test("импорт из builtins сохраняет тип блока, а параметр функции переопределяет встроенное имя", async () => {
