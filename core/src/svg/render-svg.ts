@@ -241,7 +241,12 @@ function flowLine(
   const start = line.points[0];
   const startsAtArrow = start !== undefined && arrowEndpoints.has(pointKey(start));
   const lineCap = arrows.length > 0 || startsAtArrow ? "butt" : "square";
-  return [el("path", { d: commands.join(" "), "stroke-linecap": lineCap }), ...arrows];
+  // Пометки блоков на пути линии: по ним интерфейс находит линии блока.
+  const marks: SvgAttributes = {
+    ...(line.from === undefined ? {} : { "data-from": line.from }),
+    ...(line.to === undefined ? {} : { "data-to": line.to }),
+  };
+  return [el("path", { d: commands.join(" "), "stroke-linecap": lineCap, ...marks }), ...arrows];
 }
 
 /**
