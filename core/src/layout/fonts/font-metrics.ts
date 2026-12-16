@@ -10,6 +10,9 @@ export interface FontMetrics {
   readonly advances: Readonly<Record<string, number>>;
 }
 
+export const mathGlyphs = ["√", "∛", "⌈", "⌉", "⌊", "⌋"] as const;
+export const mathFont = "Noto Sans Math";
+
 /** Ширина строки в мм при кегле `sizeMm`. Кернинг не учитывается. */
 export function textWidth(font: FontMetrics, text: string, sizeMm: number): number {
   let units = 0;

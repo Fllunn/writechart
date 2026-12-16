@@ -80,7 +80,7 @@ describe("таблица записи", () => {
   });
 
   test("вызов функции внутри выражения", async () => {
-    expect(await value("abs(a - b) // 2")).toBe("y = ⌊abs(a - b) / 2⌋");
+    expect(await value("abs(a - b) // 2")).toBe("y = ⌊|a - b| / 2⌋");
   });
 
   test("целочисленное деление внутри условия", async () => {

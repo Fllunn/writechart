@@ -1,6 +1,7 @@
 import { checkCodeLength, limitMessages, limits } from "../limits.ts";
 import type { CaseArm, Diagnostic, ForStep, Step, Subprogram } from "../structure.ts";
 import { joinText, joinWith, type Text } from "../text.ts";
+import { formatMathCall } from "./math-notation.ts";
 import { children, PascalScope, routineHeader, unsupportedVariable } from "./pascal-bindings.ts";
 import {
   attachPascalComments,
@@ -99,6 +100,7 @@ function expression(
         : undefined;
     case "exprCall": {
       const callee = node.childForFieldName("entity");
+      if (scope.standardMath(callee)) return callText(node, scope, depth, allowUnresolvedCalls);
       if (callee?.type !== "identifier") return undefined;
       const routine = scope.lookup(callee.text);
       return (allowUnresolvedCalls && routine === undefined) ||
@@ -156,21 +158,31 @@ function callText(
   allowUnresolvedCalls = false,
 ): Text | undefined {
   const name = node.childForFieldName("entity");
-  if (name?.type !== "identifier") return undefined;
+  if (!name) return undefined;
   const args = node.childForFieldName("args");
-  const values = args
-    ? children(args).map((child) => expression(child, scope, depth + 1, allowUnresolvedCalls))
-    : [];
-  return values.every((value) => value !== undefined)
-    ? joinText(name.text, "(", joinWith(values, ", "), ")")
-    : undefined;
+  const operands = args ? children(args) : [];
+  const values = operands.map((child) => expression(child, scope, depth + 1, allowUnresolvedCalls));
+  if (!values.every((value) => value !== undefined)) return undefined;
+  const formula = formatMathCall(
+    scope.standardMath(name),
+    values.map((text, index) => ({
+      value: { text, parenthesized: operands[index]?.type === "exprParens" },
+    })),
+    (value) => value,
+  );
+  return formula ?? joinText(name.text, "(", joinWith(values, ", "), ")");
 }
 
 function callsRoutine(node: SyntaxNode | null, scope: PascalScope): boolean {
   if (!node) return false;
   const pending = [node];
   for (let part = pending.pop(); part; part = pending.pop()) {
-    if (part.type === "exprCall") return true;
+    if (part.type === "exprCall") {
+      if (!scope.standardMath(part.childForFieldName("entity"))) return true;
+      const args = part.childForFieldName("args");
+      if (args) pending.push(...children(args));
+      continue;
+    }
     if (part.type === "identifier" && scope.implicitCall(part.text)) return true;
     for (const child of children(part)) pending.push(child);
   }
@@ -197,6 +209,10 @@ function callStatement(node: SyntaxNode, scope: PascalScope): Step | undefined {
   const call = children(node)[0];
   if (!call) return undefined;
   const callee = call.type === "exprCall" ? call.childForFieldName("entity") : call;
+  if (call.type === "exprCall" && scope.standardMath(callee)) {
+    const text = callText(call, scope);
+    return text && { kind: "process", line: lineOf(node), text };
+  }
   if (callee?.type !== "identifier") return undefined;
   const binding = scope.lookup(callee.text);
   if (binding === "variable") return undefined;
@@ -460,6 +476,10 @@ function blockBody(node: SyntaxNode, context: Conversion, depth = 0): Step[] {
 function declarations(parts: readonly SyntaxNode[], depth: number, context: Conversion): void {
   for (const part of parts) {
     if (part.type === "kProgram" || part.type === "moduleName") continue;
+    if (part.type === "declUses") {
+      context.scope.importUnits(part);
+      continue;
+    }
     if (part.type === "defProc") {
       subprogram(part, depth + 1, context);
       continue;

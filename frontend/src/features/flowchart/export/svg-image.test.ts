@@ -24,3 +24,13 @@ test("автономный SVG сохраняет лист, белый фон и
   for (const url of urls) expect(url).toMatch(/^data:.*;base64,/);
   expect(svg.querySelector("metadata")?.textContent).toContain("SIL OPEN FONT LICENSE");
 });
+
+test("автономный SVG с формулой содержит встроенный шрифт математических знаков", () => {
+  const source =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><text>√x ∛x ⌈x⌉ ⌊x⌋</text></svg>';
+  const svg = prepareExportSvg(source, "data:font/woff2;base64,d09GMgAA");
+  const style = svg.querySelector("style")?.textContent ?? "";
+  expect(style).toMatch(/font-family: "Noto Sans Math";[^}]+src: url\(data:.*;base64,/);
+  expect(style).toContain("unicode-range: U+221A-221B, U+2308-230B");
+  expect(svg.querySelector("metadata")?.textContent).toContain("Copyright 2022 Google LLC.");
+});

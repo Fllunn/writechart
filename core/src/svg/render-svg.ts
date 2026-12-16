@@ -1,7 +1,9 @@
 // Чертёж → строка SVG. Только через строитель svg-builder.ts.
 import type { Comment, Connector, Drawing, FlowLine, Point, Shape } from "../drawing.ts";
 import { bracketArm, commentPaddingX } from "../layout/comments.ts";
+import { mathFont, mathGlyphs } from "../layout/fonts/font-metrics.ts";
 import { dataSkew, predefinedInset, preparationSkew } from "../layout/symbol-geometry.ts";
+import { labelLineHeight, type TextLine, type TextStyle } from "../layout/symbols.ts";
 import {
   el,
   formatNumber as n,
@@ -17,6 +19,19 @@ const textInk = "#222";
 const dash = "2 1";
 /** Базовая линия текста ниже середины строки на треть кегля: так по середине — центр заглавных букв. */
 const capCenter = 0.35;
+
+const signs = new RegExp(`([${mathGlyphs.join("")}])`, "u");
+
+/** Отдельный шрифт каждого знака сохраняет обычный текст при растеризации SVG. */
+function captionRuns(text: string): SvgChild[] {
+  return text
+    .split(signs)
+    .map((part, i) =>
+      i % 2 === 0
+        ? part
+        : el("tspan", { "font-family": `${mathFont}, Times New Roman, serif` }, [part]),
+    );
+}
 
 const pointKey = (point: Point) => `${n(point.x)},${n(point.y)}`;
 const points = (list: readonly Point[]) => list.map(pointKey).join(" ");
@@ -93,36 +108,52 @@ function outline(shape: Shape): SvgNode[] {
   }
 }
 
-function shapeText(shape: Shape, drawing: Drawing): SvgNode[] {
-  const { size, lineHeight, supScale } = drawing.style;
-  const centerX = shape.x + shape.width / 2;
-  const top = shape.y + shape.height / 2 - (shape.lines.length * lineHeight) / 2;
-  return shape.lines.map((line, i) => {
+function captionText(
+  lines: readonly TextLine[],
+  x: number,
+  centerY: number,
+  style: TextStyle,
+  centered: boolean,
+): SvgNode[] {
+  const { size, supScale } = style;
+  const lineHeight = labelLineHeight(lines, style);
+  const top = centerY - (lines.length * lineHeight) / 2;
+  const anchor: SvgAttributes = centered ? { "text-anchor": "middle" } : {};
+  return lines.map((line, i) => {
     // Базовая линия: середина строки плюс треть кегля — центр заглавных букв.
     const baseline = top + (i + 0.5) * lineHeight + size * capCenter;
-    const children: SvgChild[] = line.map((part) =>
-      part.kind === "sup"
-        ? el("tspan", { "baseline-shift": "super", "font-size": size * supScale }, [part.text])
-        : part.text,
-    );
-    return el("text", { x: centerX, y: baseline, "text-anchor": "middle" }, children);
+    const children = line.flatMap((part): SvgChild[] => {
+      const runs = captionRuns(part.text);
+      if (part.kind === "text") return runs;
+      return [
+        el(
+          "tspan",
+          {
+            "baseline-shift": part.kind === "sup" ? "super" : "sub",
+            "font-size": size * supScale,
+          },
+          runs,
+        ),
+      ];
+    });
+    return el("text", { x, y: baseline, ...anchor }, children);
   });
+}
+
+function shapeText(shape: Shape, drawing: Drawing): SvgNode[] {
+  return captionText(
+    shape.lines,
+    shape.x + shape.width / 2,
+    shape.y + shape.height / 2,
+    drawing.style,
+    true,
+  );
 }
 
 /** Строки текста по левому краю внутри скобки, по центру по высоте. */
 function commentText(comment: Comment, drawing: Drawing): SvgNode[] {
-  const { size, lineHeight, supScale } = drawing.style;
   const left = comment.x + commentPaddingX(drawing.rules);
-  const top = comment.y + comment.height / 2 - (comment.lines.length * lineHeight) / 2;
-  return comment.lines.map((line, i) => {
-    const baseline = top + (i + 0.5) * lineHeight + size * capCenter;
-    const children: SvgChild[] = line.map((part) =>
-      part.kind === "sup"
-        ? el("tspan", { "baseline-shift": "super", "font-size": size * supScale }, [part.text])
-        : part.text,
-    );
-    return el("text", { x: left, y: baseline }, children);
-  });
+  return captionText(comment.lines, left, comment.y + comment.height / 2, drawing.style, false);
 }
 
 /** Скобка «[» и пунктир без стрелок; пунктир `3 3` в пикселях draw.io (пиксель — кегль / 12). */

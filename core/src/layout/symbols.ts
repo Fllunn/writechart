@@ -1,6 +1,6 @@
 // Размеры символов от текста (design, решения 19 и 20) и перенос строк.
 import { showDirectionMarks, type Text } from "../text.ts";
-import { textWidth, type FontMetrics } from "./fonts/font-metrics.ts";
+import { mathGlyphs, textWidth, type FontMetrics } from "./fonts/font-metrics.ts";
 import {
   blockWidthForText,
   decisionHeightForText,
@@ -24,14 +24,26 @@ export interface TextStyle {
 
 /** Кусок строки после переноса: «ёлочки» уже вставлены. */
 export interface LinePart {
-  readonly kind: "text" | "sup";
+  readonly kind: "text" | "sup" | "sub";
   readonly text: string;
 }
 
 export type TextLine = readonly LinePart[];
 
+export function labelUsesMathFont(lines: readonly TextLine[]): boolean {
+  return lines.some((line) =>
+    line.some(({ text }) => mathGlyphs.some((sign) => text.includes(sign))),
+  );
+}
+
 const partWidth = (part: LinePart, style: TextStyle) =>
-  textWidth(style.font, part.text, part.kind === "sup" ? style.size * style.supScale : style.size);
+  textWidth(style.font, part.text, part.kind === "text" ? style.size : style.size * style.supScale);
+
+/** У формул с нижними индексами нужно дополнительное место под базовой линией. */
+export function labelLineHeight(lines: readonly TextLine[], style: TextStyle): number {
+  const lowered = lines.some((line) => line.some((part) => part.kind === "sub"));
+  return lowered ? Math.max(style.lineHeight, 1.45 * style.size) : style.lineHeight;
+}
 
 export function lineWidth(line: TextLine, style: TextStyle): number {
   return line.reduce((sum, part) => sum + partWidth(part, style), 0);
@@ -50,7 +62,7 @@ export function textFits(
   const epsilon = 0.001;
   const paddingX = kind === "decision" ? decisionPaddingX(style.size) : rules.paddingX;
   return (
-    lines.length * style.lineHeight + 2 * rules.paddingY <= inner.height + epsilon &&
+    lines.length * labelLineHeight(lines, style) + 2 * rules.paddingY <= inner.height + epsilon &&
     lines.every((line) => lineWidth(line, style) + 2 * paddingX <= inner.width + epsilon)
   );
 }
@@ -65,26 +77,34 @@ function append(parts: LinePart[], part: LinePart): void {
 
 interface Word {
   readonly parts: LinePart[];
+  /** Знаки и индексы удерживаются рядом со своим операндом. */
+  readonly formula: boolean;
   /** Слово начинает новую строку (после принудительного переноса). */
   readonly newLine: boolean;
 }
 
-/** Слова текста: пробелы обычного текста — места переноса; надстрочный текст держится за слово. */
+/** Слова текста: пробелы обычного текста — места переноса. */
 function words(text: Text): Word[] {
   const result: Word[] = [];
   let current: LinePart[] = [];
   let newLine = false;
+  let formula = false;
   const finish = () => {
-    if (current.length > 0) result.push({ parts: current, newLine });
+    if (current.length > 0) result.push({ parts: current, formula, newLine });
     current = [];
     newLine = false;
+    formula = false;
   };
   for (const part of text) {
     if (part.kind === "break") {
       finish();
       newLine = true;
-    } else if (part.kind === "sup") {
-      append(current, { kind: "sup", text: showDirectionMarks(part.text) });
+    } else if (part.kind === "sup" || part.kind === "sub" || part.kind === "math") {
+      formula = true;
+      append(current, {
+        kind: part.kind === "math" ? "text" : part.kind,
+        text: showDirectionMarks(part.text),
+      });
     } else {
       const raw = part.kind === "quoted" ? `«${part.text}»` : part.text;
       showDirectionMarks(raw)
@@ -126,7 +146,7 @@ export function wrapText(text: Text, maxWidth: number, style: TextStyle): TextLi
   let line: LinePart[] | undefined;
   for (const word of words(text)) {
     const pieces =
-      lineWidth(word.parts, style) > maxWidth
+      !word.formula && lineWidth(word.parts, style) > maxWidth
         ? splitWord(word.parts, maxWidth, style)
         : [word.parts];
     pieces.forEach((piece, i) => {
@@ -188,7 +208,10 @@ export function blockHeight(
   style: TextStyle,
   rules: SymbolRules,
 ): number {
-  return Math.max(rules.blockMinHeight, lines.length * style.lineHeight + 2 * rules.paddingY);
+  return Math.max(
+    rules.blockMinHeight,
+    lines.length * labelLineHeight(lines, style) + 2 * rules.paddingY,
+  );
 }
 
 /** Ширина процесса, данных или терминатора заданной высоты, нужная строкам (не меньше минимума). */
@@ -209,7 +232,7 @@ export function decisionSize(
   rules: SymbolRules,
 ): { width: number; height: number } {
   const textW = textBlockWidth(lines, style) + 2 * decisionPaddingX(style.size);
-  const textH = lines.length * style.lineHeight + 2 * rules.paddingY;
+  const textH = lines.length * labelLineHeight(lines, style) + 2 * rules.paddingY;
   const height = decisionHeightForText(textW, textH, rules.decisionMinHeight);
   return { width: decisionWidth(height), height };
 }

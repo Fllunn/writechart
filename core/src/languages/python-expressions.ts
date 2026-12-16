@@ -7,7 +7,7 @@ import {
   unwrapParentheses,
   type PythonBindings,
 } from "./python-bindings.ts";
-import { field, type SyntaxNode } from "./syntax-node.ts";
+import { field, nodeKey, type SyntaxNode } from "./syntax-node.ts";
 
 const operands = (node: SyntaxNode) =>
   node.namedChildren.filter((child) => child.type !== "comment");
@@ -48,10 +48,6 @@ function compactInput(value: SyntaxNode, bindings: PythonBindings): boolean {
     standardCall(field(method, "object"), bindings) === "input" &&
     args.every((arg) => arg.type === "string" || arg.type === "integer")
   );
-}
-
-function nodeKey({ type, startPosition: { row, column } }: SyntaxNode): string {
-  return `${row}:${column}:${type}`;
 }
 
 /** Сохраняет поля дерева и текст выражения при замене аргументов ввода. */
@@ -95,11 +91,12 @@ function withChildren(
   };
 }
 
-function inputLabel(targets: readonly SyntaxNode[]): Text {
+function inputLabel(targets: readonly SyntaxNode[], bindings: PythonBindings): Text {
+  const render = (node: SyntaxNode) => expression(node, bindings);
   const names = targets.flatMap((target) =>
     ["pattern_list", "tuple_pattern", "list_pattern"].includes(target.type)
-      ? operands(target).map(expression)
-      : [expression(target)],
+      ? operands(target).map(render)
+      : [render(target)],
   );
   return names.length ? joinText("Ввод ", joinWith(names, ", ")) : joinText("Ввод");
 }
@@ -107,6 +104,7 @@ function inputLabel(targets: readonly SyntaxNode[]): Text {
 function inputDescription(
   targets: readonly SyntaxNode[],
   inputs: readonly SyntaxNode[],
+  bindings: PythonBindings,
   fullAssignment?: SyntaxNode,
 ): Text {
   const prompts: Text[] = [];
@@ -115,7 +113,7 @@ function inputDescription(
     const args = field(input, "arguments");
     const [prompt] = operands(args);
     if (prompt && !callsIn(prompt).next().done) {
-      prompts.push(joinText([{ kind: "break" }], "Приглашение: ", expression(prompt)));
+      prompts.push(joinText([{ kind: "break" }], "Приглашение: ", expression(prompt, bindings)));
       hidden.add(nodeKey(args));
     } else if (prompt?.type === "string" || prompt?.type === "concatenated_string") {
       hidden.add(nodeKey(args));
@@ -139,14 +137,14 @@ function inputDescription(
       operands(part).map((child) => [child, hidePrompts(child)]),
     );
   }
-  if (!fullAssignment) return joinText(inputLabel(targets), ...prompts);
+  if (!fullAssignment) return joinText(inputLabel(targets, bindings), ...prompts);
   const formula = hidden.size ? hidePrompts(fullAssignment) : fullAssignment;
   const format = formula.type === "assignment" ? assignment : augmentedAssignment;
-  return joinText("Ввод: ", format(formula), ...prompts);
+  return joinText("Ввод: ", format(formula, bindings), ...prompts);
 }
 
-function outputLabel(call: SyntaxNode): Text {
-  const args = printArguments(field(call, "arguments"));
+function outputLabel(call: SyntaxNode, bindings: PythonBindings): Text {
+  const args = printArguments(field(call, "arguments"), bindings);
   return args.length ? joinText("Вывод: ", joinWith(args, ", ")) : joinText("Вывод");
 }
 
@@ -161,7 +159,7 @@ function assignmentStep(node: SyntaxNode, bindings: PythonBindings): ExpressionS
     right = right.childForFieldName("right");
   }
   const format = node.type === "assignment" ? assignment : augmentedAssignment;
-  if (!right) return { kind: "process", line, text: format(node) };
+  if (!right) return { kind: "process", line, text: format(node, bindings) };
   const inputs: SyntaxNode[] = [];
   let hasSubprogram = false;
   for (const call of callsIn(right)) {
@@ -175,28 +173,29 @@ function assignmentStep(node: SyntaxNode, bindings: PythonBindings): ExpressionS
     return {
       kind: "input",
       line,
-      text: inputDescription(targets, inputs, short ? undefined : node),
+      text: inputDescription(targets, inputs, bindings, short ? undefined : node),
     };
   }
   const outer = unwrapParentheses(right);
   if (node.type === "assignment" && standardCall(outer, bindings) === "print") {
-    return { kind: "output", line, text: joinText("Вывод: ", format(node)) };
+    return { kind: "output", line, text: joinText("Вывод: ", format(node, bindings)) };
   }
-  return { kind: hasSubprogram ? "predefined" : "process", line, text: format(node) };
+  return { kind: hasSubprogram ? "predefined" : "process", line, text: format(node, bindings) };
 }
 
 export function expressionStatement(node: SyntaxNode, bindings: PythonBindings): ExpressionStep {
   const line = node.startPosition.row + 1;
   const [inner, ...rest] = operands(node);
-  if (!inner || rest.length) return { kind: "process", line, text: expression(node) };
+  if (!inner || rest.length) return { kind: "process", line, text: expression(node, bindings) };
   if (inner.type === "assignment" || inner.type === "augmented_assignment")
     return assignmentStep(inner, bindings);
   const call = unwrapParentheses(inner);
   if (call.type === "call") {
     const name = standardCall(call, bindings);
-    if (name === "print") return { kind: "output", line, text: outputLabel(call) };
-    if (name === "input") return { kind: "input", line, text: inputDescription([], [call]) };
-    if (name === undefined) return { kind: "predefined", line, text: expression(inner) };
+    if (name === "print") return { kind: "output", line, text: outputLabel(call, bindings) };
+    if (name === "input")
+      return { kind: "input", line, text: inputDescription([], [call], bindings) };
+    if (name === undefined) return { kind: "predefined", line, text: expression(inner, bindings) };
   }
-  return { kind: "process", line, text: expression(inner) };
+  return { kind: "process", line, text: expression(inner, bindings) };
 }

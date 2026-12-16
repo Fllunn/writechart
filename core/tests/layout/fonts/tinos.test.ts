@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { textWidth } from "../../../src/layout/fonts/font-metrics.ts";
+import { mathGlyphs, textWidth } from "../../../src/layout/fonts/font-metrics.ts";
 import { tinos } from "../../../src/layout/fonts/tinos.ts";
 
 const range = (from: string, to: string) =>
@@ -13,7 +13,8 @@ describe("таблица Tinos", () => {
     ...range("A", "Z"),
     ...range("a", "z"),
     ...range("0", "9"),
-    ..."≤≥≠·⌊⌋«»⟨⟩".split(""),
+    ..."≤≥≠·«»⟨⟩".split(""),
+    ...mathGlyphs,
   ])("есть символ %s", (char) => {
     expect(tinos.advances[char]).toBeGreaterThan(0);
   });

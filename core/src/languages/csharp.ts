@@ -8,7 +8,9 @@ import {
   operands,
   outputText,
   readLine,
+  standardMathText,
 } from "./csharp-expressions.ts";
+import { collectCSharpMath, type CSharpMathBindings } from "./csharp-math-bindings.ts";
 import { lineDiagnostic as at, lineOf, type ConversionResult } from "./conversion.ts";
 import { syntaxErrors } from "./csharp-diagnostics.ts";
 import { field, headerRange, rangeOf, type SyntaxNode } from "./syntax-node.ts";
@@ -103,19 +105,20 @@ function assignment(
   name: string,
   operator: string,
   value: SyntaxNode,
+  math: CSharpMathBindings,
 ): Step | undefined {
   const line = lineOf(node);
   if (operator === "=" && inputExpression(value)) {
     return { kind: "input", line, text: joinText("Ввод ", name) };
   }
-  const label = expression(value);
+  const label = expression(value, math);
   // Составной оператор сохраняет в том числе неявное преобразование к типу переменной.
   return label
     ? { kind: "process", line, text: joinText(name, ` ${operator} `, label) }
     : undefined;
 }
 
-function expressionStep(node: SyntaxNode): Step | undefined {
+function expressionStep(node: SyntaxNode, math: CSharpMathBindings): Step | undefined {
   const [value] = operands(node);
   if (!value) return undefined;
   const line = lineOf(node);
@@ -125,7 +128,7 @@ function expressionStep(node: SyntaxNode): Step | undefined {
     if (name.type !== "identifier" || (operator !== "=" && !compoundOperators.has(operator))) {
       return undefined;
     }
-    return assignment(node, name.text, operator, field(value, "right"));
+    return assignment(node, name.text, operator, field(value, "right"), math);
   }
   if (value.type === "prefix_unary_expression" || value.type === "postfix_unary_expression") {
     const [name] = operands(value);
@@ -139,11 +142,13 @@ function expressionStep(node: SyntaxNode): Step | undefined {
     }
   }
   if (readLine(value)) return { kind: "input", line, text: joinText("Ввод") };
-  const text = outputText(value);
-  return text ? { kind: "output", line, text } : undefined;
+  const text = outputText(value, math);
+  if (text) return { kind: "output", line, text };
+  const formatted = standardMathText(value, math);
+  return formatted ? { kind: "process", line, text: formatted } : undefined;
 }
 
-function localSteps(node: SyntaxNode, warnings: Diagnostic[]): Step[] {
+function localSteps(node: SyntaxNode, warnings: Diagnostic[], math: CSharpMathBindings): Step[] {
   if (node.children.some((child) => child.type === "using" || child.type === "await")) {
     return [unsupported(node, warnings)];
   }
@@ -156,7 +161,7 @@ function localSteps(node: SyntaxNode, warnings: Diagnostic[]): Step[] {
     const parts = operands(declarator);
     if (name && parts.length === 1) continue;
     const value = parts[1];
-    const step = name && value && assignment(declarator, name.text, "=", value);
+    const step = name && value && assignment(declarator, name.text, "=", value, math);
     steps.push(
       step ? { ...step, sourceRange: rangeOf(declarator) } : unsupported(declarator, warnings),
     );
@@ -164,7 +169,11 @@ function localSteps(node: SyntaxNode, warnings: Diagnostic[]): Step[] {
   return steps;
 }
 
-function convertBody(nodes: readonly SyntaxNode[], warnings: Diagnostic[]): Step[] {
+function convertBody(
+  nodes: readonly SyntaxNode[],
+  warnings: Diagnostic[],
+  math: CSharpMathBindings,
+): Step[] {
   let blocks = 2; // «Начало» и «Конец».
   function count(count: number, node: SyntaxNode): void {
     blocks += count;
@@ -177,7 +186,7 @@ function convertBody(nodes: readonly SyntaxNode[], warnings: Diagnostic[]): Step
     if (skipped.has(node.type)) return [];
     if (node.type === "block") return body(node, depth + 1);
     if (node.type === "local_declaration_statement") {
-      const steps = localSteps(node, warnings);
+      const steps = localSteps(node, warnings, math);
       count(steps.length, node);
       return steps;
     }
@@ -185,7 +194,7 @@ function convertBody(nodes: readonly SyntaxNode[], warnings: Diagnostic[]): Step
     const line = lineOf(node);
     if (node.type === "if_statement" || node.type === "while_statement") {
       const conditionNode = field(node, "condition");
-      const condition = expression(conditionNode);
+      const condition = expression(conditionNode, math);
       if (!condition) return [unsupported(node, warnings)];
       const sourceRange = headerRange(node, ")", conditionNode);
       if (node.type === "while_statement") {
@@ -212,7 +221,7 @@ function convertBody(nodes: readonly SyntaxNode[], warnings: Diagnostic[]): Step
         },
       ];
     }
-    const step = node.type === "expression_statement" ? expressionStep(node) : undefined;
+    const step = node.type === "expression_statement" ? expressionStep(node, math) : undefined;
     return [step ? { ...step, sourceRange: rangeOf(node) } : unsupported(node, warnings)];
   }
   function statements(source: readonly SyntaxNode[], depth: number): Step[] {
@@ -249,7 +258,7 @@ export function convertCSharp(root: SyntaxNode): ConversionResult {
     nodes = operands(body);
   }
   try {
-    const body = convertBody(nodes, warnings);
+    const body = convertBody(nodes, warnings, collectCSharpMath(root));
     return { ok: true, program: { body }, warnings };
   } catch (error) {
     if (!(error instanceof CSharpLimitError)) throw error;

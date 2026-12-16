@@ -3,6 +3,10 @@ export type TextPart =
   | { readonly kind: "text"; readonly text: string }
   /** Надстрочный текст: показатель степени. */
   | { readonly kind: "sup"; readonly text: string }
+  /** Нижний индекс: основание логарифма. */
+  | { readonly kind: "sub"; readonly text: string }
+  /** Знак формулы, который остаётся рядом с операндом при переносе. */
+  | { readonly kind: "math"; readonly text: string }
   /** Строка из кода: рисуется в «ёлочках». */
   | { readonly kind: "quoted"; readonly text: string }
   /** Принудительный перенос строки. */

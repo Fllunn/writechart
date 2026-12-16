@@ -34,7 +34,7 @@ test.each([
   ["1 TO 3", "i от 1 до 3"],
   ["3 DownTo 1", "i от 3 вниз до 1"],
   ["3 to 1", "i от 3 до 1"],
-  ["1 to Abs(n)", "i от 1 до Abs(n)"],
+  ["1 to Abs(n)", "i от 1 до |n|"],
 ])("цикл for %s показывает направление и имеет выход перед телом", async (range, heading) => {
   const drawing = await drawingOf(`begin
   for i := ${range} do

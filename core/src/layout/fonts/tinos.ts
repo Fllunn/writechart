@@ -1,4 +1,4 @@
-// Сгенерировано scripts/generate-font-metrics.ts из @fontsource/tinos (400, latin + cyrillic). Не править руками.
+// Сгенерировано scripts/generate-font-metrics.ts из Tinos и Noto Sans Math. Не править руками.
 import type { FontMetrics } from "./font-metrics.ts";
 
 export const tinos: FontMetrics = {
@@ -329,11 +329,15 @@ export const tinos: FontMetrics = {
     "↓": 1024,
     "−": 1155,
     "∕": 342,
+    "√": 1391,
+    "∛": 1391,
     "≠": 1124,
     "≤": 1124,
     "≥": 1124,
-    "⌊": 717,
-    "⌋": 717,
+    "⌈": 879,
+    "⌉": 879,
+    "⌊": 879,
+    "⌋": 879,
     "⟨": 736,
     "⟩": 736,
     "﻿": 1638,

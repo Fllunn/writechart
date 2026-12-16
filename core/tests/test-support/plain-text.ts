@@ -6,9 +6,12 @@ export function plainText(text: Text): string {
     .map((part) => {
       switch (part.kind) {
         case "text":
+        case "math":
           return part.text;
         case "sup":
           return `^{${part.text}}`;
+        case "sub":
+          return `_{${part.text}}`;
         case "quoted":
           return `«${part.text}»`;
         case "break":
