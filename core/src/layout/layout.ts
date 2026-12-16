@@ -2,7 +2,7 @@
 // Модули: steps — фигура и вложенные шаги каждого шага; measure — размеры до раскладки;
 // columns — оси и последовательности; if-box, loop-box — конструкции; jumps — досрочные переходы;
 // placement — выбор размещения веток if; crossings — оценка варианта.
-import { arrowsOf, type Drawing } from "../drawing.ts";
+import { arrowOnEverySegment, arrowsOf, type Drawing } from "../drawing.ts";
 import type { Program, Step } from "../structure.ts";
 import { axisLine, emptyBox, place, type Box } from "./box.ts";
 import { axisWidths, column } from "./columns.ts";
@@ -95,6 +95,8 @@ function layoutContext(program: Program, options: Partial<LayoutOptions>): Layou
       ...defaultLayoutOptions,
       gap: defaultLayoutOptions.gap * scale,
       exitGap: defaultLayoutOptions.exitGap * scale,
+      arrowRule:
+        options.appearance?.arrows === "all" ? arrowOnEverySegment : defaultLayoutOptions.arrowRule,
       ...options,
     },
     program,

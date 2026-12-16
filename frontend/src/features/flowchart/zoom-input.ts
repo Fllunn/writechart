@@ -41,9 +41,13 @@ export function listenToCanvas(node: HTMLElement, percent: () => number, zoom: Z
     (event) => {
       dragged = false;
       if (event.pointerType !== "touch" && event.button !== 2) return;
-      if (event.target instanceof Element && event.target.closest("button")) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest("button")) return;
       points.set(event.pointerId, relative(node, event));
-      node.setPointerCapture(event.pointerId);
+      // Касание блока должно оставить обычный click на его SVG-элементе.
+      if (event.pointerType !== "touch" || !target?.closest("[data-block-id][role=button]")) {
+        node.setPointerCapture(event.pointerId);
+      }
     },
     { signal },
   );

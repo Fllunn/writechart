@@ -1,4 +1,5 @@
 // Дерево разбора → чертежи листов и SVG, предупреждения, ошибки.
+import type { FlowchartAppearance } from "./appearance.ts";
 import type { DrawingPage } from "./drawing.ts";
 import type { ConversionResult } from "./languages/conversion.ts";
 import { convertCpp } from "./languages/cpp.ts";
@@ -13,6 +14,7 @@ import { formatNumber } from "./svg/svg-builder.ts";
 import { renderSvg } from "./svg/render-svg.ts";
 
 export type { Diagnostic } from "./structure.ts";
+export type { FlowchartAppearance } from "./appearance.ts";
 export type { SyntaxNode } from "./languages/syntax-node.ts";
 export type { SourceRange } from "./source-range.ts";
 export { checkCodeLength, limits } from "./limits.ts";
@@ -46,6 +48,7 @@ export interface FlowchartOptions {
   /** Язык переданного дерева разбора. По умолчанию Python. */
   readonly language?: FlowchartLanguage;
   readonly layout?: Partial<LayoutOptions>;
+  readonly appearance?: FlowchartAppearance;
   /** Показывать комментарии из кода. По умолчанию выключено: SVG как без комментариев. */
   readonly comments?: boolean;
   /**
@@ -83,15 +86,18 @@ export function prepareFlowchart(
 ): PreparedFlowchart {
   const structure = convert(root, options.language, options.comments === true);
   if (!structure.ok) return { pages: null, warnings: [], errors: structure.errors };
+  const layoutOptions = options.appearance
+    ? { ...options.layout, appearance: options.appearance }
+    : options.layout;
   if (options.splitSheets !== true) {
-    const drawing = layout(structure.program, options.layout);
+    const drawing = layout(structure.program, layoutOptions);
     return {
       pages: [{ drawing, scale: 1 }],
       warnings: structure.warnings,
       errors: [],
     };
   }
-  const { sheets, warnings } = splitSheets(layoutParts(structure.program, options.layout));
+  const { sheets, warnings } = splitSheets(layoutParts(structure.program, layoutOptions));
   return {
     pages: sheets,
     warnings: [...structure.warnings, ...warnings],

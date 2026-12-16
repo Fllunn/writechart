@@ -21,6 +21,7 @@ type Outcome =
   | {
       readonly kind: "result";
       readonly preview: FlowchartBuildResponse;
+      readonly request: FlowchartRequest;
       readonly splitSheets: boolean;
       readonly drawing: ReadyDrawing | null;
     }
@@ -152,6 +153,7 @@ export class FlowchartClient {
     this.#onOutcome({
       kind: "result",
       preview: response,
+      request,
       splitSheets: request.splitSheets,
       drawing,
     });
