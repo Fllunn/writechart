@@ -120,3 +120,88 @@ jobs:
           name: playwright-report
           path: e2e/playwright-report/
           retention-days: 14
+
+  # Сборка фронта для выката (ADR-0025): только push в master и только после зелёных check и e2e
+  # того же коммита. Секретов у задачи нет: здесь выполняется код из репозитория и зависимостей.
+  package:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: [check, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # До setup-node: кэш Yarn должен вызвать Yarn 4 из packageManager, а не Yarn 1.
+      - run: corepack enable
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: yarn
+
+      - run: yarn install --immutable
+
+      # Только фронт и пакеты, от которых он зависит.
+      - run: yarn turbo run build --filter=@writechart/frontend
+      # Сжатые копии .gz и .br рядом с текстовыми файлами и список файлов сборки assets.txt.
+      - run: node scripts/compress-static.mjs frontend/dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: frontend/dist/
+          retention-days: 7
+          if-no-files-found: error
+
+  # Выкат после одобрения владельца в environment production (ADR-0025). Задача получает ключ,
+  # поэтому не выполняет код из репозитория: ни checkout, ни yarn, ни node — только готовый
+  # артефакт и rsync по SSH. Правила проверяет scripts/deploy-workflow.test.mjs.
+  # В публичный лог не попадают ни параметры подключения, ни список файлов: без set -x и -v.
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: site
+
+      - name: Prepare SSH key
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$RUNNER_TEMP/deploy_key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$RUNNER_TEMP/deploy_known_hosts"
+          chmod 600 "$RUNNER_TEMP/deploy_key" "$RUNNER_TEMP/deploy_known_hosts"
+
+      # Порядок важен. 1) assets/ без удаления: прежние файлы остаются для открытых вкладок.
+      # 2) index.html, его сжатые копии и assets.txt — в новую папку релиза. 3) Ссылка current
+      # на новый релиз: rsync пишет её во временный файл и переименовывает, переключение
+      # атомарное. Пока ссылка не переключена, сайт отдаёт прошлую версию.
+      - name: Upload release
+        working-directory: site
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_PORT }}
+        run: |
+          release="$(date -u +%Y%m%d-%H%M%S)-${GITHUB_SHA::7}"
+          ssh="ssh -p $DEPLOY_PORT -i $RUNNER_TEMP/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes"
+          ssh="$ssh -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/deploy_known_hosts"
+          remote="$DEPLOY_USER@$DEPLOY_HOST"
+          rsync -rt -e "$ssh" assets/ "$remote:assets/"
+          rsync -t -e "$ssh" index.html* assets.txt "$remote:releases/$release/"
+          ln -s "releases/$release" current
+          rsync -l -e "$ssh" current "$remote:./"
+          echo "Released $release"
+
+      - name: Remove SSH key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/deploy_key" "$RUNNER_TEMP/deploy_known_hosts"
