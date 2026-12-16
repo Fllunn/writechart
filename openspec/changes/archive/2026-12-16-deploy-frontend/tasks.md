@@ -22,7 +22,7 @@
 ## 5. Проверка изменения
 
 - [x] 5.1 Локальные проверки: `yarn openspec validate deploy-frontend --strict`, `yarn lint`, `yarn typecheck`, `yarn test`, `yarn coverage`, `yarn format:check`, `yarn deps`, `yarn build`, `yarn e2e`. Все зелёные. В диффе ветки нет сведений о сервере (адрес, домен, пути, юзер, ПО сервера).
-- [ ] 5.2 PR (пушит и открывает человек): на PR `check`, `e2e`, `quality-guard` зелёные, `package` и `deploy` пропущены.
+- [x] 5.2 PR (пушит и открывает человек): на PR `check`, `e2e`, `quality-guard` зелёные, `package` и `deploy` пропущены.
 
 ## Workflow follow-up
 
