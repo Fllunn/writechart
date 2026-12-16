@@ -8,7 +8,8 @@
 - Воркер отдаёт `sourceBlocks` (`collectSourceBlocks`), страница выбирает блок по строке курсора (`blockAtLine`, `use-code-navigation.ts`) и подсвечивает его в SVG (`use-block-navigation.ts`).
 - Поле кода — `code-input.tsx` (textarea) и `code-selection.ts`. Черновики языков хранит `home-page.tsx`.
 - Настройки — три ключа `localStorage`: `writechart:show-comments` и `writechart:split-sheets` (`use-stored-flag.ts`, строки `"true"`/`"false"`) и `writechart:flowchart-appearance` (`use-flowchart-appearance.ts`, JSON `{ preset, custom }`).
-- Ворота: файл до 300 строк кода, функция до 80, сложность до 20; во фронте `pages → features → lib`, фича не импортирует другую фичу (`scripts/check-imports.mjs`); покрытие пакета не ниже 80 %.
+- Ворота: файл до 300 строк кода, функция до 80, сложность до 20; во фронте `pages → features → lib`, фича не импортирует другую фичу (`scripts/check-imports.mjs`); покрытие пакета не ниже 80 %. Структура фронта (решение 0) затрагивает файлы ворот `frontend/tsconfig.json`, новый `frontend/tsconfig.test.json`, `frontend/vite.config.ts`, `.oxlintrc.json` (исключение `flowchart-view.tsx` меняет путь, исключение страницы убирается) и `frontend/AGENTS.md`; их правку утверждает владелец проекта.
+- Фича `features/flowchart/` — 44 файла в одной папке (воркер, вид, масштаб, сетка, навигация, поле кода, хранение галочек); тесты лежат рядом с кодом, подмена `Worker` повторяется в 7 тестовых файлах. У `home-page.tsx` исключение `max-lines-per-function`.
 - Прототип (`D:\Projects\writechart-prototype\src`) — ориентир для вида и поведения редактора (`editor.tsx`, `editor.css`). Код из него не копируется.
 
 ## Goals / Non-Goals
@@ -26,6 +27,34 @@
 - Zustand и GSAP.
 
 ## Decisions
+
+### 0. Структура фронта
+
+```
+frontend/
+├─ src/
+│  ├─ pages/home-page/      home-page.tsx (только сборка) + use-*.ts — связка фич страницы
+│  ├─ lib/                  utils.ts, safe-storage.ts
+│  └─ features/
+│     ├─ code-editor/       (решение 4)
+│     ├─ settings/          (решение 6)
+│     └─ flowchart/
+│        ├─ engine/         flowchart.worker.ts, flowchart-protocol.ts, flowchart-client.ts, use-flowchart.ts, flowchart-source.ts
+│        ├─ canvas/         flowchart-view.tsx, grid-paper.tsx, grid-anchor.ts, page-grid.ts
+│        ├─ zoom/           use-zoom.ts, zoom-controls.tsx, zoom-geometry.ts, zoom-input.ts, zoom-viewport.tsx
+│        ├─ navigation/     use-block-navigation.ts, use-code-navigation.ts
+│        ├─ appearance/     flowchart-appearance-panel.tsx
+│        ├─ export/         без изменений
+│        └─ sample-code.ts  до переноса в ядро во втором изменении
+└─ tests/                   зеркало src/ (features/…, pages/…, lib/…), setup.ts
+   └─ support/              fake-worker.ts, memory-storage.ts, помощники рендера
+```
+
+- **Тесты в `frontend/tests/`**, как в ядре (`core/tests/`), со своим `tsconfig.test.json`. `test-guard` уже считает тесты в `<пакет>/tests/`, покрытие по-прежнему считается по `src/`, правило Oxlint для `**/tests/**` уже действует. Альтернативы: папки `__tests__/` (тесты снова среди кода) и тесты рядом с кодом (как сейчас: папки фич перегружены).
+- **Подпапки `flowchart`** по зонам ответственности; дерево второго изменения (`flowchart/canvas/`, `flowchart/export/`) ложится на них без переделки. Только перенос файлов и импортов, поведение не меняется.
+- **Папка страницы** `pages/home-page/`: связка фич (курсор ↔ схема, настройки → параметры схемы) живёт в хуках страницы, потому что фича не импортирует другую фичу. Исключение `max-lines-per-function` страницы убирается, когда состояние уйдёт в `settings` и `code-editor` (задача 5.7).
+- Слой `app/` не вводится: `main.tsx` и `routes.tsx` малы, а новый слой потребовал бы правки `scripts/check-imports.mjs`.
+- Бэк не меняется; разделение его тестов — отдельная задача.
 
 ### 1. Пометки линий — атрибуты `data-from` и `data-to` на `path` линии
 
@@ -109,6 +138,7 @@ frontend/src/features/settings/
 
 ## Risks / Trade-offs
 
+- [Большой дифф переносов скрывает правки логики] → структура фронта отдельным коммитом без правок логики, число тестов прежнее, `git diff -M` показывает только переименования и импорты.
 - [SVG-снимков много, дифф большой] → пересоздать отдельным коммитом и проверить скриптом, что изменились только атрибуты `data-from`/`data-to` у `path`.
 - [Режимы legacy-modes для Pascal и C# подсвечивают проще, чем Lezer-грамматики] → требование только к ключевым словам и комментариям; сторонние пакеты не добавлять без согласования.
 - [Escape → Tab в CodeMirror работает временно (около 2 с или до следующей клавиши)] → поведение спеки совпадает для обычного ввода; закрепить E2E-тестом.
@@ -119,6 +149,7 @@ frontend/src/features/settings/
 
 ## Migration Plan
 
+0. Фронт: структура (решение 0) отдельным коммитом, только переносы.
 1. Ядро: пометки линий и `relatedLines`, снимки.
 2. Фронт: `safe-storage` и `settings`, переключить страницу на `useSettings`.
 3. Фронт: `code-editor`, заменить `CodeInput`, удалить `code-input.tsx` и `code-selection.ts`.

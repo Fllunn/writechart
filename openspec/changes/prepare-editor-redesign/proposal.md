@@ -10,6 +10,7 @@
 - **Ядро отдаёт связанные строки блока.** Кроме диапазона инструкции блок получает строки, которые к нему относятся, но в диапазон не входят: `else` относится к ромбу своего условия, отдельный комментарий над инструкцией относится к её блоку. Курсор на такой строке подсвечивает блок. Регулярные выражения прототипа не переносятся.
 - **Редактор CodeMirror 6 вместо поля textarea.** Подсветка Python, Pascal, C++ и C#, тёмная тема по прототипу, шрифт JetBrains Mono, отмена и повтор, закрытие скобок, подсветка парных скобок и текущей строки. Для каждого языка в памяти страницы хранятся своя история, курсор и прокрутка. Загрузку шаблона можно отменить одним Ctrl+Z. Сохраняются отступ по Tab, выход Escape → Tab, отметки строк с ошибками и связь курсора и выделения со схемой. Поиска, замены и автодополнения нет.
 - **Настройки страницы хранятся одной записью с версией.** Значения из трёх прежних ключей `localStorage` переносятся при первом открытии, пользователь не теряет выбранные галочки и оформление. Ошибка хранилища не ломает страницу.
+- **Структура фронта.** Тесты переезжают в `frontend/tests/` (как в ядре), фича `flowchart` делится на подпапки по зонам ответственности, страница получает свою папку для связки фич. Поведение не меняется.
 - **ADR-0026** записывает выбор CodeMirror 6. Основа — ADR из закрытой работы по #54 в ветке `feat/add-codemirror-editor`: номер 0025 там занят `deploy-frontend`.
 
 Остаётся без изменений: протокол воркера (кроме нового поля связанных строк в `sourceBlocks`), экспорт, разметка страницы, панель масштаба и галочки. Новый внешний вид страницы входит во второе изменение.
@@ -28,8 +29,8 @@
 ## Impact
 
 - `core`: `drawing.ts`, `svg/render-svg.ts`, разбор Python, Pascal, C++ и C# (связанные строки); SVG-снимки в `core/tests/__snapshots__` обновятся (добавятся атрибуты линий).
-- `frontend`: новая папка `src/features/code-editor/` вместо `code-input.tsx` и `code-selection.ts`; `flowchart-source.ts`, `use-code-navigation.ts`; новая папка `src/features/settings/` вместо `use-stored-flag.ts` и `use-flowchart-appearance.ts`; `src/lib/safe-storage.ts`; `home-page.tsx` только собирает.
+- `frontend`: новая папка `src/features/code-editor/` вместо `code-input.tsx` и `code-selection.ts`; `flowchart-source.ts`, `use-code-navigation.ts`; новая папка `src/features/settings/` вместо `use-stored-flag.ts` и `use-flowchart-appearance.ts`; `src/lib/safe-storage.ts`; `pages/home-page/home-page.tsx` только собирает. Тесты — в `frontend/tests/` с общими подменами в `tests/support/`; `features/flowchart/` делится на `engine/`, `canvas/`, `zoom/`, `navigation/`, `appearance/`, `export/`.
 - Зависимости фронта: пакеты `@codemirror/*` (state, view, commands, language, autocomplete — только закрытие скобок, lang-python, lang-cpp, legacy-modes), `@lezer/highlight`, `@fontsource-variable/jetbrains-mono`. Без GSAP и Zustand.
 - Тесты: существующие юнит- и E2E-тесты поля кода адаптируются к CodeMirror с сохранением сценариев (решение автора задачи). Число тестов в пакетах не уменьшается.
-- Документация: `docs/adr/0026-codemirror-editor.md`, `docs/adr/README.md`, `docs/architecture.md`, раздел «Схема» в `frontend/AGENTS.md` (файл ворот: правку утверждает владелец проекта).
+- Документация: `docs/adr/0026-codemirror-editor.md`, `docs/adr/README.md`, `docs/architecture.md`, разделы «Схема» и «Правила папки» в `frontend/AGENTS.md`. Файлы ворот (правку утверждает владелец проекта): `frontend/AGENTS.md`, `frontend/tsconfig.json`, новый `frontend/tsconfig.test.json`, `frontend/vite.config.ts`, `.oxlintrc.json` (одно исключение меняет путь, одно убирается).
 - API сервера и данные на сервере не меняются.
