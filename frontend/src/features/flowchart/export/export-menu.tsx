@@ -82,7 +82,12 @@ function useExport(props: ExportMenuProps) {
 
 export function ExportMenu(props: ExportMenuProps) {
   const { busy, count, sheetLabel, save } = useExport(props);
-  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
+  function finishRename() {
+    const name = draft?.trim();
+    if (name && name !== props.title) props.onRename(name);
+    setDraft(null);
+  }
   const disabled = busy || !props.available || count === 0;
   const scope = (label: string) =>
     count > 1 && <small className="ml-auto pl-3 text-xs text-muted-foreground">{label}</small>;
@@ -90,8 +95,8 @@ export function ExportMenu(props: ExportMenuProps) {
     <AppMenu
       name="Экспорт схемы"
       align="end"
-      highlightOnHover={!editing}
-      onOpenChange={(open) => !open && setEditing(false)}
+      highlightOnHover={draft === null}
+      onOpenChange={(open) => !open && finishRename()}
       className="w-[min(268px,calc(100vw-20px))]"
       trigger={
         <Button
@@ -111,12 +116,7 @@ export function ExportMenu(props: ExportMenuProps) {
         </Button>
       }
     >
-      <ExportName
-        title={props.title}
-        editing={editing}
-        onEditing={setEditing}
-        onRename={props.onRename}
-      />
+      <ExportName title={props.title} draft={draft} onDraft={setDraft} onFinish={finishRename} />
       <DropdownMenuSeparator className="-mx-1.5 my-1.25" />
       <DropdownMenuGroup>
         <DropdownMenuItem className={menuItemClass} onClick={() => void save("svg")}>

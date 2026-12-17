@@ -33,7 +33,7 @@ const theme = EditorView.theme(
       color: "#e5e9f4",
       fontSize: "var(--editor-font, 16px)",
     },
-    "&.cm-focused": { outline: "2px solid #6285ff", outlineOffset: "-2px" },
+    "&.cm-focused": { outline: "none" },
     ".cm-scroller": {
       fontFamily: '"JetBrains Mono Variable", monospace',
       fontVariantLigatures: "none",

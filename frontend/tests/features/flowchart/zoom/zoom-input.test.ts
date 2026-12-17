@@ -74,6 +74,26 @@ test("отмена и средняя кнопка не продолжают пе
   pointer("pointermove", 10, 10, 2, 1);
   expect(node.scrollLeft).toBe(0);
 });
+test("зажатое колёсико двигает полотно без автопрокрутки и смены курсора", () => {
+  const { node, pointer, capture } = setup();
+  node.style.cursor = "crosshair";
+  const mouse = { pointerId: 2, pointerType: "mouse", buttons: 4 };
+  const down = new PointerEvent("pointerdown", {
+    ...mouse,
+    button: 1,
+    cancelable: true,
+    clientX: 50,
+    clientY: 60,
+  });
+  expect(node.dispatchEvent(down)).toBe(false);
+  expect(capture).toHaveBeenCalledWith(2);
+  node.dispatchEvent(new PointerEvent("pointermove", { ...mouse, clientX: 10, clientY: 30 }));
+  expect(node.style.cursor).toBe("crosshair");
+  pointer("pointerup", 10, 30, 2, 1);
+  pointer("pointermove", 0, 0, 2);
+  expect([node.scrollLeft, node.scrollTop]).toEqual([40, 30]);
+  expect(node.style.cursor).toBe("crosshair");
+});
 test("после щипка один палец продолжает перенос без скачка", () => {
   const { pointer, node, percent, zoom } = setup();
   pointer("pointerdown", 20, 20, 1, 0);
