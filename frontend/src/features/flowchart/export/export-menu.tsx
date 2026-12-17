@@ -18,6 +18,7 @@ import { ExportName } from "./export-name";
 type Format = "svg" | "png" | "drawio";
 
 interface ExportMenuProps {
+  readonly guided?: boolean;
   /** Листы готовой схемы (SVG ядра). */
   readonly sheets: readonly FlowchartSheet[] | null;
   /** Текущий лист с 0. */
@@ -94,6 +95,7 @@ export function ExportMenu(props: ExportMenuProps) {
   return (
     <AppMenu
       name="Экспорт схемы"
+      guided={props.guided && props.available && count > 0}
       align="end"
       highlightOnHover={draft === null}
       onOpenChange={(open) => !open && finishRename()}
@@ -102,6 +104,7 @@ export function ExportMenu(props: ExportMenuProps) {
         <Button
           size="lg"
           aria-label="Экспорт"
+          data-tour-target="export"
           aria-busy={busy}
           disabled={disabled}
           className="ml-1.75 h-9.5 gap-2.25 px-3.5 font-semibold shadow-[0_2px_3px_#2949da26] hover:bg-[#304cdf] aria-expanded:bg-[#304cdf] max-[760px]:ml-1 max-[760px]:px-3"

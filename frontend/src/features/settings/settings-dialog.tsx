@@ -1,5 +1,6 @@
 // Диалог «Настройки» (спека flowchart-editor, «Диалог настроек»).
 import { Settings2 } from "lucide-react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,6 +17,8 @@ import { Stepper, Toggle } from "./setting-controls";
 import { fontSizeRange, type Settings } from "./settings-model";
 
 interface SettingsDialogProps {
+  readonly guide?: ReactNode;
+  readonly onVisibilityChange?: (open: boolean) => void;
   readonly settings: Settings;
   readonly onChange: (patch: Partial<Settings>) => void;
   readonly onReset: () => void;
@@ -83,31 +86,59 @@ function EditorSection({ settings, onChange }: Pick<SettingsDialogProps, "settin
 export function SettingsDialog(props: SettingsDialogProps) {
   const { settings, onChange, onReset } = props;
   return (
-    <Dialog>
+    <Dialog defaultOpen={!!props.guide} onOpenChange={props.onVisibilityChange}>
       <DialogTrigger
-        render={<Button size="lg" variant="ghost" aria-label="Настройки" className="h-9.5 px-3" />}
+        render={
+          <Button
+            data-tour-target="settings"
+            size="lg"
+            variant="ghost"
+            aria-label="Настройки"
+            className="h-9.5 px-3"
+          />
+        }
       >
         <Settings2 data-icon="inline-start" />
         <span className="max-[760px]:hidden">Настройки</span>
       </DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-34px)] w-[min(440px,calc(100vw-28px))] gap-4.5 overflow-auto rounded-[18px] p-6 shadow-dialog sm:max-w-none">
-        <DialogHeader>
-          <DialogTitle className="text-[21px] font-semibold">Настройки</DialogTitle>
-          <DialogDescription>Изменения сохраняются в этом браузере.</DialogDescription>
-        </DialogHeader>
-        <FlowchartSection {...props} />
-        <Separator />
-        <AppearanceFields
-          settings={settings.appearance}
-          onChange={(appearance) => onChange({ appearance })}
-        />
-        <Separator />
-        <EditorSection settings={settings} onChange={onChange} />
-        <div className="flex items-center justify-between gap-3 pt-0.5">
-          <Button variant="ghost" onClick={onReset}>
-            Сбросить
-          </Button>
-          <DialogClose render={<Button size="lg" className="px-4.5" />}>Готово</DialogClose>
+      <DialogContent
+        overlayClassName={
+          props.guide
+            ? "bg-[rgba(15,23,42,0.35)] supports-backdrop-filter:backdrop-blur-none"
+            : undefined
+        }
+        className={
+          props.guide
+            ? "w-[min(440px,calc(100vw-28px))] max-h-[calc(100dvh-34px)] grid-rows-[minmax(0,1fr)_auto] gap-4 overflow-visible bg-transparent p-0 ring-0 sm:max-w-none min-[832px]:w-[792px] min-[832px]:grid-cols-[336px_440px] min-[832px]:grid-rows-1 min-[832px]:items-center"
+            : "max-h-[calc(100dvh-34px)] w-[min(440px,calc(100vw-28px))] gap-4.5 overflow-auto rounded-[18px] p-6 shadow-dialog sm:max-w-none"
+        }
+      >
+        {props.guide}
+        <div
+          className={
+            props.guide
+              ? "grid max-h-[calc(100dvh-34px)] gap-4.5 overflow-auto rounded-[18px] bg-popover p-6 shadow-dialog ring-2 ring-primary"
+              : "contents"
+          }
+        >
+          <DialogHeader>
+            <DialogTitle className="text-[21px] font-semibold">Настройки</DialogTitle>
+            <DialogDescription>Изменения сохраняются в этом браузере.</DialogDescription>
+          </DialogHeader>
+          <FlowchartSection {...props} />
+          <Separator />
+          <AppearanceFields
+            settings={settings.appearance}
+            onChange={(appearance) => onChange({ appearance })}
+          />
+          <Separator />
+          <EditorSection settings={settings} onChange={onChange} />
+          <div className="flex items-center justify-between gap-3 pt-0.5">
+            <Button variant="ghost" onClick={onReset}>
+              Сбросить
+            </Button>
+            <DialogClose render={<Button size="lg" className="px-4.5" />}>Готово</DialogClose>
+          </div>
         </div>
       </DialogContent>
     </Dialog>

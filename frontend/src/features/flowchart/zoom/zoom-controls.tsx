@@ -102,6 +102,7 @@ export function ZoomControls(props: Props) {
   return (
     <fieldset
       aria-label="Масштаб схемы"
+      data-tour-target="zoom"
       className="absolute bottom-5.75 left-1/2 flex w-fit -translate-x-1/2 items-center gap-px rounded-xl border border-[#dfe3ed] bg-white p-1.25 text-[13.5px] font-medium text-[#323b4e] shadow-float max-[760px]:bottom-4.25"
     >
       <button

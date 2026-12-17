@@ -14,6 +14,7 @@ import { examplesOf, type Example, type ExampleLanguage } from "./catalog";
 import { ReplaceDialog } from "./replace-dialog";
 
 interface ExamplesMenuProps {
+  readonly guided?: boolean;
   readonly language: ExampleLanguage;
   /** Текст поля сейчас. */
   readonly code: string;
@@ -23,7 +24,7 @@ interface ExamplesMenuProps {
   readonly onClear: () => void;
 }
 
-export function ExamplesMenu({ language, code, base, onLoad, onClear }: ExamplesMenuProps) {
+export function ExamplesMenu({ language, code, base, onLoad, onClear, guided }: ExamplesMenuProps) {
   const [candidate, setCandidate] = useState<Example | null>(null);
   const [clearing, setClearing] = useState(false);
   const request = (example: Example) => {
@@ -42,8 +43,10 @@ export function ExamplesMenu({ language, code, base, onLoad, onClear }: Examples
     <>
       <AppMenu
         name="Выбор примера"
+        guided={guided}
         trigger={
           <Button
+            data-tour-target="examples"
             variant="ghost"
             className="h-8.5 gap-2 px-2.25 text-sm text-[#e3e8f4] hover:bg-white/10 hover:text-white aria-expanded:bg-white/10 aria-expanded:text-white"
           >

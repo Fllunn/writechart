@@ -4,6 +4,7 @@ import { useDocuments } from "@/features/document/use-documents";
 import { openingExample, type Example } from "@/features/examples/catalog";
 import type { ViewportHandle } from "@/features/flowchart/zoom/zoom-viewport";
 import { useSettings } from "@/features/settings/use-settings";
+import { useTour } from "@/features/onboarding/use-tour";
 import { useNotice } from "@/features/workspace/use-notice";
 import { useWorkspace } from "@/features/workspace/use-workspace";
 import { phoneQuery, useMediaQuery } from "@/lib/use-media-query";
@@ -36,6 +37,7 @@ function useSheets(count: number, clear: () => void) {
  * каркас и уведомления. Фичи не импортируют друг друга, поэтому связь живёт на странице.
  */
 export function useHomePage() {
+  const tour = useTour();
   const settings = useSettings();
   const code = useCodeDocuments();
   const { language, editorRef } = code;
@@ -80,6 +82,7 @@ export function useHomePage() {
   };
   return {
     settings,
+    tour,
     code,
     workspace,
     notice,

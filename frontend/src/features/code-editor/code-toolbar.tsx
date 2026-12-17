@@ -14,6 +14,7 @@ import { codeExtensions } from "./language-names";
 const copiedMs = 1350;
 
 interface CodeToolbarProps {
+  readonly guideLanguage?: boolean;
   readonly language: EditorLanguage;
   readonly onLanguage: (language: EditorLanguage) => void;
   /** Меню «Примеры» (фича `examples`). */
@@ -61,7 +62,7 @@ export function CodeToolbar(props: CodeToolbarProps) {
       aria-label="Код"
       className="flex h-14.5 flex-none items-center border-b border-ink-line bg-ink-bar pr-3.75 pl-4.25 select-none max-[480px]:px-2.25 max-[760px]:h-13"
     >
-      <LanguageMenu language={language} onChange={props.onLanguage} />
+      <LanguageMenu language={language} onChange={props.onLanguage} guided={props.guideLanguage} />
       <Rule className="bg-[#3b4255] max-[389px]:hidden" />
       {props.examples}
       <div className="ml-auto flex items-center gap-0.5">

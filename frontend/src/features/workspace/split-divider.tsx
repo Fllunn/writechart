@@ -108,7 +108,7 @@ export function SplitDivider({ ratio, onChange, controls }: SplitDividerProps) {
       />
       <span
         aria-hidden="true"
-        className="group pointer-events-none absolute inset-y-0 left-(--left) z-6 grid w-3.25 -translate-x-1/2 place-items-center"
+        className="group pointer-events-none absolute inset-y-0 left-(--left) z-6 grid w-3.25 -translate-x-1/2 place-items-center peer-[[inert]]:invisible"
       >
         <span className="absolute inset-y-0 left-1.25 w-0.75 bg-primary opacity-0 transition-opacity peer-hover:opacity-100 peer-focus-visible:opacity-100 peer-data-[moving=true]:opacity-100" />
         <span className="relative grid h-10.5 w-4 place-items-center rounded-md border border-[#d5dbe6] bg-white text-[#758096] shadow-sm peer-hover:border-primary peer-hover:bg-primary peer-hover:text-white peer-focus-visible:border-primary peer-focus-visible:bg-primary peer-focus-visible:text-white">

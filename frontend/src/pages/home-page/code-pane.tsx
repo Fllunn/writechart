@@ -12,10 +12,12 @@ export function CodePane({ page }: { readonly page: HomePageModel }) {
   return (
     <>
       <CodeToolbar
+        guideLanguage={page.tour.active?.step === "language"}
         language={code.language}
         onLanguage={page.changeLanguage}
         examples={
           <ExamplesMenu
+            guided={page.tour.active?.step === "examples"}
             language={code.language}
             code={code.code}
             base={page.document.base}
@@ -34,6 +36,7 @@ export function CodePane({ page }: { readonly page: HomePageModel }) {
         language={code.language}
         initialDocuments={sampleDocuments}
         onChange={code.changeCode}
+        onUserInput={page.tour.onInput}
         onCursor={code.setCursor}
         errorLines={flowchart.errorLines}
         selection={selection.selection}

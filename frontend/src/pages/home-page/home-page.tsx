@@ -1,6 +1,7 @@
 // Все наборы Tinos 400 с unicode-range: браузер качает только нужные (латиница, кириллица).
 import "@fontsource/tinos/400.css";
 import { Notice } from "@/features/workspace/notice";
+import { PageTour } from "./page-tour";
 import { Topbar } from "@/features/workspace/topbar";
 import { WorkspaceLayout } from "@/features/workspace/workspace-layout";
 import { ChartPane } from "./chart-pane";
@@ -11,23 +12,29 @@ import { useHomePage } from "./use-home-page";
 export function HomePage() {
   const page = useHomePage();
   const { workspace, notice, settings } = page;
+  const step = page.tour.active?.step;
+  const codeStep = step === "code" || step === "language" || step === "examples";
+  const chartStep = step === "chart" || step === "link" || step === "zoom";
   return (
     <WorkspaceLayout
       topbar={<Topbar actions={<PageActions page={page} />} />}
       code={<CodePane page={page} />}
       chart={<ChartPane page={page} />}
       notice={
-        <Notice
-          notice={notice.notice}
-          onDismiss={notice.dismiss}
-          onPause={notice.pause}
-          onResume={notice.resume}
-        />
+        <>
+          <PageTour page={page} />
+          <Notice
+            notice={notice.notice}
+            onDismiss={notice.dismiss}
+            onPause={notice.pause}
+            onResume={notice.resume}
+          />
+        </>
       }
       phone={page.phone}
-      tab={workspace.tab}
+      tab={codeStep ? "code" : chartStep ? "chart" : workspace.tab}
       onTab={workspace.setTab}
-      expanded={workspace.expanded}
+      expanded={!codeStep && workspace.expanded}
       onCollapse={() => workspace.setExpanded(false)}
       codeError={page.flowchart.state === "error"}
       ratio={settings.settings.splitRatio}
