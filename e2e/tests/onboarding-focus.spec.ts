@@ -11,6 +11,8 @@ test("на узком экране подсказка оставляет всю 
   const card = (await page.getByRole("region", { name: "Обучение" }).boundingBox())!;
   expect(card.y).toBeGreaterThan(bounds.y + bounds.height);
   expect(card.y + card.height).toBeLessThanOrEqual(812);
+  await page.getByRole("button", { name: "Далее" }).click();
+  await expect(page.locator(".tour-bubble")).toHaveAttribute("data-side", "above");
 });
 
 test("карточка указывает на центр цели и оставляет видимой всю область схемы", async ({ page }) => {
@@ -24,7 +26,7 @@ test("карточка указывает на центр цели и остав
   await expect
     .poll(async () => (await card.boundingBox())?.y)
     .toBe((await editor.boundingBox())?.y);
-  const sides = ["right", "right", "right", "left", "above", "left", "left", "left", "below"];
+  const sides = ["right", "right", "right", "left", "left", "left", "left", "left", "below"];
   for (const [index, side] of sides.entries()) {
     const wrapper = page.locator(".tour-bubble").filter({ has: card });
     await expect(wrapper).toBeVisible();
@@ -37,6 +39,11 @@ test("карточка указывает на центр цели и остав
     } else {
       await expect(wrapper).toHaveAttribute("data-side", side);
       await expect(frame).toHaveCSS("box-shadow", /0\.35/);
+    }
+    if (index === 4) {
+      const zoom = (await page.locator('[data-tour-target="zoom"]').boundingBox())!;
+      const box = (await card.boundingBox())!;
+      expect(box.x + box.width).toBeLessThan(zoom.x);
     }
     if (index === 3 || index === 5) {
       await expect
