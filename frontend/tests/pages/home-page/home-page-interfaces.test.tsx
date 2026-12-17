@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { HomePage } from "@/pages/home-page/home-page";
+import { codeField, editorView, select, setEditorText } from "../../support/code-editor";
 import { lastWorker, replyReady, replyResult, stubWorker } from "../../support/fake-worker";
 import { clearStorageAroundTests } from "../../support/memory-storage";
 
@@ -38,13 +39,16 @@ test("панель отправляет в воркер только оформ�
   expect(lastWorker().requests.at(-1)).not.toHaveProperty("appearance");
 });
 
+function selectedText() {
+  const { state } = editorView();
+  return state.sliceDoc(state.selection.main.from, state.selection.main.to);
+}
+
 test("блок выделяет исходник, а перенос курсора меняет подсветку", () => {
   render(<HomePage />);
-  const code = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Код программы" });
-  code.style.lineHeight = "24px";
   replyReady();
   reply();
-  fireEvent.change(code, { target: { value: "x = 1\ny = 2\nz = 3" } });
+  setEditorText("x = 1\ny = 2\nz = 3");
   act(() =>
     lastWorker().onmessage?.({
       data: {
@@ -67,13 +71,12 @@ test("блок выделяет исходник, а перенос курсор
   const a = screen.getByRole("button", { name: "Строка 1: x" });
   const b = screen.getByRole("button", { name: "Строки 2–3: y" });
   fireEvent.keyDown(b, { key: "Enter" });
-  expect(code).toHaveFocus();
-  expect(code.value.slice(code.selectionStart, code.selectionEnd)).toBe("y = 2\nz = 3");
+  expect(codeField()).toHaveFocus();
+  expect(selectedText()).toBe("y = 2\nz = 3");
   expect(b).toHaveAttribute("data-source-selected");
-  code.setSelectionRange(0, 0);
-  fireEvent.select(code);
+  select(0);
   expect(a).toHaveAttribute("data-source-selected");
   expect(b).not.toHaveAttribute("data-source-selected");
-  fireEvent.change(code, { target: { value: "x = 9" } });
+  setEditorText("x = 9");
   expect(a).not.toHaveAttribute("role");
 });

@@ -6,7 +6,13 @@ import {
   sampleCode,
   starterTemplates,
 } from "@/features/flowchart/sample-code";
-import { HomePage, showCommentsKey, splitSheetsKey } from "@/pages/home-page/home-page";
+import {
+  legacyCommentsKey as showCommentsKey,
+  legacySplitSheetsKey as splitSheetsKey,
+} from "@/features/settings/legacy-settings";
+import { settingsStorageKey } from "@/features/settings/settings-model";
+import { HomePage } from "@/pages/home-page/home-page";
+import { editorText, setEditorText } from "../../support/code-editor";
 import {
   lastWorker,
   replyReady,
@@ -33,19 +39,18 @@ afterEach(() => {
 test("переключение языка сохраняет оба черновика и сбрасывает прежний предпросмотр", () => {
   localStorage.setItem(showCommentsKey, "true");
   render(<HomePage />);
-  const code = screen.getByRole("textbox", { name: "Код программы" });
   const language = screen.getByRole("combobox", { name: "Язык" });
   const python = lastWorker();
   replyReady();
   replyResult();
-  fireEvent.change(code, { target: { value: "x = 31" } });
+  setEditorText("x = 31");
   replyResult([textSheet("схема Python")]);
   const oldReply = python.onmessage;
 
   fireEvent.change(language, { target: { value: "pascal" } });
   expect(python.terminated).toBe(true);
   expect(lastWorker().init?.language).toBe("pascal");
-  expect(code).toHaveValue(pascalSampleCode);
+  expect(editorText()).toBe(pascalSampleCode);
   expect(checkbox()).toBeEnabled();
   expect(screen.queryByRole("combobox", { name: "Загрузить шаблон" })).toBeNull();
   expect(checkbox()).toBeChecked();
@@ -61,7 +66,7 @@ test("переключение языка сохраняет оба чернов
   expect(lastWorker().requests.at(-1)?.comments).toBe(true);
   replyResult();
   const pascal = "begin writeln(17) end.";
-  fireEvent.change(code, { target: { value: pascal } });
+  setEditorText(pascal);
   replyResult([textSheet("схема Pascal")]);
   act(() =>
     oldReply?.({
@@ -71,38 +76,37 @@ test("переключение языка сохраняет оба чернов
   expect(screen.getByText("схема Pascal")).toBeInTheDocument();
 
   fireEvent.change(language, { target: { value: "python" } });
-  expect(code).toHaveValue("x = 31");
+  expect(editorText()).toBe("x = 31");
   expect(checkbox()).toBeChecked();
   expect(screen.queryByText("схема Pascal")).toBeNull();
   expect(lastWorker().init?.language).toBe("python");
 
   fireEvent.change(language, { target: { value: "pascal" } });
-  expect(code).toHaveValue(pascal);
+  expect(editorText()).toBe(pascal);
   expect(screen.queryByText("схема Pascal")).toBeNull();
 });
 
 test("C++ строится в своём воркере со своим черновиком и общей галочкой комментариев", () => {
   localStorage.setItem(showCommentsKey, "true");
   render(<HomePage />);
-  const code = screen.getByRole("textbox", { name: "Код программы" });
   const language = screen.getByRole("combobox", { name: "Язык" });
   replyReady();
   replyResult();
 
   fireEvent.change(language, { target: { value: "cpp" } });
   expect(lastWorker().init?.language).toBe("cpp");
-  expect(code).toHaveValue(cppSampleCode);
+  expect(editorText()).toBe(cppSampleCode);
   expect(checkbox()).toBeChecked();
   expect(screen.queryByRole("combobox", { name: "Загрузить шаблон" })).toBeNull();
   replyReady();
   expect(lastWorker().requests.at(-1)).toMatchObject({ code: cppSampleCode, comments: true });
 
   const cpp = "int main() { std::cout << 17; }";
-  fireEvent.change(code, { target: { value: cpp } });
+  setEditorText(cpp);
   fireEvent.change(language, { target: { value: "python" } });
-  expect(code).toHaveValue(sampleCode);
+  expect(editorText()).toBe(sampleCode);
   fireEvent.change(language, { target: { value: "cpp" } });
-  expect(code).toHaveValue(cpp);
+  expect(editorText()).toBe(cpp);
 });
 
 describe("шаблоны схем", () => {
@@ -115,7 +119,7 @@ describe("шаблоны схем", () => {
       .map((option) => option.text);
     expect(options).toEqual(["Ветвление", "Цикл", "Поиск максимума", "Сортировка"]);
     expect(select).toHaveAccessibleDescription("Выбор шаблона заменит текущий код.");
-    expect(screen.getByRole("textbox", { name: "Код программы" })).toHaveValue(sampleCode);
+    expect(editorText()).toBe(sampleCode);
   });
 
   test("выбор заменяет текущий код и строит схему с текущими настройками", () => {
@@ -125,15 +129,14 @@ describe("шаблоны схем", () => {
     replyReady();
     replyResult();
 
-    const code = screen.getByRole("textbox", { name: "Код программы" });
-    fireEvent.change(code, { target: { value: "x = 5" } });
+    setEditorText("x = 5");
     replyResult();
 
     const template = starterTemplates[0];
     const select = screen.getByRole("combobox", { name: "Загрузить шаблон" });
     fireEvent.change(select, { target: { value: template.id } });
 
-    expect(code).toHaveValue(template.code);
+    expect(editorText()).toBe(template.code);
     expect(lastWorker().requests.at(-1)).toEqual({
       type: "build",
       code: template.code,
@@ -149,17 +152,16 @@ describe("шаблоны схем", () => {
 
     const template = starterTemplates[1];
     const select = screen.getByRole("combobox", { name: "Загрузить шаблон" });
-    const code = screen.getByRole("textbox", { name: "Код программы" });
     fireEvent.change(select, { target: { value: template.id } });
     replyResult();
 
-    fireEvent.change(code, { target: { value: template.code + "print(total * 2)\n" } });
-    expect(code).toHaveValue(template.code + "print(total * 2)\n");
+    setEditorText(template.code + "print(total * 2)\n");
+    expect(editorText()).toBe(template.code + "print(total * 2)\n");
     replyResult();
 
     expect(select).toHaveValue("");
     fireEvent.change(select, { target: { value: template.id } });
-    expect(code).toHaveValue(template.code);
+    expect(editorText()).toBe(template.code);
     expect(lastWorker().requests.at(-1)?.code).toBe(template.code);
   });
 });
@@ -195,7 +197,9 @@ describe("галочка «Показывать комментарии»", () =>
     fireEvent.click(checkbox());
     expect(checkbox().checked).toBe(true);
     expect(lastWorker().requests.at(-1)?.comments).toBe(true);
-    expect(localStorage.getItem(showCommentsKey)).toBe("true");
+    expect(JSON.parse(localStorage.getItem(settingsStorageKey) ?? "{}").settings.comments).toBe(
+      true,
+    );
   });
 
   test("при повторном открытии галочка восстанавливается", () => {
@@ -237,7 +241,9 @@ describe("галочка «Разбивать на листы»", () => {
     fireEvent.click(split());
     expect(split().checked).toBe(false);
     expect(lastWorker().requests.at(-1)?.splitSheets).toBe(false);
-    expect(localStorage.getItem(splitSheetsKey)).toBe("false");
+    expect(JSON.parse(localStorage.getItem(settingsStorageKey) ?? "{}").settings.splitSheets).toBe(
+      false,
+    );
     replyResult([textSheet("целиком")]);
     expect(screen.queryByText(/Лист d/)).toBeNull();
   });

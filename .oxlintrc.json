@@ -105,10 +105,6 @@
     {
       "files": ["frontend/src/features/flowchart/canvas/flowchart-view.tsx"],
       "rules": { "max-lines-per-function": "off" }
-    },
-    {
-      "files": ["frontend/src/pages/home-page/home-page.tsx"],
-      "rules": { "max-lines-per-function": "off" }
     }
   ]
 }

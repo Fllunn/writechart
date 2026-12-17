@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
+import { codeText, lineNumber } from "./support/code-editor";
 
 test("C# строит схему, выделяет ошибку, скачивает SVG и сохраняет черновики", async ({ page }) => {
   await page.goto("/");
@@ -7,7 +8,7 @@ test("C# строит схему, выделяет ошибку, скачива�
   const language = page.getByRole("combobox", { name: "Язык" });
   const chart = page.getByRole("figure", { name: "Блок-схема" });
   const errors = page.getByRole("list", { name: "Ошибки" });
-  const line = page.getByTestId("line-numbers").getByText("2", { exact: true });
+  const line = lineNumber(page, 2);
   await expect(language).toHaveValue("python");
   const pythonDraft = "draft = 19";
   await code.fill(pythonDraft);
@@ -29,14 +30,14 @@ test("C# строит схему, выделяет ошибку, скачива�
   await expect(chart.getByText("n += 3", { exact: true })).toBeVisible();
   await code.fill(csharpDraft.replace("n += 3;", "n += 3"));
   await expect(errors).toContainText("Строка 2: не хватает «;»");
-  await expect(line).toHaveAttribute("data-error", "true");
+  await expect(line).toHaveClass(/cm-error-line-number/);
   await expect(chart.getByText("схема устарела")).toBeVisible();
   const downloadSvg = chart.getByRole("button", { name: "Скачать SVG" });
   await expect(downloadSvg).toBeDisabled();
 
   await code.fill(csharpDraft);
   await expect(errors).toBeHidden();
-  await expect(line).not.toHaveAttribute("data-error");
+  await expect(line).not.toHaveClass(/cm-error-line-number/);
   await expect(chart.getByText("схема устарела")).toBeHidden();
   const [download] = await Promise.all([page.waitForEvent("download"), downloadSvg.click()]);
   expect(download.suggestedFilename()).toMatch(/\.svg$/);
@@ -45,10 +46,10 @@ test("C# строит схему, выделяет ошибку, скачива�
   expect(svg).toContain("n += 3");
 
   await language.selectOption("python");
-  await expect(code).toHaveValue(pythonDraft);
+  await expect.poll(() => codeText(code)).toBe(pythonDraft);
   await expect(chart.getByText("draft = 19", { exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Загрузить шаблон" })).toBeEnabled();
   await language.selectOption("csharp");
-  await expect(code).toHaveValue(csharpDraft);
+  await expect.poll(() => codeText(code)).toBe(csharpDraft);
   await expect(chart.getByText("n += 3", { exact: true })).toBeVisible();
 });

@@ -1,4 +1,10 @@
-import type { AppearanceSettings } from "../use-flowchart-appearance";
+import type { FlowchartAppearance } from "@writechart/core/flowchart";
+
+/** Выбранный набор оформления и значения своего набора. */
+export interface AppearanceSettings {
+  readonly preset: "gost" | "custom";
+  readonly custom: Required<FlowchartAppearance>;
+}
 
 interface Props {
   readonly settings: AppearanceSettings;

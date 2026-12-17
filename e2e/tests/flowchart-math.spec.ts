@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { codeText } from "./support/code-editor";
 
 const program = [
   "import math",
@@ -86,7 +87,7 @@ test("формула с индексами читается в предпрос�
   await expect(formula.locator('tspan[baseline-shift="super"]')).toHaveText(["2", "2"]);
   expect(await formula.locator("text").count()).toBeGreaterThan(1);
   expect(await mathFontLoaded(page)).toBe(true);
-  await expect(code).toHaveValue(program);
+  await expect.poll(() => codeText(code)).toBe(program);
 
   const svgPath = testInfo.outputPath("formula.svg");
   const pngPath = testInfo.outputPath("formula.png");

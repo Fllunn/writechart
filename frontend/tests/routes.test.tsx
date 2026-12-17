@@ -3,6 +3,7 @@ import { createMemoryRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { expect, test } from "vitest";
 import { routes } from "@/routes";
+import { editorText } from "./support/code-editor";
 import { stubWorker } from "./support/fake-worker";
 
 // В jsdom нет Web Worker: схема здесь не строится, проверяется только страница.
@@ -15,9 +16,7 @@ test("главная страница показывает заголовок, �
 
   expect(screen.getByRole("heading", { level: 1, name: "Writechart" })).toBeInTheDocument();
   expect(screen.getByRole("status")).toHaveTextContent("Подготавливаем построение схемы…");
-  expect(
-    screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Код программы" }).value,
-  ).toContain("while i <= n:");
+  expect(editorText()).toContain("while i <= n:");
   const language = screen.getByRole("combobox", { name: "Язык" });
   expect(language).toHaveValue("python");
   expect([...language.querySelectorAll("option")].map((option) => option.textContent)).toEqual([

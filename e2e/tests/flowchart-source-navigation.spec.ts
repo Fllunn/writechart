@@ -1,11 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { expect, test, type Locator } from "@playwright/test";
-
-const selection = (code: Locator) =>
-  code.evaluate((node) => {
-    if (!(node instanceof HTMLTextAreaElement)) throw new Error("Ожидалось поле кода");
-    return node.value.slice(node.selectionStart, node.selectionEnd);
-  });
+import { expect, test } from "@playwright/test";
+import { codeScrollTop, replaceCode, selectedCode } from "./support/code-editor";
 
 for (const language of ["Python", "Pascal", "C++", "C#"]) {
   test(`блок и код связаны для ${language}`, async ({ page }) => {
@@ -16,7 +11,7 @@ for (const language of ["Python", "Pascal", "C++", "C#"]) {
     const code = page.getByRole("textbox", { name: "Код программы" });
     await block.click();
     await expect(code).toBeFocused();
-    await expect.poll(() => selection(code)).toMatch(/\S/);
+    await expect.poll(() => selectedCode(page)).toMatch(/\S/);
     await expect(block).toHaveAttribute("data-source-selected", "");
     await code.press("ArrowLeft");
     await expect(chart.locator("[data-source-selected]")).toHaveCount(1);
@@ -39,6 +34,8 @@ test("клавиатура выделяет многострочный блок 
   const lastBlock = chart.getByRole("button", finalBlock);
   await expect(chart.getByTestId("flowchart-sheet").nth(1)).toBeAttached();
   await expect(lastBlock).toBeAttached();
+  // Ввод уже поставил курсор в конец: сначала в начало, чтобы клавиатура сменила блок.
+  await code.press("Control+Home");
   await code.press("Control+End");
   await expect(lastBlock).toHaveAttribute("data-source-selected", "");
   const viewport = chart.getByRole("region", { name: "Область просмотра схемы" });
@@ -46,9 +43,9 @@ test("клавиатура выделяет многострочный блок 
   await expect(code).toBeFocused();
   await lastBlock.focus();
   await lastBlock.press("Enter");
-  await expect.poll(() => selection(code)).toBe(finalExpression);
+  await expect.poll(() => selectedCode(page)).toBe(finalExpression);
   await expect(code).toBeFocused();
-  await expect.poll(() => code.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+  await expect.poll(() => codeScrollTop(page)).toBeGreaterThan(0);
 
   const lastSheet = chart
     .getByTestId("flowchart-sheet")
@@ -60,7 +57,7 @@ test("клавиатура выделяет многострочный блок 
   expect(svg).not.toContain("data-source-selected");
   expect(svg).not.toContain('role="button"');
 
-  await code.fill("if x\n    print(x)\n");
+  await replaceCode(page, code, "if x\n    print(x)\n");
   await expect(chart.getByText("схема устарела")).toBeVisible();
   await expect(chart.getByRole("button", { name: /^Строк[аи] \d+/ })).toHaveCount(0);
 });

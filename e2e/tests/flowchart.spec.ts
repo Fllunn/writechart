@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { codeText } from "./support/code-editor";
 
 test.describe("схема на главной", () => {
   test.beforeEach(async ({ page }) => {
@@ -23,7 +24,7 @@ test.describe("схема на главной", () => {
     await expect(chart.getByText(python, { exact: true })).toBeVisible();
 
     await language.selectOption("pascal");
-    await expect(code).toHaveValue(/program SumEven/);
+    await expect.poll(() => codeText(code)).toMatch(/program SumEven/);
     await expect(chart.getByText("Ввод n", { exact: true })).toBeVisible();
     await expect(chart.getByText(python, { exact: true })).toBeHidden();
 
@@ -39,10 +40,10 @@ test.describe("схема на главной", () => {
     await expect(errors).toBeHidden();
     await expect(chart.getByText("схема устарела")).toBeHidden();
     await language.selectOption("python");
-    await expect(code).toHaveValue(python);
+    await expect.poll(() => codeText(code)).toBe(python);
     await expect(chart.getByText(python, { exact: true })).toBeVisible();
     await language.selectOption("pascal");
-    await expect(code).toHaveValue(pascal);
+    await expect.poll(() => codeText(code)).toBe(pascal);
     await expect(chart.getByText("Вывод: x", { exact: true })).toBeVisible();
   });
 
@@ -53,7 +54,7 @@ test.describe("схема на главной", () => {
     const errors = page.getByRole("list", { name: "Ошибки" });
 
     await language.selectOption("cpp");
-    await expect(code).toHaveValue(/int main\(\)/);
+    await expect.poll(() => codeText(code)).toMatch(/int main\(\)/);
     await expect(chart.getByText("Ввод n", { exact: true })).toBeVisible();
     await expect(chart.getByText('Вывод "Сумма: ", s', { exact: true })).toBeVisible();
 
@@ -69,7 +70,7 @@ test.describe("схема на главной", () => {
     await expect(errors).toBeHidden();
     await language.selectOption("python");
     await language.selectOption("cpp");
-    await expect(code).toHaveValue(cpp);
+    await expect.poll(() => codeText(code)).toBe(cpp);
     await expect(chart.getByText("Вывод x", { exact: true })).toBeVisible();
   });
 
@@ -79,7 +80,7 @@ test.describe("схема на главной", () => {
     const code = page.getByRole("textbox", { name: "Код программы" });
     const chart = page.getByRole("figure", { name: "Блок-схема" });
     await expect(chart.getByText("Начало", { exact: true })).toBeVisible();
-    const sample = await code.inputValue();
+    const sample = await codeText(code);
 
     await code.fill(sample.replace("while i <= n:", "while i <= n"));
     await expect(chart.getByText("схема устарела")).toBeVisible();

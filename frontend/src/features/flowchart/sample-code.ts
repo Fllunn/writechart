@@ -1,3 +1,5 @@
+import { csharpSampleCode, sampleCode } from "@writechart/core/sample-code";
+
 export { csharpSampleCode, sampleCode, starterTemplates } from "@writechart/core/sample-code";
 export const pascalSampleCode = `program SumEven;
 var n, i, s: integer;
@@ -27,3 +29,11 @@ int main() {
   cout << "Сумма: " << s << endl;
   return 0;
 }`;
+
+/** Примеры, с которыми открываются поля языков. */
+export const sampleDocuments = {
+  python: sampleCode,
+  pascal: pascalSampleCode,
+  cpp: cppSampleCode,
+  csharp: csharpSampleCode,
+} as const;
