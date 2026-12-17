@@ -75,7 +75,7 @@ export function Rule({ className }: { readonly className?: string }) {
   return (
     <Separator
       orientation="vertical"
-      className={cn("mx-2.5 h-5! flex-none self-center", className)}
+      className={cn("mx-2.5 h-5! flex-none data-vertical:self-center", className)}
     />
   );
 }
