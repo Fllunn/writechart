@@ -1,10 +1,10 @@
 import { flowchart, type SyntaxNode } from "@writechart/core/flowchart";
 import { expect, test, vi } from "vitest";
-import { downloadFile } from "@/features/flowchart/export/download-file";
+import { downloadFile } from "@/lib/download-file";
 import { downloadSheet } from "@/features/flowchart/export/download-sheet";
 import { rasterizePng } from "@/features/flowchart/export/png-image";
 
-vi.mock("@/features/flowchart/export/download-file", () => ({ downloadFile: vi.fn() }));
+vi.mock("@/lib/download-file", () => ({ downloadFile: vi.fn() }));
 vi.mock("@/features/flowchart/export/png-image", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/flowchart/export/png-image")>()),
   rasterizePng: vi.fn(),
@@ -42,6 +42,6 @@ test("PNG получает SVG с подписью и стрелкой из об
   expect(svg?.querySelectorAll('polygon[stroke-miterlimit="10"]')).toHaveLength(1);
   expect(downloadFile).toHaveBeenCalledWith(
     expect.objectContaining({ type: "image/png" }),
-    "writechart-sheet-2.png",
+    "Блок-схема-лист-2.png",
   );
 });

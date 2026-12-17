@@ -9,6 +9,8 @@ interface GridPaperProps {
   readonly page: ReturnType<typeof pageSize>;
   readonly sheetIndex?: number;
   readonly navigation?: BlockNavigation;
+  /** Показывать сетку; по умолчанию выключена. */
+  readonly grid?: boolean;
 }
 
 function firstBlockY(svg: SVGSVGElement) {
@@ -20,7 +22,8 @@ function firstBlockY(svg: SVGSVGElement) {
 }
 
 /** Сетка принадлежит бумаге. В SVG для скачивания её нет. */
-export function GridPaper({ sheet, page, sheetIndex = 0, navigation }: GridPaperProps) {
+export function GridPaper(props: GridPaperProps) {
+  const { sheet, page, sheetIndex = 0, navigation, grid = false } = props;
   const paper = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const node = paper.current;
@@ -47,14 +50,16 @@ export function GridPaper({ sheet, page, sheetIndex = 0, navigation }: GridPaper
     <div
       ref={paper}
       data-testid="grid-paper"
-      className="@container relative flex items-start justify-center overflow-hidden bg-white shadow-sm ring-1 ring-black/10"
+      className="@container relative flex items-start justify-center overflow-hidden rounded-[4px] bg-white shadow-paper"
     >
       <div
         aria-hidden="true"
+        data-testid="paper-grid"
+        hidden={!grid}
         className="pointer-events-none absolute inset-0 [background-image:linear-gradient(to_right,#dce3eb_1px,transparent_1px),linear-gradient(to_bottom,#dce3eb_1px,transparent_1px)] [background-position:var(--grid-x)_var(--grid-y)] [background-size:var(--cell)_var(--cell)]"
       />
       <div
-        className="relative mt-(--drawing-top) [&_svg]:h-auto [&_svg]:w-full [&_[data-block-id][role=button]]:cursor-pointer [&_[data-source-selected]]:outline-2 [&_[data-source-selected]]:outline-offset-2 [&_[data-source-selected]]:outline-blue-600"
+        className="relative mt-(--drawing-top) [&_svg]:h-auto [&_svg]:w-full"
         style={{ width: `${(sheet.width / page.width) * 100}%` }}
         // SVG очищен в FlowchartView до отображения и экспорта.
         dangerouslySetInnerHTML={{ __html: sheet.svg }}

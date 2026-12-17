@@ -32,6 +32,7 @@ export function readLegacySettings(): Settings | undefined {
   const stored = readItem(legacyAppearanceKey);
   if (comments === null && splitSheets === null && stored === null) return undefined;
   return {
+    ...defaultSettings,
     comments: flag(comments, defaultSettings.comments),
     splitSheets: flag(splitSheets, defaultSettings.splitSheets),
     appearance: appearance(stored),

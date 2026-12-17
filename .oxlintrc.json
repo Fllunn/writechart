@@ -101,10 +101,6 @@
       "rules": { "vitest/no-conditional-expect": "off" }
     },
     { "files": ["core/tests/languages/python.test.ts"], "rules": { "max-lines": "off" } },
-    { "files": ["core/tests/layout/layout.test.ts"], "rules": { "max-lines": "off" } },
-    {
-      "files": ["frontend/src/features/flowchart/canvas/flowchart-view.tsx"],
-      "rules": { "max-lines-per-function": "off" }
-    }
+    { "files": ["core/tests/layout/layout.test.ts"], "rules": { "max-lines": "off" } }
   ]
 }

@@ -1,11 +1,11 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   cppSampleCode,
   pascalSampleCode,
   sampleCode,
   starterTemplates,
-} from "@/features/flowchart/sample-code";
+} from "@writechart/core/sample-code";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   legacyCommentsKey as showCommentsKey,
   legacySplitSheetsKey as splitSheetsKey,
@@ -20,10 +20,17 @@ import {
   stubWorker,
   textSheet,
 } from "../../support/fake-worker";
+import {
+  chooseExample,
+  chooseLanguage,
+  closeSettings,
+  exampleItems,
+  settingSwitch,
+} from "../../support/home-page";
 import { breakStorage, clearStorageAroundTests } from "../../support/memory-storage";
 
-const checkbox = () =>
-  screen.getByRole<HTMLInputElement>("checkbox", { name: "Показывать комментарии" });
+const comments = () => settingSwitch("Показывать комментарии");
+const labels = (items: HTMLElement[]) => items.map((item) => item.textContent);
 
 clearStorageAroundTests();
 
@@ -36,10 +43,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("переключение языка сохраняет оба черновика и сбрасывает прежний предпросмотр", () => {
+test("переключение языка сохраняет оба черновика и сбрасывает прежний предпросмотр", async () => {
   localStorage.setItem(showCommentsKey, "true");
   render(<HomePage />);
-  const language = screen.getByRole("combobox", { name: "Язык" });
   const python = lastWorker();
   replyReady();
   replyResult();
@@ -47,13 +53,15 @@ test("переключение языка сохраняет оба чернов
   replyResult([textSheet("схема Python")]);
   const oldReply = python.onmessage;
 
-  fireEvent.change(language, { target: { value: "pascal" } });
+  await chooseLanguage("Pascal");
   expect(python.terminated).toBe(true);
   expect(lastWorker().init?.language).toBe("pascal");
   expect(editorText()).toBe(pascalSampleCode);
-  expect(checkbox()).toBeEnabled();
-  expect(screen.queryByRole("combobox", { name: "Загрузить шаблон" })).toBeNull();
-  expect(checkbox()).toBeChecked();
+  expect(comments()).not.toHaveAttribute("aria-disabled", "true");
+  expect(comments()).toBeChecked();
+  await closeSettings();
+  expect(labels(await exampleItems())).toEqual(["Пример", "Очистить редактор"]);
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
   expect(screen.queryByText("схема Python")).toBeNull();
   act(() =>
     oldReply?.({
@@ -75,54 +83,53 @@ test("переключение языка сохраняет оба чернов
   );
   expect(screen.getByText("схема Pascal")).toBeInTheDocument();
 
-  fireEvent.change(language, { target: { value: "python" } });
+  await chooseLanguage("Python");
   expect(editorText()).toBe("x = 31");
-  expect(checkbox()).toBeChecked();
   expect(screen.queryByText("схема Pascal")).toBeNull();
   expect(lastWorker().init?.language).toBe("python");
 
-  fireEvent.change(language, { target: { value: "pascal" } });
+  await chooseLanguage("Pascal");
   expect(editorText()).toBe(pascal);
   expect(screen.queryByText("схема Pascal")).toBeNull();
 });
 
-test("C++ строится в своём воркере со своим черновиком и общей галочкой комментариев", () => {
+test("C++ строится в своём воркере со своим черновиком и общей настройкой комментариев", async () => {
   localStorage.setItem(showCommentsKey, "true");
   render(<HomePage />);
-  const language = screen.getByRole("combobox", { name: "Язык" });
   replyReady();
   replyResult();
 
-  fireEvent.change(language, { target: { value: "cpp" } });
+  await chooseLanguage("C++");
   expect(lastWorker().init?.language).toBe("cpp");
   expect(editorText()).toBe(cppSampleCode);
-  expect(checkbox()).toBeChecked();
-  expect(screen.queryByRole("combobox", { name: "Загрузить шаблон" })).toBeNull();
+  expect(comments()).toBeChecked();
+  await closeSettings();
   replyReady();
   expect(lastWorker().requests.at(-1)).toMatchObject({ code: cppSampleCode, comments: true });
 
   const cpp = "int main() { std::cout << 17; }";
   setEditorText(cpp);
-  fireEvent.change(language, { target: { value: "python" } });
+  await chooseLanguage("Python");
   expect(editorText()).toBe(sampleCode);
-  fireEvent.change(language, { target: { value: "cpp" } });
+  await chooseLanguage("C++");
   expect(editorText()).toBe(cpp);
 });
 
-describe("шаблоны схем", () => {
-  test("главная предлагает четыре шаблона и открывается со стартовым примером", () => {
+describe("примеры", () => {
+  test("в Python — пример и четыре шаблона, страница открывается со стартовым примером", async () => {
     render(<HomePage />);
-
-    const select = screen.getByRole<HTMLSelectElement>("combobox", { name: "Загрузить шаблон" });
-    const options = Array.from(select.options)
-      .filter((option) => !option.disabled)
-      .map((option) => option.text);
-    expect(options).toEqual(["Ветвление", "Цикл", "Поиск максимума", "Сортировка"]);
-    expect(select).toHaveAccessibleDescription("Выбор шаблона заменит текущий код.");
+    expect(labels(await exampleItems())).toEqual([
+      "Пример",
+      "Ветвление",
+      "Цикл",
+      "Поиск максимума",
+      "Сортировка",
+      "Очистить редактор",
+    ]);
     expect(editorText()).toBe(sampleCode);
   });
 
-  test("выбор заменяет текущий код и строит схему с текущими настройками", () => {
+  test("выбор после правки спрашивает, заменяет код и строит схему с текущими настройками", async () => {
     localStorage.setItem(showCommentsKey, "true");
     localStorage.setItem(splitSheetsKey, "false");
     render(<HomePage />);
@@ -133,8 +140,7 @@ describe("шаблоны схем", () => {
     replyResult();
 
     const template = starterTemplates[0];
-    const select = screen.getByRole("combobox", { name: "Загрузить шаблон" });
-    fireEvent.change(select, { target: { value: template.id } });
+    await chooseExample(template.title, "Заменить");
 
     expect(editorText()).toBe(template.code);
     expect(lastWorker().requests.at(-1)).toEqual({
@@ -145,48 +151,47 @@ describe("шаблоны схем", () => {
     });
   });
 
-  test("после правки можно повторно загрузить тот же шаблон", () => {
+  test("после правки можно повторно загрузить тот же шаблон", async () => {
     render(<HomePage />);
     replyReady();
     replyResult();
 
     const template = starterTemplates[1];
-    const select = screen.getByRole("combobox", { name: "Загрузить шаблон" });
-    fireEvent.change(select, { target: { value: template.id } });
+    await chooseExample(template.title);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
     replyResult();
 
     setEditorText(template.code + "print(total * 2)\n");
     expect(editorText()).toBe(template.code + "print(total * 2)\n");
     replyResult();
 
-    expect(select).toHaveValue("");
-    fireEvent.change(select, { target: { value: template.id } });
+    await chooseExample(template.title, "Заменить");
     expect(editorText()).toBe(template.code);
     expect(lastWorker().requests.at(-1)?.code).toBe(template.code);
   });
 });
 
-describe("галочка «Показывать комментарии»", () => {
-  test("отключение комментариев в Pascal применяется и к Python", () => {
+describe("настройка «Показывать комментарии»", () => {
+  test("отключение комментариев в Pascal применяется и к Python", async () => {
     localStorage.setItem(showCommentsKey, "true");
     render(<HomePage />);
-    const language = screen.getByRole("combobox", { name: "Язык" });
-    fireEvent.change(language, { target: { value: "pascal" } });
+    await chooseLanguage("Pascal");
     replyReady();
     replyResult();
-    fireEvent.click(checkbox());
-    expect(checkbox()).not.toBeChecked();
+    fireEvent.click(comments());
+    expect(comments()).not.toBeChecked();
     expect(lastWorker().requests.at(-1)?.comments).toBe(false);
-    fireEvent.change(language, { target: { value: "python" } });
+    await closeSettings();
+    await chooseLanguage("Python");
     replyReady();
-    expect(checkbox()).not.toBeChecked();
+    expect(comments()).not.toBeChecked();
     expect(lastWorker().requests.at(-1)?.comments).toBe(false);
   });
 
-  test("при первом открытии снята, схема строится без комментариев", () => {
+  test("при первом открытии выключена, схема строится без комментариев", () => {
     render(<HomePage />);
     replyReady();
-    expect(checkbox().checked).toBe(false);
+    expect(comments()).not.toBeChecked();
     expect(lastWorker().requests.at(-1)?.comments).toBe(false);
   });
 
@@ -194,76 +199,75 @@ describe("галочка «Показывать комментарии»", () =>
     render(<HomePage />);
     replyReady();
     replyResult();
-    fireEvent.click(checkbox());
-    expect(checkbox().checked).toBe(true);
+    fireEvent.click(comments());
+    expect(comments()).toBeChecked();
     expect(lastWorker().requests.at(-1)?.comments).toBe(true);
     expect(JSON.parse(localStorage.getItem(settingsStorageKey) ?? "{}").settings.comments).toBe(
       true,
     );
   });
 
-  test("при повторном открытии галочка восстанавливается", () => {
+  test("при повторном открытии настройка восстанавливается", () => {
     localStorage.setItem(showCommentsKey, "true");
     render(<HomePage />);
     replyReady();
-    expect(checkbox().checked).toBe(true);
+    expect(comments()).toBeChecked();
     expect(lastWorker().requests.at(-1)?.comments).toBe(true);
   });
 
-  test("хранилище недоступно: страница открывается, галочка снята и переключается", () => {
+  test("хранилище недоступно: страница открывается, настройка выключена и переключается", () => {
     breakStorage();
     render(<HomePage />);
     replyReady();
     replyResult();
-    expect(checkbox().checked).toBe(false);
-    fireEvent.click(checkbox());
-    expect(checkbox().checked).toBe(true);
+    expect(comments()).not.toBeChecked();
+    fireEvent.click(comments());
+    expect(comments()).toBeChecked();
     expect(lastWorker().requests.at(-1)?.comments).toBe(true);
   });
 });
 
-describe("галочка «Разбивать на листы»", () => {
-  const split = () =>
-    screen.getByRole<HTMLInputElement>("checkbox", { name: "Разбивать на листы" });
+describe("настройка «Разбивать на листы»", () => {
+  const split = () => settingSwitch("Разбивать на листы");
 
-  test("при первом открытии поставлена, схема строится листами", () => {
+  test("при первом открытии включена, схема строится листами", () => {
     render(<HomePage />);
     replyReady();
-    expect(split().checked).toBe(true);
+    expect(split()).toBeChecked();
     expect(lastWorker().requests.at(-1)?.splitSheets).toBe(true);
   });
 
-  test("снятие перестраивает схему одной картинкой и запоминается", () => {
+  test("выключение перестраивает схему одной картинкой и запоминается", () => {
     render(<HomePage />);
     replyReady();
     replyResult([textSheet("первый"), textSheet("второй")]);
     expect(screen.getByText("Лист 2")).toBeInTheDocument();
     fireEvent.click(split());
-    expect(split().checked).toBe(false);
+    expect(split()).not.toBeChecked();
     expect(lastWorker().requests.at(-1)?.splitSheets).toBe(false);
     expect(JSON.parse(localStorage.getItem(settingsStorageKey) ?? "{}").settings.splitSheets).toBe(
       false,
     );
     replyResult([textSheet("целиком")]);
-    expect(screen.queryByText(/Лист d/)).toBeNull();
+    expect(screen.queryByText(/Лист \d/u)).toBeNull();
   });
 
-  test("при повторном открытии снятая галочка восстанавливается", () => {
+  test("при повторном открытии выключенная настройка восстанавливается", () => {
     localStorage.setItem(splitSheetsKey, "false");
     render(<HomePage />);
     replyReady();
-    expect(split().checked).toBe(false);
+    expect(split()).not.toBeChecked();
     expect(lastWorker().requests.at(-1)?.splitSheets).toBe(false);
   });
 
-  test("хранилище недоступно: галочка поставлена и переключается", () => {
+  test("хранилище недоступно: настройка включена и переключается", () => {
     breakStorage();
     render(<HomePage />);
     replyReady();
     replyResult();
-    expect(split().checked).toBe(true);
+    expect(split()).toBeChecked();
     fireEvent.click(split());
-    expect(split().checked).toBe(false);
+    expect(split()).not.toBeChecked();
     expect(lastWorker().requests.at(-1)?.splitSheets).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { csharpSampleCode } from "@writechart/core/sample-code";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { csharpSampleCode } from "@/features/flowchart/sample-code";
 import { legacyCommentsKey as showCommentsKey } from "@/features/settings/legacy-settings";
 import { HomePage } from "@/pages/home-page/home-page";
 import { editorText, setEditorText } from "../../support/code-editor";
@@ -11,10 +11,15 @@ import {
   stubWorker,
   textSheet,
 } from "../../support/fake-worker";
+import {
+  chooseLanguage,
+  closeSettings,
+  exampleItems,
+  settingSwitch,
+} from "../../support/home-page";
 import { clearStorageAroundTests } from "../../support/memory-storage";
 
-const checkbox = () =>
-  screen.getByRole<HTMLInputElement>("checkbox", { name: "Показывать комментарии" });
+const comments = () => settingSwitch("Показывать комментарии");
 
 clearStorageAroundTests();
 
@@ -27,12 +32,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("C# и Python сохраняют свои черновики и строят предпросмотр заново", () => {
+test("C# и Python сохраняют свои черновики и строят предпросмотр заново", async () => {
   localStorage.setItem(showCommentsKey, "true");
   render(<HomePage />);
-  const language = screen.getByRole("combobox", { name: "Язык" });
-  const template = screen.getByRole("combobox", { name: "Загрузить шаблон" });
-  expect(language).toHaveValue("python");
+  expect(screen.getByRole("button", { name: "Язык: Python" })).toBeInTheDocument();
   const pythonWorker = lastWorker();
   expect(pythonWorker.init?.language).toBe("python");
   replyReady();
@@ -41,15 +44,16 @@ test("C# и Python сохраняют свои черновики и строя�
   replyResult([textSheet("Схема Python")]);
   expect(screen.getByText("Схема Python")).toBeVisible();
 
-  fireEvent.change(language, { target: { value: "csharp" } });
+  await chooseLanguage("C#");
   expect(pythonWorker.terminated).toBe(true);
   expect(lastWorker().init?.language).toBe("csharp");
   expect(editorText()).toBe(csharpSampleCode);
-  expect(checkbox()).toBeDisabled();
-  expect(template).toBeDisabled();
-  expect(template).toHaveAccessibleDescription(
-    "Шаблоны и отображение комментариев недоступны для C#.",
-  );
+  expect(comments()).toHaveAttribute("aria-disabled", "true");
+  expect(comments()).toHaveAccessibleDescription("Недоступно для C#");
+  await closeSettings();
+  const items = await exampleItems();
+  expect(items.map((item) => item.textContent)).toEqual(["Пример", "Очистить редактор"]);
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
   expect(screen.queryByText("Схема Python")).not.toBeInTheDocument();
 
   act(() =>
@@ -74,14 +78,17 @@ test("C# и Python сохраняют свои черновики и строя�
   setEditorText("int n = 23;");
   replyResult([textSheet("Схема C#")]);
   expect(screen.getByText("Схема C#")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Экспорт" })).toBeEnabled();
 
-  fireEvent.change(language, { target: { value: "python" } });
+  await chooseLanguage("Python");
   expect(editorText()).toBe("x = 17");
-  expect(checkbox()).toBeEnabled();
-  expect(checkbox()).toBeChecked();
-  expect(screen.getByRole("combobox", { name: "Загрузить шаблон" })).toBeEnabled();
+  expect(comments()).not.toHaveAttribute("aria-disabled", "true");
+  expect(comments()).toBeChecked();
+  await closeSettings();
+  expect(await exampleItems()).toHaveLength(6);
   expect(screen.queryByText("Схема C#")).not.toBeInTheDocument();
-  fireEvent.change(language, { target: { value: "csharp" } });
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  await chooseLanguage("C#");
   expect(editorText()).toBe("int n = 23;");
   expect(screen.queryByText("Схема C#")).not.toBeInTheDocument();
 });

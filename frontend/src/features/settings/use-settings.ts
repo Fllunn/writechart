@@ -6,13 +6,14 @@ import {
   parseSettings,
   serializeSettings,
   settingsStorageKey,
+  withDefaults,
   type Settings,
 } from "./settings-model";
 
 /** Настройки при открытии: новая запись, иначе перенос прежних ключей, иначе умолчания. */
 function loadSettings(): Settings {
   const stored = parseSettings(readItem(settingsStorageKey));
-  if (stored) return stored;
+  if (stored) return withDefaults(stored);
   const legacy = readLegacySettings();
   if (!legacy) return defaultSettings;
   writeItem(settingsStorageKey, serializeSettings(legacy));
@@ -29,5 +30,13 @@ export function useSettings() {
       return next;
     });
   }, []);
-  return { settings, update };
+  const reset = useCallback(() => {
+    // Ширина разделителя не относится к диалогу настроек: «Сбросить» её не меняет.
+    setSettings((previous) => {
+      const next = { ...defaultSettings, splitRatio: previous.splitRatio };
+      writeItem(settingsStorageKey, serializeSettings(next));
+      return next;
+    });
+  }, []);
+  return { settings, update, reset };
 }

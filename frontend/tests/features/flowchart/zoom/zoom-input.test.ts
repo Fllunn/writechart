@@ -89,3 +89,54 @@ test("после щипка один палец продолжает перен�
   expect(node.scrollTop).toBe(10);
   expect(zoom).toHaveBeenCalledTimes(2);
 });
+
+test("левая кнопка: перемещение дальше 5 px двигает полотно и гасит щелчок", () => {
+  const { node, capture } = setup();
+  const click = vi.fn();
+  node.addEventListener("click", click);
+  const mouse = (type: string, x: number, y: number) =>
+    node.dispatchEvent(
+      new PointerEvent(type, {
+        pointerId: 3,
+        clientX: x,
+        clientY: y,
+        button: 0,
+        pointerType: "mouse",
+      }),
+    );
+  mouse("pointerdown", 50, 50);
+  expect(capture).not.toHaveBeenCalledWith(3);
+  mouse("pointermove", 53, 53);
+  expect(node.scrollLeft).toBe(0);
+  mouse("pointermove", 40, 30);
+  expect(capture).toHaveBeenCalledWith(3);
+  expect([node.scrollLeft, node.scrollTop]).toEqual([10, 20]);
+  mouse("pointerup", 40, 30);
+  expect(node.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))).toBe(
+    false,
+  );
+  expect(click).not.toHaveBeenCalled();
+});
+
+test("левая кнопка без перемещения дальше 5 px — обычный щелчок", () => {
+  const { node, capture } = setup();
+  const click = vi.fn();
+  node.addEventListener("click", click);
+  const mouse = (type: string, x: number, y: number) =>
+    node.dispatchEvent(
+      new PointerEvent(type, {
+        pointerId: 4,
+        clientX: x,
+        clientY: y,
+        button: 0,
+        pointerType: "mouse",
+      }),
+    );
+  mouse("pointerdown", 50, 50);
+  mouse("pointermove", 54, 52);
+  mouse("pointerup", 54, 52);
+  node.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  expect(click).toHaveBeenCalledOnce();
+  expect(capture).not.toHaveBeenCalled();
+  expect(node.scrollLeft).toBe(0);
+});

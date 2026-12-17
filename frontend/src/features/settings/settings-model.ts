@@ -15,7 +15,27 @@ export interface Settings {
   /** «Разбивать на листы». */
   readonly splitSheets: boolean;
   readonly appearance: AppearanceSettings;
+  /** «Сетка» на листе. */
+  readonly grid: boolean;
+  /** «Размер шрифта» поля кода, px. */
+  readonly editorFontSize: number;
+  /** «Переносить длинные строки». */
+  readonly wrapLines: boolean;
+  /** «Анимация связей» при выделении блока. */
+  readonly linkAnimation: boolean;
+  /** Ширина области кода, % ширины окна. */
+  readonly splitRatio: number;
 }
+
+/** Поля, добавленные после версии 1 без смены версии: в старой записи их нет. */
+type AddedField = "grid" | "editorFontSize" | "wrapLines" | "linkAnimation" | "splitRatio";
+
+/** Настройки из записи: добавленные поля — только если записаны и верны. */
+export type StoredSettings = Omit<Settings, AddedField> & Partial<Pick<Settings, AddedField>>;
+
+export const fontSizeRange = { min: 13, max: 22 } as const;
+export const splitRatioRange = { min: 10, max: 90 } as const;
+export const defaultSplitRatio = 39;
 
 export const defaultSettings: Settings = {
   comments: false,
@@ -24,6 +44,11 @@ export const defaultSettings: Settings = {
     preset: "gost",
     custom: { arrows: "gost", branchLabels: "lowercase", startLabel: "", endLabel: "" },
   },
+  grid: false,
+  editorFontSize: 16,
+  wrapLines: true,
+  linkAnimation: true,
+  splitRatio: defaultSplitRatio,
 };
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -35,6 +60,31 @@ const oneOf = <T extends string>(value: unknown, options: readonly T[], fallback
 
 const booleanOr = (value: unknown, fallback: boolean) =>
   typeof value === "boolean" ? value : fallback;
+
+const inRange = (value: unknown, { min, max }: { min: number; max: number }, integer: boolean) =>
+  typeof value === "number" &&
+  Number.isFinite(value) &&
+  value >= min &&
+  value <= max &&
+  (!integer || Number.isInteger(value));
+
+/** Добавленные поля: верное значение сохраняется, неверное или отсутствующее пропускается. */
+function parseAdded(fields: Fields): Partial<Pick<Settings, AddedField>> {
+  const { grid, editorFontSize, wrapLines, linkAnimation, splitRatio } = fields;
+  return {
+    ...(typeof grid === "boolean" ? { grid } : {}),
+    ...(inRange(editorFontSize, fontSizeRange, true) ? { editorFontSize } : {}),
+    ...(typeof wrapLines === "boolean" ? { wrapLines } : {}),
+    ...(typeof linkAnimation === "boolean" ? { linkAnimation } : {}),
+    ...(inRange(splitRatio, splitRatioRange, false) ? { splitRatio } : {}),
+  } as Partial<Pick<Settings, AddedField>>;
+}
+
+/** Полные настройки: недостающие добавленные поля — умолчания. */
+export const withDefaults = (stored: StoredSettings): Settings => ({
+  ...defaultSettings,
+  ...stored,
+});
 
 /** Свой набор целиком: прежняя версия хранила его только полным. */
 export function parseCustom(value: unknown): AppearanceSettings["custom"] | undefined {
@@ -61,7 +111,7 @@ export function parseAppearance(value: unknown): AppearanceSettings {
  * Настройки из записи. Записи нет — `undefined` (повод перенести прежние ключи). Запись не читается
  * или неизвестной версии — значения по умолчанию; неверное поле — умолчание только этого поля.
  */
-export function parseSettings(raw: string | null): Settings | undefined {
+export function parseSettings(raw: string | null): StoredSettings | undefined {
   if (raw === null) return undefined;
   let record: unknown;
   try {
@@ -77,6 +127,7 @@ export function parseSettings(raw: string | null): Settings | undefined {
     comments: booleanOr(comments, defaultSettings.comments),
     splitSheets: booleanOr(splitSheets, defaultSettings.splitSheets),
     appearance: parseAppearance(appearance),
+    ...parseAdded(record.settings),
   };
 }
 

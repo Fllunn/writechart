@@ -69,8 +69,11 @@ function ZoomChoices({ percent, count, zoom, fit }: Props) {
           ref={choices}
           className="absolute -left-8 bottom-full mb-2 max-h-[min(50dvh,22rem)] w-44 overflow-y-auto rounded-xl border bg-white p-1 shadow-lg"
           onKeyDown={(e) => {
-            if (e.key === "Escape") close();
-            else moveFocus(e);
+            if (e.key === "Escape") {
+              // Escape закрывает только меню: развёрнутая схема остаётся развёрнутой.
+              e.preventDefault();
+              close();
+            } else moveFocus(e);
           }}
         >
           {options.map(({ label, run }) => (
@@ -97,7 +100,10 @@ export function ZoomControls(props: Props) {
   const down = buttonStep(props.percent, -1);
   const up = buttonStep(props.percent, 1);
   return (
-    <div className="mx-auto mt-3 flex w-fit items-center rounded-xl border bg-white p-1 text-sm font-medium text-slate-700 shadow-md">
+    <fieldset
+      aria-label="Масштаб схемы"
+      className="absolute bottom-5.75 left-1/2 flex w-fit -translate-x-1/2 items-center gap-px rounded-xl border border-[#dfe3ed] bg-white p-1.25 text-[13.5px] font-medium text-[#323b4e] shadow-float max-[760px]:bottom-4.25"
+    >
       <button
         type="button"
         aria-label="Уменьшить"
@@ -122,6 +128,6 @@ export function ZoomControls(props: Props) {
         <Maximize size={16} />
         Вписать
       </button>
-    </div>
+    </fieldset>
   );
 }

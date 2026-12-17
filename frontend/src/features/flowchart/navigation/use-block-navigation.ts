@@ -1,10 +1,16 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
+import { blockKeys } from "../canvas/canvas-shortcuts";
+import { motionReduced, traceLinks } from "../canvas/trace-links";
 import type { FlowchartSourceBlock } from "../engine/flowchart-source";
 
 export interface BlockNavigation {
   readonly blocks: readonly FlowchartSourceBlock[];
   readonly active?: FlowchartSourceBlock;
   readonly onActivate: (block: FlowchartSourceBlock) => void;
+  /** Счётчик повторного нажатия на выделенный блок: каждый шаг повторяет анимацию. */
+  readonly replay?: number;
+  /** Анимация связей включена в настройках. */
+  readonly animate?: boolean;
 }
 
 function revealBlock(block: SVGGElement) {
@@ -37,7 +43,7 @@ function makeInteractive(
   node.addEventListener(
     "keydown",
     (event) => {
-      if (event.key !== "Enter" && event.key !== " ") return;
+      if (!(blockKeys as readonly string[]).includes(event.key)) return;
       event.preventDefault();
       activate(block);
     },
@@ -52,7 +58,7 @@ export function useBlockNavigation(
   navigation?: BlockNavigation,
 ) {
   const nodes = useRef(new Map<FlowchartSourceBlock, SVGGElement>());
-  const { blocks, active, onActivate } = navigation ?? {};
+  const { blocks, active, onActivate, replay = 0, animate = false } = navigation ?? {};
 
   useLayoutEffect(() => {
     if (!blocks || !onActivate || !paper.current) return;
@@ -88,6 +94,10 @@ export function useBlockNavigation(
     if (!node) return;
     node.setAttribute("data-source-selected", "");
     revealBlock(node);
-    return () => node.removeAttribute("data-source-selected");
-  }, [active, blocks, onActivate, sheetIndex, svg]);
+    const stop = animate && !motionReduced() ? traceLinks(node) : undefined;
+    return () => {
+      stop?.();
+      node.removeAttribute("data-source-selected");
+    };
+  }, [active, animate, blocks, onActivate, replay, sheetIndex, svg]);
 }

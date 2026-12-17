@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { headerHeight, measure, paperSelector, scrollToSheet, size } from "./sheet-boxes";
 import { listenToCanvas } from "./zoom-input";
 import {
   anchorDelta,
@@ -11,16 +12,6 @@ import {
   type Point,
   type Fit,
 } from "./zoom-geometry";
-
-const paperSelector = "[data-page-content] > :last-child";
-
-function measure(node: HTMLElement): Box[] {
-  const origin = node.getBoundingClientRect();
-  return Array.from(node.querySelectorAll(paperSelector), (paper) => {
-    const { left, top, width, height } = paper.getBoundingClientRect();
-    return { x: left - origin.left, y: top - origin.top, width, height };
-  });
-}
 
 function fitDrawing(
   node: HTMLElement,
@@ -51,20 +42,10 @@ function fitDrawing(
   return true;
 }
 
-function size(node: HTMLElement) {
-  return { width: node.clientWidth, height: node.clientHeight };
-}
 export function keepVisible(node: HTMLElement) {
   const delta = constrain(measure(node), size(node));
   if (delta.x) node.scrollLeft += delta.x;
   if (delta.y) node.scrollTop += delta.y;
-}
-
-function headerHeight(node: HTMLElement) {
-  const row = node.querySelector<HTMLElement>(
-    "[data-page-content] > :first-child:not(:only-child)",
-  );
-  return row ? (row.offsetHeight || 28) + 8 : 0;
 }
 
 function position(node: HTMLElement, mode: Fit, index: number) {
@@ -168,5 +149,6 @@ export function useZoom(count: number, content: ReactNode) {
   useLayoutEffect(() => {
     if (viewport.current) keepVisible(viewport.current);
   }, [content]);
-  return { viewport, percent, zoom, fit };
+  const goToSheet = (index: number) => viewport.current && scrollToSheet(viewport.current, index);
+  return { viewport, percent, zoom, fit, goToSheet };
 }

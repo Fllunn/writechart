@@ -1,8 +1,9 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { HomePage } from "@/pages/home-page/home-page";
 import { codeField, editorView, select, setEditorText } from "../../support/code-editor";
 import { lastWorker, replyReady, replyResult, stubWorker } from "../../support/fake-worker";
+import { closeSettings, settingsDialog } from "../../support/home-page";
 import { clearStorageAroundTests } from "../../support/memory-storage";
 
 const sheet = () => ({ svg: '<svg viewBox="0 0 100 100"/>', width: 100, height: 100 });
@@ -18,23 +19,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("панель отправляет в воркер только оформление выбранного набора", () => {
+test("настройки отправляют в воркер только оформление выбранного набора", () => {
   render(<HomePage />);
   replyReady();
   reply();
-  const summary = screen.getByText("Оформление схемы");
-  fireEvent.click(summary);
-  const preset = screen.getByLabelText("Набор оформления");
-  fireEvent.change(preset, { target: { value: "custom" } });
+  const dialog = settingsDialog();
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Свой" }));
   reply();
-  fireEvent.change(screen.getByLabelText("Стрелки"), { target: { value: "all" } });
-  fireEvent.change(screen.getByLabelText("Подписи ветвей"), { target: { value: "signs" } });
-  fireEvent.change(screen.getByLabelText("Конечный блок"), { target: { value: "Стоп" } });
+  fireEvent.click(within(dialog).getByRole("radio", { name: "На всех линиях" }));
+  fireEvent.click(within(dialog).getByRole("radio", { name: "+ / −" }));
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Конечный блок" }), {
+    target: { value: "Стоп" },
+  });
   reply();
   expect(lastWorker().requests.at(-1)).toMatchObject({
     appearance: { arrows: "all", branchLabels: "signs", endLabel: "Стоп" },
   });
-  fireEvent.change(preset, { target: { value: "gost" } });
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Строго по ГОСТ" }));
   reply();
   expect(lastWorker().requests.at(-1)).not.toHaveProperty("appearance");
 });
@@ -44,11 +45,7 @@ function selectedText() {
   return state.sliceDoc(state.selection.main.from, state.selection.main.to);
 }
 
-test("блок выделяет исходник, а перенос курсора меняет подсветку", () => {
-  render(<HomePage />);
-  replyReady();
-  reply();
-  setEditorText("x = 1\ny = 2\nz = 3");
+function replyBlocks() {
   act(() =>
     lastWorker().onmessage?.({
       data: {
@@ -68,6 +65,15 @@ test("блок выделяет исходник, а перенос курсор
       },
     }),
   );
+}
+
+test("блок выделяет исходник, а перенос курсора меняет подсветку", async () => {
+  render(<HomePage />);
+  await closeSettings();
+  replyReady();
+  reply();
+  setEditorText("x = 1\ny = 2\nz = 3");
+  replyBlocks();
   const a = screen.getByRole("button", { name: "Строка 1: x" });
   const b = screen.getByRole("button", { name: "Строки 2–3: y" });
   fireEvent.keyDown(b, { key: "Enter" });

@@ -27,19 +27,33 @@ export const tokenStyle = HighlightStyle.define([
 
 const theme = EditorView.theme(
   {
-    "&": { height: "100%", background: ink, color: "#e5e9f4", fontSize: "0.875rem" },
+    "&": {
+      height: "100%",
+      background: ink,
+      color: "#e5e9f4",
+      fontSize: "var(--editor-font, 16px)",
+    },
     "&.cm-focused": { outline: "2px solid #6285ff", outlineOffset: "-2px" },
     ".cm-scroller": {
       fontFamily: '"JetBrains Mono Variable", monospace',
       fontVariantLigatures: "none",
-      lineHeight: "1.75",
+      lineHeight: "1.91",
+      fontWeight: "440",
     },
-    ".cm-content": { padding: "12px 0 40px", caretColor: "#cddcff" },
-    ".cm-line": { padding: "0 16px 0 12px" },
+    ".cm-content": { padding: "22px 0 50px", caretColor: "#cddcff" },
+    ".cm-line": { padding: "0 22px 0 19px" },
     ".cm-gutters": { background: ink, border: "none", color: "#909bb0", cursor: "pointer" },
-    ".cm-lineNumbers .cm-gutterElement": { minWidth: "40px", padding: "0 4px 0 12px" },
+    ".cm-lineNumbers .cm-gutterElement": {
+      minWidth: "52px",
+      padding: "0 5px 0 14px",
+      fontSize: "0.88em",
+    },
     ".cm-activeLine, .cm-activeLineGutter": { background: "#27375d" },
-    ".cm-activeLineGutter": { color: "#aecaff", fontWeight: "600" },
+    ".cm-activeLineGutter": {
+      color: "#aecaff",
+      fontWeight: "600",
+      boxShadow: "inset 3px 0 #6285ff",
+    },
     ".cm-line.cm-error-line": {
       background: errorBackground,
       textDecoration: "underline wavy #ff8088 1.3px",

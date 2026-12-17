@@ -1,6 +1,9 @@
 import type { Point } from "./zoom-geometry";
 
 type Zoom = (value: number, point: Point) => void;
+
+/** Сдвиг мыши, после которого нажатие становится перемещением полотна, px. */
+export const dragThreshold = 5;
 function relative(node: HTMLElement, event: MouseEvent) {
   const box = node.getBoundingClientRect();
   return { x: event.clientX - box.left, y: event.clientY - box.top };
@@ -30,9 +33,22 @@ function gesture(points: Point[]) {
   };
 }
 
+/** Щелчок после перемещения левой кнопкой гасится: блок под указателем не выделяется. */
+function swallowClick(event: MouseEvent, afterDrag: boolean) {
+  if (afterDrag) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  return false;
+}
+
 export function listenToCanvas(node: HTMLElement, percent: () => number, zoom: Zoom) {
   const points = new Map<number, Point>();
   let dragged = false;
+  /** Перемещение левой кнопкой: следующий щелчок гасится, блок не выделяется. */
+  let leftDrag = false;
+  /** Указатель нажат левой кнопкой мыши и ещё не захвачен. */
+  let leftPointer: number | undefined;
   const controller = new AbortController();
   const { signal } = controller;
   node.addEventListener("wheel", wheelHandler(node, percent, zoom), { passive: false, signal });
@@ -40,11 +56,16 @@ export function listenToCanvas(node: HTMLElement, percent: () => number, zoom: Z
     "pointerdown",
     (event) => {
       dragged = false;
-      if (event.pointerType !== "touch" && event.button !== 2) return;
+      leftDrag = false;
+      const left = event.pointerType !== "touch" && event.button === 0;
+      if (event.pointerType !== "touch" && event.button !== 2 && !left) return;
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest("button")) return;
       points.set(event.pointerId, relative(node, event));
-      // Касание блока должно оставить обычный click на его SVG-элементе.
+      // Касание блока и щелчок левой кнопкой должны оставить обычный click на SVG-элементе:
+      // левая кнопка захватывает указатель, только когда начато перемещение.
+      leftPointer = left ? event.pointerId : undefined;
+      if (left) return;
       if (event.pointerType !== "touch" || !target?.closest("[data-block-id][role=button]")) {
         node.setPointerCapture(event.pointerId);
       }
@@ -60,12 +81,16 @@ export function listenToCanvas(node: HTMLElement, percent: () => number, zoom: Z
       if (
         event.pointerType !== "touch" &&
         !dragged &&
-        Math.hypot(point.x - before.center.x, point.y - before.center.y) < 4
+        Math.hypot(point.x - before.center.x, point.y - before.center.y) <= dragThreshold
       )
         return;
       points.set(event.pointerId, point);
       const after = gesture([...points.values()]);
       if (event.pointerType !== "touch") {
+        if (!dragged && leftPointer === event.pointerId) {
+          leftDrag = true;
+          node.setPointerCapture(event.pointerId);
+        }
         dragged = true;
         node.style.cursor = "grabbing";
       }
@@ -83,6 +108,10 @@ export function listenToCanvas(node: HTMLElement, percent: () => number, zoom: Z
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) {
     node.addEventListener(type, release, { signal });
   }
+  node.addEventListener("click", (event) => (leftDrag = swallowClick(event, leftDrag)), {
+    capture: true,
+    signal,
+  });
   node.addEventListener(
     "contextmenu",
     (event) => {

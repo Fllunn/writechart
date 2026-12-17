@@ -1,18 +1,35 @@
 // Поле кода CodeMirror 6: один EditorView, своё состояние у каждого языка.
 import "@fontsource-variable/jetbrains-mono";
-import { isolateHistory } from "@codemirror/commands";
+import { isolateHistory, redo, undo } from "@codemirror/commands";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView, type ViewUpdate } from "@codemirror/view";
 import type { SourceRange } from "@writechart/core/flowchart";
-import { useId, useImperativeHandle, useLayoutEffect, useRef, type Ref } from "react";
+import {
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  type CSSProperties,
+  type Ref,
+} from "react";
+import { cursorOf, goToLine, isBlankClick, type EditorCursor } from "./editor-cursor";
 import { EditorDocuments } from "./editor-documents";
-import { editorExtensions, type EditorLanguage } from "./editor-extensions";
+import {
+  editorExtensions,
+  wrapExtension,
+  wrapping,
+  type EditorLanguage,
+} from "./editor-extensions";
 import { caretLineOf, selectRange } from "./editor-selection";
 import { setErrorLines } from "./error-lines";
 
 export interface CodeEditorHandle {
   /** Заменить весь текст одним шагом истории: Ctrl+Z возвращает прежний текст. */
   replace(code: string): void;
+  undo(): void;
+  redo(): void;
+  /** Курсор в начало строки, фокус в поле. */
+  goToLine(line: number): void;
 }
 
 interface CodeEditorProps {
@@ -27,71 +44,114 @@ interface CodeEditorProps {
   readonly onChange: (code: string) => void;
   /** Строка курсора после действия пользователя. */
   readonly onCaretLine?: (line: number) => void;
+  /** Положение курсора и история после любого изменения состояния поля. */
+  readonly onCursor?: (cursor: EditorCursor) => void;
+  /** Щелчок по пустому месту поля. */
+  readonly onBlankClick?: () => void;
+  /** Размер шрифта, px. */
+  readonly fontSize?: number;
+  readonly wrapLines?: boolean;
   readonly ref?: Ref<CodeEditorHandle>;
 }
 
-export function CodeEditor(props: CodeEditorProps) {
-  const { language, errorLines, selection, ref } = props;
-  const host = useRef<HTMLDivElement>(null);
-  const view = useRef<EditorView>(null);
-  const documents = useRef<EditorDocuments>(null);
-  const shown = useRef(language);
-  const latest = useRef(props);
-  const hint = useId();
+function useEditorView(props: CodeEditorProps, hint: string) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<EditorView>(null);
+  const documentsRef = useRef<EditorDocuments>(null);
+  const shownRef = useRef(props.language);
+  const latestRef = useRef(props);
+  const blankRef = useRef(false);
 
   useLayoutEffect(() => {
-    latest.current = props;
+    latestRef.current = props;
   });
 
   useLayoutEffect(() => {
     const onUpdate = (update: ViewUpdate) => {
-      if (update.docChanged) latest.current.onChange(update.state.doc.toString());
+      if (update.docChanged) latestRef.current.onChange(update.state.doc.toString());
+      if (update.docChanged || update.selectionSet)
+        latestRef.current.onCursor?.(cursorOf(update.state));
       const line = caretLineOf(update);
-      if (line !== undefined) latest.current.onCaretLine?.(line);
+      if (line === undefined) return;
+      // Щелчок по пустому месту двигает курсор, но выделение блока снимает, а не выбирает.
+      if (blankRef.current && update.transactions.some((t) => t.isUserEvent("select.pointer")))
+        return;
+      latestRef.current.onCaretLine?.(line);
+    };
+    const handlers = {
+      mousedown(event: MouseEvent, editor: EditorView) {
+        blankRef.current = isBlankClick(editor, event.clientX, event.clientY);
+        if (blankRef.current) latestRef.current.onBlankClick?.();
+        return false;
+      },
+      mouseup() {
+        setTimeout(() => (blankRef.current = false));
+        return false;
+      },
     };
     const docs = new EditorDocuments((code) =>
       EditorState.create({
-        doc: latest.current.initialDocuments[code],
-        extensions: editorExtensions({ language: code, describedBy: hint, onUpdate }),
+        doc: latestRef.current.initialDocuments[code],
+        extensions: editorExtensions({
+          language: code,
+          describedBy: hint,
+          onUpdate,
+          handlers,
+          wrap: latestRef.current.wrapLines ?? true,
+        }),
       }),
     );
-    const editor = new EditorView({ state: docs.state(shown.current) });
-    host.current?.append(editor.dom);
-    documents.current = docs;
-    view.current = editor;
+    const editor = new EditorView({ state: docs.state(shownRef.current) });
+    hostRef.current?.append(editor.dom);
+    documentsRef.current = docs;
+    viewRef.current = editor;
+    latestRef.current.onCursor?.(cursorOf(editor.state));
     return () => {
       editor.destroy();
-      view.current = null;
+      viewRef.current = null;
     };
   }, [hint]);
 
+  return { hostRef, viewRef, documentsRef, shownRef, latestRef };
+}
+
+export function CodeEditor(props: CodeEditorProps) {
+  const { language, errorLines, selection, ref, fontSize = 16, wrapLines = true } = props;
+  const hint = useId();
+  const { hostRef, viewRef, documentsRef, shownRef, latestRef } = useEditorView(props, hint);
+
   useLayoutEffect(() => {
-    const editor = view.current;
-    const docs = documents.current;
-    if (!editor || !docs || shown.current === language) return;
-    docs.save(shown.current, editor.state, editor.scrollSnapshot());
-    shown.current = language;
+    const editor = viewRef.current;
+    const docs = documentsRef.current;
+    if (!editor || !docs || shownRef.current === language) return;
+    docs.save(shownRef.current, editor.state, editor.scrollSnapshot());
+    shownRef.current = language;
     editor.setState(docs.state(language));
     const scroll = docs.scroll(language);
     if (scroll) editor.dispatch({ effects: scroll });
-  }, [language]);
+    latestRef.current.onCursor?.(cursorOf(editor.state));
+  }, [documentsRef, language, latestRef, shownRef, viewRef]);
 
   useLayoutEffect(() => {
-    view.current?.dispatch({ effects: setErrorLines.of([...(errorLines ?? [])]) });
-  }, [errorLines, language]);
+    viewRef.current?.dispatch({ effects: wrapping.reconfigure(wrapExtension(wrapLines)) });
+  }, [language, viewRef, wrapLines]);
 
   useLayoutEffect(() => {
-    const editor = view.current;
+    viewRef.current?.dispatch({ effects: setErrorLines.of([...(errorLines ?? [])]) });
+  }, [errorLines, language, viewRef]);
+
+  useLayoutEffect(() => {
+    const editor = viewRef.current;
     if (!editor || !selection) return;
     selectRange(editor, selection.range);
     editor.focus();
-  }, [selection]);
+  }, [selection, viewRef]);
 
   useImperativeHandle(
     ref,
     () => ({
       replace(code) {
-        const editor = view.current;
+        const editor = viewRef.current;
         if (!editor) return;
         editor.dispatch({
           changes: { from: 0, to: editor.state.doc.length, insert: code },
@@ -100,16 +160,30 @@ export function CodeEditor(props: CodeEditorProps) {
           scrollIntoView: true,
         });
       },
+      undo() {
+        if (viewRef.current) undo(viewRef.current);
+        viewRef.current?.focus();
+      },
+      redo() {
+        if (viewRef.current) redo(viewRef.current);
+        viewRef.current?.focus();
+      },
+      goToLine(line) {
+        if (viewRef.current) goToLine(viewRef.current, line);
+      },
     }),
-    [],
+    [viewRef],
   );
 
   return (
-    <div className="flex h-full max-h-[clamp(20rem,64dvh,80rem)] min-h-80 flex-col overflow-hidden rounded-md border">
+    <div
+      className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+      style={{ "--editor-font": `${fontSize}px` } as CSSProperties}
+    >
       <span id={hint} className="sr-only">
         Чтобы выйти из поля клавишей Tab, сначала нажмите Escape.
       </span>
-      <div ref={host} className="min-h-0 flex-1" />
+      <div ref={hostRef} className="min-h-0 flex-1" />
     </div>
   );
 }

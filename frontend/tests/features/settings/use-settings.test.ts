@@ -93,3 +93,13 @@ test("ошибка записи — значение действует в па�
   expect(result.current.settings.splitSheets).toBe(false);
   expect(localStorage.getItem(settingsStorageKey)).toBeNull();
 });
+
+test("reset возвращает умолчания и сохраняет ширину разделителя", () => {
+  const { result } = renderHook(useSettings);
+  act(() =>
+    result.current.update({ comments: true, grid: true, editorFontSize: 20, splitRatio: 50 }),
+  );
+  act(() => result.current.reset());
+  expect(result.current.settings).toEqual({ ...defaultSettings, splitRatio: 50 });
+  expect(stored()?.settings).toEqual(result.current.settings);
+});

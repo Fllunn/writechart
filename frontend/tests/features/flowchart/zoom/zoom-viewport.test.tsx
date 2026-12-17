@@ -8,11 +8,7 @@ const sheet = {
   svg: '<svg viewBox="0 0 165 257"><text>тест</text></svg>',
 };
 const preview = (count = 1) => (
-  <FlowchartView
-    sheets={Array.from({ length: count }, () => sheet)}
-    preparing={false}
-    stale={false}
-  />
+  <FlowchartView sheets={Array.from({ length: count }, () => sheet)} stale={false} />
 );
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const view = () => screen.getByRole("region", { name: "Область просмотра схемы" });
@@ -82,16 +78,20 @@ test("Ctrl с колесом удерживает точку на частичн
   expect(view().scrollLeft).toBeCloseTo(10);
 });
 
-test("кнопки скачивания одного листа остаются над областью прокрутки", () => {
+test("масштаб под областью прокрутки, клавиши области меняют его", () => {
   render(preview());
-  fireEvent.click(button("Вписать"));
-  for (const format of ["SVG", "PNG"]) {
-    const download = button("Скачать " + format);
-    expect(view()).not.toContainElement(download);
-    expect(
-      download.compareDocumentPosition(view()) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  }
+  const controls = screen.getByRole("group", { name: "Масштаб схемы" });
+  expect(view()).not.toContainElement(controls);
+  fireEvent.click(button("Уменьшить"));
+  fireEvent.click(button("Уменьшить"));
+  fireEvent.click(button("Уменьшить"));
+  expect(button(/Масштаб/)).toHaveTextContent("70%");
+  fireEvent.keyDown(view(), { key: "+" });
+  expect(button(/Масштаб/)).toHaveTextContent("80%");
+  fireEvent.keyDown(view(), { key: "-" });
+  expect(button(/Масштаб/)).toHaveTextContent("70%");
+  expect(fireEvent.keyDown(view(), { key: "+", ctrlKey: true })).toBe(true);
+  expect(button(/Масштаб/)).toHaveTextContent("70%");
 });
 
 test("вписывание ориентируется на содержимое SVG, а по ширине — на бумагу", () => {

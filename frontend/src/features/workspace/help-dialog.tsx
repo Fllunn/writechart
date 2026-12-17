@@ -1,0 +1,84 @@
+// Справка: связь кода и схемы, масштаб, список клавиш из тех же таблиц, что и обработчики.
+import { CircleHelp } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Separator } from "@/components/ui/separator";
+
+export interface ShortcutRow {
+  readonly label: string;
+  /** Клавиши для показа, например `["Ctrl", "Z"]`. */
+  readonly keys: readonly string[];
+}
+
+export interface ShortcutSection {
+  readonly title: string;
+  readonly rows: readonly ShortcutRow[];
+}
+
+function Shortcuts({ section }: { readonly section: ShortcutSection }) {
+  return (
+    <section aria-label={section.title}>
+      <h4 className="mb-1 text-[13px] font-medium text-muted-foreground">{section.title}</h4>
+      <ul>
+        {section.rows.map(({ label, keys }) => (
+          <li key={`${label}-${keys.join("+")}`} className="flex items-center gap-1 py-1">
+            <span className="mr-auto">{label}</span>
+            {keys.map((key) => (
+              <kbd
+                key={key}
+                className="rounded-[5px] border bg-[#f7f8fb] px-1.75 py-0.5 font-sans text-xs shadow-xs"
+              >
+                {key}
+              </kbd>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function HelpDialog({ sections }: { readonly sections: readonly ShortcutSection[] }) {
+  return (
+    <Dialog>
+      <DialogTrigger
+        render={<Button variant="ghost" size="icon-lg" aria-label="Справка" title="Справка" />}
+      >
+        <CircleHelp className="size-5" />
+      </DialogTrigger>
+      <DialogContent className="max-h-[calc(100dvh-34px)] w-[min(440px,calc(100vw-28px))] gap-4.5 overflow-auto rounded-[18px] p-6 shadow-dialog sm:max-w-none">
+        <DialogHeader>
+          <DialogTitle className="text-[21px] font-semibold">Работа с Writechart</DialogTitle>
+          <DialogDescription>
+            Код обрабатывается в браузере. Черновики хранятся до перезагрузки страницы.
+          </DialogDescription>
+        </DialogHeader>
+        <p>
+          Выберите строку кода, чтобы найти её блок на схеме. Нажмите на блок, чтобы перейти к его
+          строкам.
+        </p>
+        <p>
+          Масштаб меняется кнопками под схемой, Ctrl и колесом мыши или двумя пальцами. Схему можно
+          перемещать мышью с зажатой кнопкой. «Вписать» показывает весь лист. Сетка и выделение в
+          файлы не попадают.
+        </p>
+        <Separator />
+        <section aria-labelledby="help-keys" className="flex flex-col gap-3">
+          <h3 id="help-keys" className="text-[15px] font-semibold">
+            Клавиши
+          </h3>
+          {sections.map((section) => (
+            <Shortcuts key={section.title} section={section} />
+          ))}
+        </section>
+      </DialogContent>
+    </Dialog>
+  );
+}

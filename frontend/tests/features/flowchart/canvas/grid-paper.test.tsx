@@ -1,6 +1,5 @@
-import { fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { render, renderHook, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import * as downloads from "@/features/flowchart/export/download-sheet";
 import { FlowchartView } from "@/features/flowchart/canvas/flowchart-view";
 import { gridAnchor } from "@/features/flowchart/canvas/grid-anchor";
 import { useFlowchart } from "@/features/flowchart/engine/use-flowchart";
@@ -11,7 +10,7 @@ const sheet = {
   height: 180,
   svg: '<svg viewBox="0 0 240 180"><text>Начало</text></svg>',
 };
-const props = { preparing: false, stale: false, sheets: [sheet] };
+const props = { stale: false, sheets: [sheet] };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -54,15 +53,20 @@ test("у каждого листа свой размер бумаги и общ�
   expect(screen.getByTestId("flowchart-svg").parentElement?.style.maxWidth).toBe("297mm");
 });
 
-test.each(["svg", "png"] as const)(
-  "экспорт %s получает только исходный рисунок",
-  async (format) => {
-    const download = vi.spyOn(downloads, "downloadSheet").mockResolvedValue("downloaded");
-    render(<FlowchartView {...props} />);
-    fireEvent.click(screen.getByRole("button", { name: `Скачать ${format.toUpperCase()}` }));
-    await waitFor(() => expect(download).toHaveBeenCalledWith(sheet, format, undefined));
-  },
-);
+test("сетка по умолчанию выключена, включение показывает её с прежней привязкой", () => {
+  const view = render(<FlowchartView {...props} />);
+  expect(screen.getByTestId("paper-grid")).not.toBeVisible();
+  view.rerender(<FlowchartView {...props} grid />);
+  const grid = screen.getByTestId("paper-grid");
+  expect(grid).toBeVisible();
+  expect(grid.className).toContain("[background-position:var(--grid-x)_var(--grid-y)]");
+  expect(screen.getByTestId("grid-paper").style.getPropertyValue("--cell")).not.toBe("");
+});
+
+test("сетка не попадает в SVG листа", () => {
+  render(<FlowchartView {...props} grid />);
+  expect(screen.getByText("Начало").closest("svg")?.outerHTML).toBe(sheet.svg);
+});
 
 test("привязка учитывает порядок блоков, направление выхода и округление SVG", () => {
   const node = document.createElementNS("http://www.w3.org/2000/svg", "svg");

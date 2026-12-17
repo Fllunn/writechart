@@ -1,7 +1,8 @@
+import { sampleDocuments } from "@writechart/core/sample-code";
 import { useRef, useState } from "react";
 import type { CodeEditorHandle } from "@/features/code-editor/code-editor";
+import type { EditorCursor } from "@/features/code-editor/editor-cursor";
 import type { FlowchartLanguage } from "@/features/flowchart/engine/flowchart-protocol";
-import { sampleDocuments } from "@/features/flowchart/sample-code";
 
 const languages: readonly FlowchartLanguage[] = ["python", "pascal", "cpp", "csharp"];
 
@@ -9,19 +10,24 @@ const languages: readonly FlowchartLanguage[] = ["python", "pascal", "cpp", "csh
 export const languageOf = (value: string): FlowchartLanguage =>
   languages.find((language) => language === value) ?? "python";
 
+const startCursor: EditorCursor = { line: 1, column: 1, canUndo: false, canRedo: false };
+
 /**
- * Язык и текст активного языка для схемы. Тексты всех языков хранит поле кода,
+ * Язык, текст активного языка для схемы и курсор поля. Тексты всех языков хранит поле кода,
  * страница держит их копию из `onChange`.
  */
 export function useCodeDocuments() {
   const [language, setLanguage] = useState<FlowchartLanguage>("python");
   const [drafts, setDrafts] = useState<Record<FlowchartLanguage, string>>(sampleDocuments);
-  const editor = useRef<CodeEditorHandle>(null);
+  const [cursor, setCursor] = useState(startCursor);
+  const editorRef = useRef<CodeEditorHandle>(null);
   return {
     language,
     selectLanguage: (value: string) => setLanguage(languageOf(value)),
     code: drafts[language],
     changeCode: (code: string) => setDrafts((previous) => ({ ...previous, [language]: code })),
-    editor,
+    cursor,
+    setCursor,
+    editorRef,
   };
 }
