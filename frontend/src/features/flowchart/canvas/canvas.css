@@ -5,6 +5,10 @@
 [data-flowchart-viewport] [data-block-id][role="button"] {
   cursor: pointer;
 }
+[data-flowchart-viewport][data-panning],
+[data-flowchart-viewport][data-panning] [data-block-id][role="button"] {
+  cursor: move;
+}
 [data-flowchart-viewport] [data-block-id] > g:first-child {
   transition:
     fill 0.15s,
