@@ -16,9 +16,17 @@ import type { SymbolKind } from "./symbol-geometry.ts";
 
 export type DecisionStep = IfStep | WhileStep | RepeatStep | CaseArm;
 
-export function stepSource(step: { readonly line: number; readonly sourceRange?: SourceRange }) {
-  const { line, sourceRange } = step;
-  return { sourceLine: line, sourceRange: sourceRange ?? { startLine: line, endLine: line } };
+export function stepSource(step: {
+  readonly line: number;
+  readonly sourceRange?: SourceRange;
+  readonly relatedLines?: readonly number[];
+}) {
+  const { line, sourceRange, relatedLines } = step;
+  return {
+    sourceLine: line,
+    sourceRange: sourceRange ?? { startLine: line, endLine: line },
+    ...(relatedLines && relatedLines.length > 0 ? { relatedLines } : {}),
+  };
 }
 export type LoopStep = ForStep | WhileStep | RepeatStep;
 /** Шаг, который рисуется одним блоком: процесс, данные, подготовка, возврат со значением. */

@@ -9,10 +9,11 @@ import {
   unsupportedStep,
   type ConversionResult,
 } from "./conversion.ts";
-import { collectCppComments } from "./cpp-comments.ts";
+import { collectCppComments, withCppComment, type CppComment } from "./cpp-comments.ts";
 import { cppLabel, expressionStep, sourceText, withoutSemicolon } from "./cpp-expressions.ts";
 import { cppMathFormatter, type CppMath } from "./cpp-math.ts";
 import { collectCppMath } from "./cpp-math-bindings.ts";
+import { elseLines, withRelatedLines } from "./related-lines.ts";
 import { field, headerRange, rangeOf, type SyntaxNode } from "./syntax-node.ts";
 
 /** Узлы без шага в схеме и без предупреждения: подключения, псевдонимы, комментарии. */
@@ -27,7 +28,9 @@ const ignoredTypes: ReadonlySet<string> = new Set([
 interface Conversion {
   readonly functions: ReadonlySet<string>;
   readonly math: CppMath;
-  readonly comments: Map<number, string[]>;
+  readonly comments: Map<number, CppComment>;
+  /** Класть текст комментариев в шаги (параметр `comments`); строки привязываются всегда. */
+  readonly commentText: boolean;
   readonly warnings: Diagnostic[];
   readonly errors: Diagnostic[];
   blocks: number;
@@ -124,14 +127,18 @@ function branchOrLoop(node: SyntaxNode, scope: Scope, context: Conversion): Step
     case "if_statement": {
       const condition = conditionOf(node);
       if (!condition) break;
-      return {
+      const alternative = node.childForFieldName("alternative");
+      const step: Step = {
         kind: "if",
         line,
         sourceRange: rangeOf(node, field(node, "condition")),
         condition: cppLabel(condition, context.math),
         then: statements(field(node, "consequence"), nested, context),
-        else: statements(node.childForFieldName("alternative"), nested, context),
+        else: statements(alternative, nested, context),
       };
+      const elseToken = alternative?.children.find((child) => child.type === "else");
+      const elseBranch = alternative?.children.find((child) => child.type !== "else");
+      return withRelatedLines(step, elseLines(elseToken, elseBranch, ["if_statement"]));
     }
     case "while_statement": {
       const condition = conditionOf(node);
@@ -213,7 +220,7 @@ function statements(node: SyntaxNode | null, scope: Scope, context: Conversion):
     );
   }
   const line = lineOf(node);
-  const comment = context.comments.get(line);
+  const found = context.comments.get(line);
   context.comments.delete(line);
   const step = statement(node, scope, context);
   if (!step) return [];
@@ -224,13 +231,8 @@ function statements(node: SyntaxNode | null, scope: Scope, context: Conversion):
   ) {
     addBlocks(context, 1);
   }
-  return [
-    {
-      ...step,
-      sourceRange: step.sourceRange ?? rangeOf(node),
-      ...(comment ? { comment } : {}),
-    },
-  ];
+  const ranged = { ...step, sourceRange: step.sourceRange ?? rangeOf(node) };
+  return [withCppComment(ranged, found, context.commentText)];
 }
 
 function isPrototype(node: SyntaxNode): boolean {
@@ -285,7 +287,8 @@ export function convertCpp(
   const conversion: Conversion = {
     functions: new Set(functions.map(({ name }) => name)),
     math: cppMathFormatter(collectCppMath(root)),
-    comments: options.comments ? collectCppComments(root) : new Map(),
+    comments: collectCppComments(root),
+    commentText: options.comments === true,
     warnings,
     errors: [],
     blocks: 0,
@@ -294,8 +297,9 @@ export function convertCpp(
     // «Начало» и «Конец» каждой схемы.
     addBlocks(conversion, 2 * functions.length);
     const parts = functions.map(({ line, signature, body }) => {
-      const comment = conversion.comments.get(line);
+      const found = conversion.comments.get(line);
       conversion.comments.delete(line);
+      const comment = found && conversion.commentText ? found.text : undefined;
       return {
         line,
         signature,

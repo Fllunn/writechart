@@ -1,6 +1,7 @@
 // Комментарии `#` → комментарии шагов (design, решение 1). Привязка по строкам кода:
 // tree-sitter кладёт узел `comment` туда, где он оказался при разборе, а не к инструкции.
 import type { Program, Step, Subprogram } from "../structure.ts";
+import { withRelatedLines } from "./related-lines.ts";
 import type { SyntaxNode } from "./syntax-node.ts";
 
 /** Комментарий в коде: строка и столбец с 0, текст без `#`, один ли он на строке. */
@@ -61,8 +62,14 @@ function collect(root: SyntaxNode, lines: readonly string[]) {
   return { comments, statements };
 }
 
-/** Текст комментариев по строке шага (с 1). */
-export function commentsByLine(root: SyntaxNode): Map<number, readonly string[]> {
+/** Комментарий шага: текст по строкам и строки кода (с 1), где он стоит. */
+interface StepComment {
+  readonly text: readonly string[];
+  readonly lines: readonly number[];
+}
+
+/** Комментарии по строке шага (с 1). */
+export function commentsByLine(root: SyntaxNode): Map<number, StepComment> {
   const lines = root.text.split("\n");
   const { comments, statements } = collect(root, lines);
   const ownLine = new Map(comments.filter((c) => c.ownLine).map((c) => [c.row, c]));
@@ -70,43 +77,42 @@ export function commentsByLine(root: SyntaxNode): Map<number, readonly string[]>
   // На строке несколько инструкций — комментарий у первой (с меньшим столбцом).
   const ordered = statements.toSorted((a, b) => a.row - b.row || a.column - b.column);
   const claimed = new Set<number>();
-  const result = new Map<number, readonly string[]>();
+  const result = new Map<number, StepComment>();
   for (const statement of ordered) {
-    const above: string[] = [];
+    const above: SourceComment[] = [];
     for (let row = statement.row - 1; ; row -= 1) {
       const comment = ownLine.get(row);
       if (!comment || comment.column !== statement.column) break;
-      above.unshift(comment.text);
+      above.unshift(comment);
     }
-    const after: string[] = [];
+    const after: SourceComment[] = [];
     for (let row = statement.row; row <= statement.headerEndRow; row += 1) {
       const comment = trailing.get(row);
       if (comment && !claimed.has(row)) {
         claimed.add(row);
-        after.push(comment.text);
+        after.push(comment);
       }
     }
-    const text = [...above, ...after].filter((line) => line !== "");
-    if (text.length > 0 && !result.has(statement.line)) result.set(statement.line, text);
+    const found = [...above, ...after];
+    if (found.length === 0 || result.has(statement.line)) continue;
+    result.set(statement.line, {
+      text: found.map((comment) => comment.text).filter((line) => line !== ""),
+      lines: found.map((comment) => comment.row + 1),
+    });
   }
   return result;
 }
 
-function withComment<T extends Step | Subprogram>(
-  item: T,
-  byLine: Map<number, readonly string[]>,
-): T {
-  const comment = byLine.get(item.line);
-  if (!comment) return item;
+function withComment<T extends Step | Subprogram>(item: T, byLine: Attached): T {
+  const found = byLine.comments.get(item.line);
+  if (!found) return item;
   // Комментарий у первого шага строки: `a = 1; b = 2  # c`.
-  byLine.delete(item.line);
-  return { ...item, comment };
+  byLine.comments.delete(item.line);
+  const related = withRelatedLines(item, found.lines);
+  return byLine.text && found.text.length > 0 ? { ...related, comment: found.text } : related;
 }
 
-function attachSteps<T extends Step>(
-  steps: readonly T[],
-  byLine: Map<number, readonly string[]>,
-): T[] {
+function attachSteps<T extends Step>(steps: readonly T[], byLine: Attached): T[] {
   return steps.map((original) => {
     const step = withComment(original, byLine);
     switch (step.kind) {
@@ -130,10 +136,23 @@ function attachSteps<T extends Step>(
   });
 }
 
-/** Программа с комментариями шагов и подпрограмм. */
-export function attachComments<T extends Step>(program: Program<T>, root: SyntaxNode): Program<T> {
-  const byLine = commentsByLine(root);
-  if (byLine.size === 0) return program;
+/** Комментарии к привязке и флаг: класть ли их текст в шаги. */
+interface Attached {
+  readonly comments: Map<number, StepComment>;
+  readonly text: boolean;
+}
+
+/**
+ * Программа с комментариями шагов и подпрограмм. Строки комментариев всегда становятся
+ * связанными строками шага; текст попадает в шаг только при `text` (параметр `comments`).
+ */
+export function attachComments<T extends Step>(
+  program: Program<T>,
+  root: SyntaxNode,
+  text: boolean,
+): Program<T> {
+  const byLine: Attached = { comments: commentsByLine(root), text };
+  if (byLine.comments.size === 0) return program;
   const subprograms = program.subprograms?.map((part) => {
     const withHeader = withComment(part, byLine);
     return { ...withHeader, body: attachSteps(withHeader.body, byLine) };

@@ -18,6 +18,7 @@ import {
   type ConversionResult,
 } from "./conversion.ts";
 import { headerRange, rangeOf, type SyntaxNode } from "./syntax-node.ts";
+import { elseLines, withRelatedLines } from "./related-lines.ts";
 
 class DeclarationError extends Error {
   readonly line: number;
@@ -288,7 +289,7 @@ interface Conversion {
   blocks: number;
   scope: PascalScope;
   readonly subprograms: Subprogram[];
-  readonly targets?: CommentTarget[];
+  readonly targets: CommentTarget[];
 }
 
 function unsupported(node: SyntaxNode, context: Conversion): Step {
@@ -335,14 +336,17 @@ function step(node: SyntaxNode, depth: number, context: Conversion): Step | unde
       const conditionNode = node.childForFieldName("condition");
       const condition = expression(conditionNode, context.scope);
       if (!conditionNode || !condition) return undefined;
-      return {
+      const alternative = node.childForFieldName("else");
+      const step: Step = {
         kind: "if",
         line,
         sourceRange: headerRange(node, "kThen", conditionNode),
         condition,
         then: statements(node.childForFieldName("then"), depth + 1, context),
-        else: statements(node.childForFieldName("else"), depth + 1, context),
+        else: statements(alternative, depth + 1, context),
       };
+      const elseToken = node.children.find((child) => child.type === "kElse");
+      return withRelatedLines(step, elseLines(elseToken, alternative, ["if", "ifElse"]));
     }
     case "while":
     case "repeat": {
@@ -461,7 +465,7 @@ function statements(node: SyntaxNode | null, depth: number, context: Conversion)
     step.sourceRange ? step : { ...step, sourceRange: rangeOf(node) },
   );
   const [first] = steps;
-  if (first && context.targets) context.targets.push(...commentTargets(node, first));
+  if (first) context.targets.push(...commentTargets(node, first));
   return steps;
 }
 
@@ -516,7 +520,7 @@ function subprogram(node: SyntaxNode, depth: number, context: Conversion): void 
     body: blockBody(body, context, depth),
   };
   context.subprograms.splice(index, 0, part);
-  if (context.targets) context.targets.push(...commentTargets(header, part));
+  context.targets.push(...commentTargets(header, part));
   context.scope = parent;
 }
 
@@ -561,12 +565,12 @@ export function convertPascal(
     blocks: 2,
     scope: new PascalScope(),
     subprograms: [],
-    ...(options.comments ? { targets: [] } : {}),
+    targets: [],
   };
   try {
     declarations(parts.slice(0, parts.indexOf(body)), 0, context);
     const main = blockBody(body, context);
-    if (context.targets) attachPascalComments(root, context.targets);
+    attachPascalComments(root, context.targets, options.comments === true);
     return {
       ok: true,
       program: context.subprograms.length

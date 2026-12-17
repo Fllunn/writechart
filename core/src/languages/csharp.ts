@@ -13,6 +13,7 @@ import {
 import { collectCSharpMath, type CSharpMathBindings } from "./csharp-math-bindings.ts";
 import { lineDiagnostic as at, lineOf, type ConversionResult } from "./conversion.ts";
 import { syntaxErrors } from "./csharp-diagnostics.ts";
+import { elseLines, withRelatedLines } from "./related-lines.ts";
 import { field, headerRange, rangeOf, type SyntaxNode } from "./syntax-node.ts";
 
 function isNamedMain(node: SyntaxNode): boolean {
@@ -210,16 +211,16 @@ function convertBody(
       }
       const then = body(field(node, "consequence"), depth + 1);
       const alternative = node.childForFieldName("alternative");
-      return [
-        {
-          kind: "if",
-          line,
-          sourceRange,
-          condition,
-          then,
-          else: alternative ? body(alternative, depth + 1) : [],
-        },
-      ];
+      const step: Step = {
+        kind: "if",
+        line,
+        sourceRange,
+        condition,
+        then,
+        else: alternative ? body(alternative, depth + 1) : [],
+      };
+      const elseToken = node.children.find((child) => child.type === "else");
+      return [withRelatedLines(step, elseLines(elseToken, alternative, ["if_statement"]))];
     }
     const step = node.type === "expression_statement" ? expressionStep(node, math) : undefined;
     return [step ? { ...step, sourceRange: rangeOf(node) } : unsupported(node, warnings)];
