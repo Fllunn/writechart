@@ -28,6 +28,13 @@ function commentsOf(steps: readonly Step[]): [string, number, readonly string[]]
   });
 }
 
+/** Структура без связанных строк: их привязка выполняется и без параметра `comments`. */
+function withoutRelatedLines(value: Program): unknown {
+  return JSON.parse(
+    JSON.stringify(value, (key, item: unknown) => (key === "relatedLines" ? undefined : item)),
+  );
+}
+
 const comments = async (code: string) => commentsOf((await program(code)).body);
 
 describe("комментарий в конце строки", () => {
@@ -161,6 +168,8 @@ describe("без параметра comments", () => {
   test("структура совпадает с кодом без комментариев", async () => {
     const withComments = "# начало\nx = 1  # один\nif x:  # проверка\n    print(x)  # вывод\n";
     const plain = "\nx = 1\nif x:\n    print(x)\n";
-    expect(await program(withComments, false)).toEqual(await program(plain, false));
+    expect(withoutRelatedLines(await program(withComments, false))).toEqual(
+      withoutRelatedLines(await program(plain, false)),
+    );
   });
 });

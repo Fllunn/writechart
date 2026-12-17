@@ -1,12 +1,11 @@
 import { readFile } from "node:fs/promises";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { downloadExport, exportButton, setSetting, staleBanner } from "./support/page";
 
-const drawioName = "writechart.drawio";
+const drawioName = "Блок-схема.drawio";
 
-async function downloadDrawio(page: Page, button: Locator) {
-  const started = page.waitForEvent("download");
-  await button.click();
-  const download = await started;
+async function downloadDrawio(page: Page) {
+  const download = await downloadExport(page, "draw.io");
   expect(download.suggestedFilename()).toBe(drawioName);
   return download;
 }
@@ -32,19 +31,19 @@ async function inspectDrawio(page: Page, xml: string) {
 test("draw.io скачивает актуальную схему одной страницей без разбиения", async ({ page }) => {
   await page.goto("/");
   const chart = page.getByRole("figure", { name: "Блок-схема" });
-  const button = chart.getByRole("button", { name: "Скачать .drawio" });
+  const button = exportButton(page);
   const code = page.getByRole("textbox", { name: "Код программы" });
-  await page.getByRole("checkbox", { name: "Разбивать на листы" }).uncheck();
+  await setSetting(page, "Разбивать на листы", false);
   await expect(button).toBeEnabled();
   await code.fill("if x\n    print(x)\n");
-  await expect(chart.getByText("схема устарела")).toBeVisible();
+  await expect(staleBanner(page)).toBeVisible();
   await expect(button).toBeDisabled();
 
   await code.fill("x = 2\nif x > 0:\n    print(x)\n");
   await expect(chart.getByText("x = 2", { exact: true })).toBeVisible();
   await expect(button).toBeEnabled();
 
-  const download = await downloadDrawio(page, button);
+  const download = await downloadDrawio(page);
   const parsed = await inspectDrawio(page, await readFile(await download.path(), "utf8"));
   expect(parsed.valid).toBe(true);
   expect(parsed.diagrams).toHaveLength(1);
@@ -58,9 +57,8 @@ test("draw.io сохраняет все листы предпросмотра в
   await page.goto("/");
   const chart = page.getByRole("figure", { name: "Блок-схема" });
   const sheets = chart.getByTestId("flowchart-sheet");
-  const button = chart.getByRole("button", { name: "Скачать .drawio" });
-  await page.getByRole("checkbox", { name: "Разбивать на листы" }).check();
-  await page.getByRole("checkbox", { name: "Показывать комментарии" }).check();
+  await setSetting(page, "Разбивать на листы", true);
+  await setSetting(page, "Показывать комментарии", true);
   await page
     .getByRole("textbox", { name: "Код программы" })
     .fill(
@@ -78,7 +76,9 @@ test("draw.io сохраняет все листы предпросмотра в
     );
   await expect(chart.getByText("Лист 2", { exact: true })).toBeVisible();
   await expect(chart.getByText("x89 = 89", { exact: true })).toBeAttached();
-  await expect(button).toHaveCount(1);
+  await exportButton(page).click();
+  await expect(page.getByRole("menuitem", { name: /^draw\.io/ })).toContainText("Все листы");
+  await page.keyboard.press("Escape");
 
   const expected = await sheets.evaluateAll((elements) =>
     elements.map((element) =>
@@ -87,7 +87,7 @@ test("draw.io сохраняет все листы предпросмотра в
       ),
     ),
   );
-  const download = await downloadDrawio(page, button);
+  const download = await downloadDrawio(page);
   const path = testInfo.outputPath(drawioName);
   await download.saveAs(path);
   const parsed = await inspectDrawio(page, await readFile(path, "utf8"));

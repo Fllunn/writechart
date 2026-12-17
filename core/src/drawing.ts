@@ -27,6 +27,8 @@ export interface Shape {
   /** Строка кода, с 1. */
   readonly sourceLine?: number;
   readonly sourceRange?: SourceRange;
+  /** Связанные строки шага: по возрастанию, без повторов и без строк диапазона. */
+  readonly relatedLines?: readonly number[];
 }
 
 export type ExitLabel = "да" | "нет";

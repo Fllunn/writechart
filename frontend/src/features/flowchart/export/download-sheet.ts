@@ -1,5 +1,6 @@
 import type { FlowchartSheet } from "@writechart/core/flowchart";
-import { downloadFile } from "./download-file";
+import { downloadFile } from "@/lib/download-file";
+import { defaultTitle, fileName } from "@/lib/file-name";
 import { withPngPrintDensity } from "./png-density";
 import { calculatePngSize, rasterizePng } from "./png-image";
 import { prepareDownloadSvg } from "./svg-image";
@@ -10,6 +11,7 @@ export async function downloadSheet(
   sheet: FlowchartSheet,
   format: FlowchartImageFormat,
   sheetNumber?: number,
+  title = defaultTitle,
 ): Promise<"downloaded" | "png-too-large"> {
   const rasterSize = format === "png" ? calculatePngSize(sheet) : undefined;
   if (rasterSize === null) return "png-too-large";
@@ -24,7 +26,6 @@ export async function downloadSheet(
     file = new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" });
   }
 
-  const base = sheetNumber === undefined ? "writechart" : `writechart-sheet-${sheetNumber}`;
-  downloadFile(file, `${base}.${format}`);
+  downloadFile(file, fileName(title, format, sheetNumber));
   return "downloaded";
 }

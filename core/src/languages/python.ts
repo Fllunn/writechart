@@ -19,6 +19,7 @@ import {
   unwrapParentheses,
 } from "./python-bindings.ts";
 import { expressionStatement } from "./python-expressions.ts";
+import { withRelatedLines } from "./related-lines.ts";
 import {
   LimitError,
   lineDiagnostic,
@@ -112,16 +113,19 @@ function ifStatement(node: SyntaxNode, depth: number, context: Context): readonl
   };
   const then = block(field(node, "consequence"), depth + 1, context);
   let otherwise: readonly PythonStep[] = [];
+  // Строка `else` относится к ромбу последнего условия перед ней: `if` или последнему `elif`.
+  let related: readonly number[] = [];
   for (const clause of alternatives.toReversed()) {
     if (clause.type === "else_clause") {
       otherwise = block(field(clause, "body"), depth + 1, context);
+      related = [lineOf(clause)];
     } else {
-      otherwise = [
-        decision(clause, block(field(clause, "consequence"), depth + 1, context), otherwise),
-      ];
+      const consequence = block(field(clause, "consequence"), depth + 1, context);
+      otherwise = [withRelatedLines(decision(clause, consequence, otherwise), related)];
+      related = [];
     }
   }
-  return [decision(node, then, otherwise)];
+  return [withRelatedLines(decision(node, then, otherwise), related)];
 }
 
 const integerLiteral = /^(?:[0-9]+|0x[0-9a-f]+|0o[0-7]+|0b[01]+)$/i;
@@ -475,7 +479,7 @@ export function convertPython(root: SyntaxNode, options: ConvertOptions = {}): P
     const program = subprograms.length > 0 ? { body, subprograms } : { body };
     return {
       ok: true,
-      program: options.comments ? attachComments(program, root) : program,
+      program: attachComments(program, root, options.comments === true),
       warnings: context.warnings,
     };
   } catch (error) {

@@ -7,6 +7,8 @@ interface StepBase {
   /** Строка кода, с 1. */
   readonly line: number;
   readonly sourceRange?: SourceRange;
+  /** Строки кода вне диапазона, которые относятся к шагу: `else`, комментарий над инструкцией. */
+  readonly relatedLines?: readonly number[];
   /** Комментарий из кода, по строке текста на строку; есть только при включённых комментариях. */
   readonly comment?: readonly string[];
 }

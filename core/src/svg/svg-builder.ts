@@ -26,6 +26,8 @@ const attributes = new Set([
   "xmlns",
   "data-block-id",
   "data-comment-for",
+  "data-from",
+  "data-to",
 ]);
 
 export type SvgElementName = typeof elements extends Set<infer T> ? T : never;

@@ -1,0 +1,37 @@
+/* Состояния блоков внутри SVG ядра на странице. В файлы не попадают: экспорт берёт SVG листа. */
+[data-flowchart-viewport] [data-block-id] {
+  outline: none;
+}
+[data-flowchart-viewport] [data-block-id][role="button"] {
+  cursor: pointer;
+}
+[data-flowchart-viewport] [data-block-id] > g:first-child {
+  transition:
+    fill 0.15s,
+    stroke 0.15s;
+}
+[data-flowchart-viewport]
+  [data-block-id][role="button"]:hover:not([data-source-selected])
+  > g:first-child {
+  stroke: var(--primary);
+  fill: #f1f5ff;
+}
+[data-flowchart-viewport] [data-source-selected] > g:first-child,
+[data-flowchart-viewport] [data-block-id][role="button"]:focus-visible > g:first-child {
+  fill: #e3ebff;
+  stroke: var(--primary);
+  stroke-width: 0.69;
+}
+[data-flowchart-viewport] [data-source-selected] > g:nth-child(2) {
+  fill: #2346d6;
+}
+[data-flowchart-viewport] [data-block-id][role="button"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+[data-flowchart-viewport] .flowchart-trace {
+  pointer-events: none;
+  stroke: var(--primary);
+  stroke-width: 0.67;
+  fill: none;
+}

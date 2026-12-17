@@ -1,5 +1,6 @@
 import type { Step, Subprogram } from "../structure.ts";
 import { commentNodes } from "./conversion.ts";
+import { withRelatedLines } from "./related-lines.ts";
 import type { SyntaxNode } from "./syntax-node.ts";
 
 type Position = SyntaxNode["startPosition"];
@@ -72,8 +73,36 @@ function textOf(node: SyntaxNode): string[] {
     .filter(Boolean);
 }
 
-/** После преобразования в шаги у каждой аннотации есть только одна цель. */
-export function attachPascalComments(root: SyntaxNode, targets: readonly CommentTarget[]): void {
+interface Annotation {
+  readonly text: string[];
+  readonly lines: number[];
+}
+
+/** Строки комментария — связанные строки цели; текст — только при `text`. */
+function annotate(item: Step | Subprogram, annotation: Annotation, text: boolean): void {
+  const { relatedLines } = withRelatedLines(item, annotation.lines);
+  Object.assign(item, {
+    ...(text ? { comment: annotation.text } : {}),
+    ...(relatedLines ? { relatedLines } : {}),
+  });
+}
+
+/** Строки узла в коде, с 1. */
+const rowsOf = (node: SyntaxNode) =>
+  Array.from(
+    { length: node.endPosition.row - node.startPosition.row + 1 },
+    (_, index) => node.startPosition.row + index + 1,
+  );
+
+/**
+ * После преобразования в шаги у каждой аннотации есть только одна цель. Строки комментария
+ * всегда становятся связанными строками цели; текст кладётся в шаг только при `text`.
+ */
+export function attachPascalComments(
+  root: SyntaxNode,
+  targets: readonly CommentTarget[],
+  text: boolean,
+): void {
   const lines = root.text.split("\n");
   const comments = commentNodes(root);
   const ownLine = (node: SyntaxNode) => {
@@ -99,7 +128,7 @@ export function attachPascalComments(root: SyntaxNode, targets: readonly Comment
     .filter(({ item }) => "signature" in item)
     .sort((a, b) => compare(a.start, b.start));
   let headerIndex = 0;
-  const annotations = new Map<Step | Subprogram, string[]>();
+  const annotations = new Map<Step | Subprogram, Annotation>();
   for (const node of comments) {
     const position = node.startPosition;
     const { row, column } = position;
@@ -121,11 +150,12 @@ export function attachPascalComments(root: SyntaxNode, targets: readonly Comment
             ?.filter(({ end }) => end.column <= column)
             .sort((a, b) => b.end.column - a.end.column || b.start.column - a.start.column)[0]);
     if (!target) continue;
-    const text = textOf(node);
-    if (!text.length) continue;
-    const annotation = annotations.get(target.item) ?? [];
-    annotation.push(...text);
+    const lines = textOf(node);
+    if (!lines.length) continue;
+    const annotation = annotations.get(target.item) ?? { text: [], lines: [] };
+    annotation.text.push(...lines);
+    annotation.lines.push(...rowsOf(node));
     annotations.set(target.item, annotation);
   }
-  for (const [item, comment] of annotations) Object.assign(item, { comment });
+  for (const [item, annotation] of annotations) annotate(item, annotation, text);
 }

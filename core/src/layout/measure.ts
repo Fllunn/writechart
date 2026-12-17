@@ -22,7 +22,10 @@ export interface PendingBlock {
   readonly lines: readonly TextLine[];
   readonly height: number;
   readonly width: number;
-  readonly extra: Pick<Shape, "dashed" | "role" | "sourceLine" | "sourceRange" | "axisId">;
+  readonly extra: Pick<
+    Shape,
+    "dashed" | "role" | "sourceLine" | "sourceRange" | "relatedLines" | "axisId"
+  >;
 }
 
 /** Ширины колонок одной вертикальной оси. */

@@ -29,3 +29,4 @@
 | [0023](0023-tests-and-ci-protection.md) | Защита тестов и CI от обхода: CODEOWNERS и quality-guard | принято |
 | [0024](0024-e2e-playwright-image.md) | E2E в CI в образе Playwright, таймауты задач и замеры времени | принято |
 | [0025](0025-deploy-frontend.md) | Выкат фронта из CI после одобрения владельца | принято |
+| [0026](0026-codemirror-editor.md) | CodeMirror 6 для поля кода | принято |
