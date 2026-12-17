@@ -21,3 +21,37 @@ test("выбирает самый узкий диапазон, а при рав�
   expect(blockAtLine([wide, narrow, same], 5)).toBe(narrow);
   expect(blockAtLine([wide, narrow, same], 11)).toBeUndefined();
 });
+
+test("копирует связанные строки блока", () => {
+  const pages = [
+    {
+      drawing: {
+        shapes: [{ id: "if", sourceRange: { startLine: 4, endLine: 4 }, relatedLines: [3, 6] }],
+      },
+    },
+  ];
+  expect(collectSourceBlocks(pages)).toEqual([
+    { sheet: 0, id: "if", startLine: 4, endLine: 4, relatedLines: [3, 6] },
+  ]);
+});
+
+const decision = { sheet: 0, id: "if", startLine: 4, endLine: 4, relatedLines: [3, 6] };
+const output = { sheet: 0, id: "out", startLine: 5, endLine: 5 };
+
+test("строка else выбирает ромб своего условия", () => {
+  expect(blockAtLine([decision, output], 6)).toBe(decision);
+});
+
+test("строка комментария над инструкцией выбирает её блок", () => {
+  expect(blockAtLine([output, decision], 3)).toBe(decision);
+});
+
+test("пустая строка без блока ничего не выбирает", () => {
+  expect(blockAtLine([decision, output], 7)).toBeUndefined();
+});
+
+test("диапазон важнее связанной строки", () => {
+  const loop = { sheet: 0, id: "loop", startLine: 1, endLine: 9 };
+  const commented = { sheet: 0, id: "x", startLine: 8, endLine: 8, relatedLines: [5] };
+  expect(blockAtLine([commented, loop, output], 5)).toBe(output);
+});
