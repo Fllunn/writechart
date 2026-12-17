@@ -8,7 +8,7 @@
 
 Прототип (`D:\Projects\writechart-prototype\src`): `main.tsx`, `topbar.tsx`, `code-tools.tsx`, `canvas.tsx`, `controls.tsx`, `*.css` — образец вида, размеров, текстов и состояний. Не образец кода: `screen.ts`, `pan.ts`, `animation.ts`, `model.ts`, `examples.ts` (`lineForBlock`), `engine/`, `standalone.mjs` не переносятся.
 
-Ограничения ворот (`AGENTS.md`, ADR-0022): файл до 300 строк кода, функция до 80, сложность до 20; во фронте `pages → features → lib`, фича не импортирует другую фичу; покрытие пакета ≥ 80 %; у `home-page.tsx` уже есть исключение `max-lines-per-function`, новых исключений не добавлять.
+Ограничения ворот (`AGENTS.md`, ADR-0022): файл до 300 строк кода, функция до 80, сложность до 20; во фронте `pages → features → lib`, фича не импортирует другую фичу; покрытие пакета ≥ 80 %; у страницы исключений ворот нет (последнее убрано в `prepare-editor-redesign`), новых не добавлять. Тесты лежат в `frontend/tests/` по пути исходника (`tests/features/...`, `tests/pages/home-page/...`).
 
 ## Goals / Non-Goals
 
@@ -26,7 +26,13 @@
 
 ```
 frontend/src/
-├─ pages/home-page.tsx           собирает фичи, передаёт значения и колбэки
+├─ pages/home-page/
+│  ├─ home-page.tsx             собирает фичи, передаёт значения и колбэки
+│  ├─ use-home-page.ts          связка фич (из первого изменения): код ↔ схема, документ, уведомления
+│  ├─ use-code-documents.ts     язык и текст активного языка (из первого изменения)
+│  └─ use-page-flowchart.ts     схема по настройкам, строки ошибок (из первого изменения)
+│                               editor-options.tsx, template-picker.tsx, flowchart-messages.tsx
+│                               удаляются: их заменяют панели фич
 ├─ components/ui/                shadcn (CLI 4.23.0): button, dropdown-menu, dialog, alert-dialog, tabs, switch, separator
 ├─ lib/
 │  ├─ safe-storage.ts            (из первого изменения)
@@ -43,9 +49,11 @@ frontend/src/
    │                             language-badge.tsx (заглушки), editor-shortcuts.ts (таблица для справки)
    ├─ examples/                  examples-menu.tsx, replace-dialog.tsx, catalog.ts
    ├─ document/                  use-documents.ts: язык → { title, base } (base — текст последней загрузки)
-   ├─ settings/                  (из первого изменения) + settings-dialog.tsx, новые поля
+   ├─ settings/                  (из первого изменения) + settings-dialog.tsx, новые поля,
+   │                             appearance-fields.tsx (из flowchart/appearance/flowchart-appearance-panel.tsx)
    └─ flowchart/
-      ├─ canvas/                 chart-toolbar.tsx, sheet-pager.tsx, chart-status.tsx, empty-chart.tsx,
+      ├─ navigation/             use-block-navigation.ts остаётся; use-code-navigation.ts уходит в canvas/use-block-selection.ts
+      ├─ canvas/                 (из первого изменения: flowchart-view, grid-paper) + chart-toolbar.tsx, sheet-pager.tsx, chart-status.tsx, empty-chart.tsx,
       │                          stale-banner.tsx, canvas-shortcuts.ts, use-current-sheet.ts,
       │                          use-block-selection.ts, trace-links.ts
       └─ export/                 + export-menu.tsx, export-name.tsx
@@ -59,7 +67,7 @@ frontend/src/
 | Данные | Владелец | Где хранится |
 |---|---|---|
 | Текст, история, курсор, прокрутка по языкам | `code-editor` | `EditorState` в памяти страницы |
-| Текущий язык, текст активного языка | страница | `useState` |
+| Текущий язык, текст активного языка | страница (`pages/home-page/use-code-documents.ts`) | `useState` |
 | Название и `base` по языкам | `document` | `useReducer` в памяти страницы |
 | Настройки, ширина разделителя | `settings` | `writechart:settings` |
 | Вкладка, развёртывание | `workspace` | `useState` |
@@ -84,7 +92,7 @@ Zustand не используется: каждое значение читае�
 
 ### 6. Выделение блока и анимация
 
-- `use-block-selection.ts` объединяется с `use-code-navigation.ts`: `active` (блок), `select(block, from: "code" | "canvas")`, `clear()`, `replay` (счётчик). Курсор, выставленный программой (открытие страницы, загрузка примера), выделения не даёт: `onCaretLine` из первого изменения вызывается только для действий пользователя.
+- `use-block-selection.ts` объединяется с `flowchart/navigation/use-code-navigation.ts` (файл удаляется): `active` (блок), `select(block, from: "code" | "canvas")`, `clear()`, `replay` (счётчик). Курсор, выставленный программой (открытие страницы, загрузка примера), выделения не даёт: `onCaretLine` из первого изменения вызывается только для действий пользователя.
 - Сброс: `code-editor` получает проп `onBlankClick` (щелчок ниже последней строки или правее текста без перемещения курсора на строку блока); холст снимает выделение при щелчке не по `[data-block-id][role=button]`; переход листа кнопками и меню вызывает `clear()`. Прокрутка, масштаб, развёртывание и меню `clear()` не вызывают.
 - `trace-links.ts`: для выделенного блока находит `path[data-from="<id>"]` в SVG листа, клонирует путь с классом следа и запускает `Element.animate` (`stroke-dashoffset` от длины до 0, затем прозрачность), фигуре — короткую вспышку заливки. Длительности из прототипа (`animation.ts`: 0,29/0,44 с линия, 0,28/0,53 с заливка). Клоны удаляются в `finished` и при размонтировании. Отключение: настройка `linkAnimation === false` или `matchMedia("(prefers-reduced-motion: reduce)")`.
 - Альтернатива GSAP отклонена автором задачи; WAAPI есть во всех целевых браузерах.
@@ -118,14 +126,14 @@ Escape обрабатывается `onKeyDown` региона схемы, то�
 ### 12. Тесты
 
 - Юнит: `file-name.ts`, `use-documents.ts`, каталог примеров и правило вопроса о замене, `use-notice.ts` (таймер, пауза), `split-divider.tsx` (клавиши, пределы, aria), `canvas-shortcuts.ts`, `use-block-selection.ts` (правила сброса), `trace-links.ts` (клоны создаются и удаляются, отключение по настройке и `prefers-reduced-motion`; `Element.animate` подменяется в jsdom), `use-current-sheet.ts` (выбор по замерам), `export-menu.tsx` (подписи охвата, недоступность), диалог настроек и «Сбросить».
-- Тесты страницы `home-page*.test.tsx` переписываются под новые элементы с теми же сценариями; число тестов не уменьшается.
+- Тесты страницы `frontend/tests/pages/home-page/*.test.ts(x)` переписываются под новые элементы с теми же сценариями; число тестов не уменьшается.
 - E2E: существующие сценарии под новые селекторы; новые — переименование и имена файлов, подтверждение замены, счётчик листов, клавиши холста, перемещение левой кнопкой, развёртывание и Escape, телефон 375 × 812 (вкладки, отметка ошибки, нажатие на блок и «Показать в коде»), axe (`@axe-core/playwright`) без нарушений: открытие, ошибка, меню экспорта, настройки, справка, телефон.
 
 ## Risks / Trade-offs
 
 - [Большой PR: два изменения, много файлов] → задачи по группам с проверками; коммиты по группам; автор PR — человек.
 - [Архив зависит от чужих неархивированных изменений `export-flowchart-drawio` и `add-flowchart-csharp`] → автор архивирует их до архива этого изменения; без этого `openspec archive` откажет на MODIFIED их требований.
-- [`home-page.tsx` разрастётся] → страница только связывает: панели собираются внутри фич (`code-editor/code-toolbar.tsx`, `flowchart/canvas/chart-toolbar.tsx`), страница передаёт значения. Если файл приближается к 300 строкам, вынести связывание в хуки фич, не добавлять исключений.
+- [`home-page.tsx` разрастётся] → страница только связывает: панели собираются внутри фич (`code-editor/code-toolbar.tsx`, `flowchart/canvas/chart-toolbar.tsx`), страница передаёт значения. Связывание уже вынесено в хуки страницы `pages/home-page/use-*.ts` (фича не импортирует фичу); если хук приближается к пределам ворот, разбить его на несколько `use-*.ts` страницы, не добавлять исключений.
 - [События порталов Base UI доходят до региона схемы] → проверка DOM-вложенности (решение 8) и E2E «Escape в меню».
 - [Перемещение левой кнопкой мешает выделению текста подписей] → текст SVG не выделяется (`user-select: none` на холсте), как в прототипе.
 - [shadcn-компоненты добавляют код без тестов] → покрытие фронта считать после добавления; компоненты используются в тестах фич.
