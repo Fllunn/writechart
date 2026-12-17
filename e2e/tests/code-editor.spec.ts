@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { codeField, codeScrollTop, codeText, copiedCode } from "./support/code-editor";
+import { chooseExample, chooseLanguage, expectSetting } from "./support/page";
 
 const chartOf = (page: Page) => page.getByRole("figure", { name: "Блок-схема" });
 const selectedBlock = (page: Page) => chartOf(page).locator("[data-source-selected]");
@@ -48,7 +49,6 @@ test("Escape, затем Tab выводит фокус из поля без пр
 test("возврат к языку возвращает его курсор, прокрутку и историю", async ({ page }) => {
   await page.goto("/");
   const code = codeField(page);
-  const language = page.getByRole("combobox", { name: "Язык" });
   await code.fill(Array.from({ length: 80 }, (_, i) => `x${i} = ${i}`).join("\n"));
   await caretToLine(page, 7);
   await code.press("End");
@@ -59,13 +59,13 @@ test("возврат к языку возвращает его курсор, п�
   await expect.poll(() => codeScrollTop(page)).toBeGreaterThan(250);
   const scrolled = await codeScrollTop(page);
 
-  await language.selectOption("cpp");
+  await chooseLanguage(page, "cpp");
   await code.click();
   await code.press("Control+End");
   await code.pressSequentially("\n// c");
   await expect.poll(() => codeText(code)).toContain("// c");
 
-  await language.selectOption("python");
+  await chooseLanguage(page, "python");
   await expect.poll(() => codeScrollTop(page)).toBeCloseTo(scrolled, -1);
   await expect(activeLineNumber(page)).toHaveText("7");
   await code.focus();
@@ -74,7 +74,7 @@ test("возврат к языку возвращает его курсор, п�
     node.scrollTop = 0;
   });
   await expect.poll(() => codeText(code)).toContain("x6 = 6\nx7 = 7");
-  await language.selectOption("cpp");
+  await chooseLanguage(page, "cpp");
   await expect.poll(() => codeText(code)).toContain("// c");
 });
 
@@ -84,7 +84,7 @@ test("загрузку шаблона отменяет один Ctrl+Z, схем
   const chart = chartOf(page);
   await code.fill("x = 5");
   await expect(chart.getByText("x = 5", { exact: true })).toBeVisible();
-  await page.getByRole("combobox", { name: "Загрузить шаблон" }).selectOption("loop");
+  await chooseExample(page, "Цикл", "Заменить");
   await expect.poll(() => codeText(code)).toContain("total = 0");
   await expect(chart.getByText("x = 5", { exact: true })).toBeHidden();
   await code.focus();
@@ -100,7 +100,7 @@ test("курсор на else, на комментарии и на пустой �
     "# ввод числа\nn = int(input())\n\nif n > 0:\n    print(n)\nelse:\n    print(-n)",
   );
   await expect(chartOf(page).getByText("Вывод: n", { exact: true })).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: "Показывать комментарии" })).not.toBeChecked();
+  await expectSetting(page, "Показывать комментарии", false);
 
   await caretToLine(page, 6);
   await expect(selectedBlock(page)).toHaveAttribute("aria-label", /^Строка 4:/);
@@ -125,8 +125,8 @@ test("настройки прежней версии переносятся в �
     );
   });
   await page.goto("/");
-  await expect(page.getByRole("checkbox", { name: "Показывать комментарии" })).toBeChecked();
-  await expect(page.getByRole("checkbox", { name: "Разбивать на листы" })).not.toBeChecked();
+  await expectSetting(page, "Показывать комментарии", true);
+  await expectSetting(page, "Разбивать на листы", false);
   await expect(chartOf(page).getByText("Стоп", { exact: true })).toBeVisible();
   const stored = await page.evaluate(() => ({
     settings: localStorage.getItem("writechart:settings"),

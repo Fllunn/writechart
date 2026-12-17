@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { codeText } from "./support/code-editor";
+import { downloadExport, setSetting, type ExportFormat } from "./support/page";
 
 const program = [
   "import math",
@@ -16,10 +17,8 @@ async function mathFontLoaded(page: Page) {
   });
 }
 
-async function downloadFile(page: Page, button: Locator, path: string) {
-  const started = page.waitForEvent("download");
-  await button.click();
-  await (await started).saveAs(path);
+async function downloadFile(page: Page, format: ExportFormat, path: string) {
+  await (await downloadExport(page, format)).saveAs(path);
 }
 
 async function formulaRegions(svg: Page) {
@@ -77,7 +76,7 @@ test("формула с индексами читается в предпрос�
   await page.goto("/");
   const chart = page.getByRole("figure", { name: "Блок-схема" });
   const code = page.getByRole("textbox", { name: "Код программы" });
-  await page.getByRole("checkbox", { name: "Разбивать на листы" }).uncheck();
+  await setSetting(page, "Разбивать на листы", false);
   await code.fill(program);
   const formula = chart.locator("svg g[data-block-id]").filter({ hasText: "result =" });
   await expect(formula).toBeVisible();
@@ -92,9 +91,9 @@ test("формула с индексами читается в предпрос�
   const svgPath = testInfo.outputPath("formula.svg");
   const pngPath = testInfo.outputPath("formula.png");
   const drawioPath = testInfo.outputPath("formula.drawio");
-  await downloadFile(page, chart.getByRole("button", { name: "Скачать SVG" }), svgPath);
-  await downloadFile(page, chart.getByRole("button", { name: "Скачать PNG" }), pngPath);
-  await downloadFile(page, chart.getByRole("button", { name: "Скачать .drawio" }), drawioPath);
+  await downloadFile(page, "SVG", svgPath);
+  await downloadFile(page, "PNG", pngPath);
+  await downloadFile(page, "draw.io", drawioPath);
 
   const drawio = await readFile(drawioPath, "utf8");
   const label = await page.evaluate((source) => {

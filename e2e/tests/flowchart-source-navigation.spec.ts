@@ -1,11 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { codeScrollTop, replaceCode, selectedCode } from "./support/code-editor";
+import { chooseLanguage, downloadExport, staleBanner } from "./support/page";
 
-for (const language of ["Python", "Pascal", "C++", "C#"]) {
+for (const language of ["python", "pascal", "cpp", "csharp"] as const) {
   test(`блок и код связаны для ${language}`, async ({ page }) => {
     await page.goto("/");
-    await page.getByLabel("Язык").selectOption({ label: language });
+    await chooseLanguage(page, language);
     const chart = page.getByRole("figure", { name: "Блок-схема" });
     const block = chart.getByRole("button", { name: /^Строк[аи] \d+/ }).first();
     const code = page.getByRole("textbox", { name: "Код программы" });
@@ -47,17 +48,15 @@ test("клавиатура выделяет многострочный блок 
   await expect(code).toBeFocused();
   await expect.poll(() => codeScrollTop(page)).toBeGreaterThan(0);
 
-  const lastSheet = chart
-    .getByTestId("flowchart-sheet")
-    .filter({ has: page.getByRole("button", finalBlock) });
-  const downloads = page.waitForEvent("download");
-  await lastSheet.getByRole("button", { name: /Скачать SVG/ }).click();
-  const svg = await readFile(await (await downloads).path(), "utf8");
+  // Блок виден, поэтому его лист — текущий: «Экспорт» скачивает этот лист.
+  const download = await downloadExport(page, "SVG");
+  expect(download.suggestedFilename()).toMatch(/^Блок-схема-лист-\d+\.svg$/);
+  const svg = await readFile(await download.path(), "utf8");
   expect(svg).toContain("total");
   expect(svg).not.toContain("data-source-selected");
   expect(svg).not.toContain('role="button"');
 
   await replaceCode(page, code, "if x\n    print(x)\n");
-  await expect(chart.getByText("схема устарела")).toBeVisible();
+  await expect(staleBanner(page)).toBeVisible();
   await expect(chart.getByRole("button", { name: /^Строк[аи] \d+/ })).toHaveCount(0);
 });
