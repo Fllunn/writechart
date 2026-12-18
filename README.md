@@ -40,6 +40,19 @@ yarn dev                 # dev-серверы фронта и бэка
 
 Поддерживаемые функции и примеры подписей описаны в [документации по математической записи](docs/flowchart-math.md).
 
+## MCP-сервер
+
+Бэкенд отдаёт удалённый MCP-сервер `POST /mcp` (Streamable HTTP, без авторизации) для ИИ-агентов: инструменты `build_flowchart` (код → листы PNG, SVG или draw.io) и `get_examples`. На сайте адрес и шаги подключения — в кнопке «Подключить ИИ». Устройство, лимиты и выкат — [ADR-0027](docs/adr/0027-mcp-server.md).
+
+Проверка локально, база не нужна:
+
+```bash
+yarn workspace @writechart/backend dev                                  # http://127.0.0.1:3000
+claude mcp add --transport http writechart http://127.0.0.1:3000/mcp   # Claude Code
+```
+
+Сборка `yarn workspace @writechart/backend build` кладёт в `backend/dist` сервер, поток построения, wasm, шрифты и `@resvg`; её можно запустить без `node_modules` репозитория: `node dist/server.js`. Через MCP код обрабатывается на сервере и не сохраняется; лимиты: 3000 символов, 500 блоков, 20 листов, 10 вызовов в минуту и 200 в день с IP.
+
 ## Тесты и покрытие
 
 `yarn test` запускает тесты четырёх пакетов. `yarn coverage` запускает те же тесты со сбором покрытия V8. Для обеих команд нужна доступная тестовая PostgreSQL по `DATABASE_URL_TEST`.
