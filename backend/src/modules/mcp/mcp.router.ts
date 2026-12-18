@@ -7,9 +7,11 @@ import type { RenderPool } from "../render/index.ts";
 import { createCallGuard, type CallGuard } from "./call-guard.ts";
 import { createMcpServer } from "./mcp-server.ts";
 
+const responseModeNotice = "responseMode: 'json'";
+
 export interface McpDeps {
   readonly pool: RenderPool;
-  /** Лимиты на IP; по умолчанию 10 в минуту, 200 в день, один одновременно. */
+  /** Лимиты на IP; по умолчанию 120 в минуту, 5000 в день, 10 одновременно. */
   readonly guard?: CallGuard;
   readonly hashIp?: IpHasher;
 }
@@ -29,7 +31,13 @@ export function createMcpRouter({
       () => createMcpServer({ key, client: hashIp(key), pool, guard, log }),
       {
         responseMode: "json",
-        logger: { warn: (...args: unknown[]) => log.warn(args.map(String).join(" ")) },
+        logger: {
+          warn: (...args: unknown[]) => {
+            const text = args.map(String).join(" ");
+            // SDK предупреждает о responseMode «json» при каждом обработчике: выбор осознанный, шум в журнале.
+            if (!text.startsWith(responseModeNotice)) log.warn(text);
+          },
+        },
         onerror: (error) => log.warn({ err: error }, "MCP request rejected"),
       },
     );

@@ -25,7 +25,7 @@ function body(method: string, params: Record<string, unknown>) {
 /** `tools/list` или `tools/call` по спеке 2026-07-28: конверт `_meta` и заголовки Mcp-*. */
 export function mcpRequest(
   app: Express,
-  method: "tools/list" | "tools/call",
+  method: "tools/list" | "tools/call" | "subscriptions/listen",
   params = {},
   ip = "203.0.113.1",
 ) {
