@@ -142,15 +142,41 @@ jobs:
 
       - run: yarn install --immutable
 
-      # Только фронт и пакеты, от которых он зависит.
-      - run: yarn turbo run build --filter=@writechart/frontend
+      # Только фронт, бэк и пакеты, от которых они зависят.
+      - run: yarn turbo run build --filter=@writechart/frontend --filter=@writechart/backend
       # Сжатые копии .gz и .br рядом с текстовыми файлами и список файлов сборки assets.txt.
       - run: node scripts/compress-static.mjs frontend/dist
+
+      # Сборка бэка запускается сама, без node_modules репозитория: поток построения, wasm,
+      # шрифты и нативный @resvg из dist. Вызов /mcp строит PNG — это проверяет их все.
+      - name: Smoke-test backend/dist
+        run: |
+          cp -r backend/dist "$RUNNER_TEMP/backend"
+          cd "$RUNNER_TEMP/backend"
+          NODE_ENV=production PORT=3917 node server.js > server.log 2>&1 &
+          server=$!
+          for attempt in $(seq 1 20); do
+            curl -fsS http://127.0.0.1:3917/api/health/ready && break
+            sleep 0.5
+          done
+          body='{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"build_flowchart","arguments":{"code":"x = 1\n","language":"python"}}}'
+          curl -fsS -X POST http://127.0.0.1:3917/mcp -d "$body" \
+            -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+            -H 'MCP-Protocol-Version: 2025-11-25' | tee response.txt
+          grep -q '"type":"image"' response.txt || { cat server.log; exit 1; }
+          kill "$server"
 
       - uses: actions/upload-artifact@v7
         with:
           name: site
           path: frontend/dist/
+          retention-days: 7
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: backend
+          path: backend/dist/
           retention-days: 7
           if-no-files-found: error
 
@@ -171,6 +197,11 @@ jobs:
           name: site
           path: site
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: backend
+          path: backend
+
       - name: Prepare SSH key
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -180,6 +211,27 @@ jobs:
           printf '%s\n' "$DEPLOY_SSH_KEY" > "$RUNNER_TEMP/deploy_key"
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$RUNNER_TEMP/deploy_known_hosts"
           chmod 600 "$RUNNER_TEMP/deploy_key" "$RUNNER_TEMP/deploy_known_hosts"
+
+      # Бэк до фронта: кнопка «Подключить ИИ» нового сайта ведёт на /mcp. 1) dist в новую папку
+      # backend/releases/<имя>/. 2) Ссылка backend/current на неё, атомарно, как у фронта.
+      # 3) Перезапуск сервиса writechart-backend (unit с WorkingDirectory на backend/current)
+      # и проверка, что он не упал при старте. Права sudo только на эти команды даёт владелец.
+      - name: Upload backend and restart
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_PORT }}
+        run: |
+          release="$(date -u +%Y%m%d-%H%M%S)-${GITHUB_SHA::7}"
+          ssh="ssh -p $DEPLOY_PORT -i $RUNNER_TEMP/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes"
+          ssh="$ssh -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/deploy_known_hosts"
+          remote="$DEPLOY_USER@$DEPLOY_HOST"
+          rsync -rtl -e "$ssh" backend/ "$remote:backend/releases/$release/"
+          mkdir backend-link
+          ln -s "releases/$release" backend-link/current
+          rsync -l -e "$ssh" backend-link/current "$remote:backend/"
+          $ssh "$remote" 'sudo -n systemctl restart writechart-backend && sleep 5 && systemctl is-active --quiet writechart-backend'
+          echo "Released backend $release"
 
       # Порядок важен. 1) assets/ без удаления: прежние файлы остаются для открытых вкладок.
       # 2) index.html, его сжатые копии и assets.txt — в новую папку релиза. 3) Ссылка current
