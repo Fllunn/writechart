@@ -3,6 +3,7 @@ import { CircleHelp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -45,11 +46,23 @@ function Shortcuts({ section }: { readonly section: ShortcutSection }) {
   );
 }
 
-export function HelpDialog({ sections }: { readonly sections: readonly ShortcutSection[] }) {
+interface HelpProps {
+  readonly sections: readonly ShortcutSection[];
+  readonly actions?: readonly { label: string; run: () => void }[];
+}
+export function HelpDialog({ sections, actions }: HelpProps) {
   return (
     <Dialog>
       <DialogTrigger
-        render={<Button variant="ghost" size="icon-lg" aria-label="Справка" title="Справка" />}
+        render={
+          <Button
+            data-tour-target="help"
+            variant="ghost"
+            size="icon-lg"
+            aria-label="Справка"
+            title="Справка"
+          />
+        }
       >
         <CircleHelp className="size-5" />
       </DialogTrigger>
@@ -60,6 +73,18 @@ export function HelpDialog({ sections }: { readonly sections: readonly ShortcutS
             Код обрабатывается в браузере. Черновики хранятся до перезагрузки страницы.
           </DialogDescription>
         </DialogHeader>
+        {actions && (
+          <div className="flex flex-wrap gap-2">
+            {actions.map(({ label, run }, index) => (
+              <DialogClose
+                key={label}
+                render={<Button variant={index === 0 ? "default" : "outline"} onClick={run} />}
+              >
+                {label}
+              </DialogClose>
+            ))}
+          </div>
+        )}
         <p>
           Выберите строку кода, чтобы найти её блок на схеме. Нажмите на блок, чтобы перейти к его
           строкам.

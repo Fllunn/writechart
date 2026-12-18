@@ -12,6 +12,7 @@ import { popupLayer } from "@/lib/popup-layer";
 import { cn } from "@/lib/utils";
 
 interface AppMenuProps {
+  readonly guided?: boolean | undefined;
   readonly trigger: ReactElement;
   readonly children: ReactNode;
   /** Доступное имя списка. */
@@ -30,12 +31,30 @@ export const menuItemClass =
 export function AppMenu(props: AppMenuProps) {
   return (
     <DropdownMenu
+      key={props.guided ? "guided" : "normal"}
+      defaultOpen={props.guided}
+      modal={props.guided ? false : undefined}
+      defaultTriggerId={props.guided ? "guided-trigger" : undefined}
       highlightItemOnHover={props.highlightOnHover ?? true}
-      onOpenChange={props.onOpenChange}
+      onOpenChange={(open, detail) => {
+        if (
+          props.guided &&
+          !open &&
+          (detail.reason === "focus-out" || detail.reason === "outside-press")
+        ) {
+          detail.cancel();
+          return;
+        }
+        props.onOpenChange?.(open);
+      }}
     >
-      <DropdownMenuTrigger render={props.trigger} />
+      <DropdownMenuTrigger
+        {...(props.guided ? { id: "guided-trigger" } : {})}
+        render={props.trigger}
+      />
       <DropdownMenuContent
         aria-label={props.name}
+        data-guided-menu={props.guided || undefined}
         side={props.side ?? "bottom"}
         align={props.align ?? "start"}
         sideOffset={7}

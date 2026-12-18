@@ -11,6 +11,7 @@ export const codePaneId = "code-pane";
 export const chartPaneId = "chart-pane";
 
 interface WorkspaceLayoutProps {
+  readonly parked?: boolean;
   readonly topbar: ReactNode;
   readonly code: ReactNode;
   readonly chart: ReactNode;
@@ -73,7 +74,12 @@ export function WorkspaceLayout(props: WorkspaceLayoutProps) {
     onCollapse();
   }
   return (
-    <div className="flex h-dvh flex-col overflow-hidden" data-expanded={expanded}>
+    <div
+      className={`flex h-dvh flex-col overflow-hidden ${props.parked ? "invisible fixed inset-0" : ""}`}
+      aria-hidden={props.parked || undefined}
+      inert={props.parked}
+      data-expanded={expanded}
+    >
       {props.topbar}
       <Tabs
         value={tab}
@@ -89,7 +95,7 @@ export function WorkspaceLayout(props: WorkspaceLayoutProps) {
           <TabsContent
             keepMounted
             value="code"
-            id={codePaneId}
+            id={props.parked ? "parked-code" : codePaneId}
             role={phone ? "tabpanel" : "region"}
             aria-label="Код"
             hidden={codeHidden}
@@ -108,7 +114,7 @@ export function WorkspaceLayout(props: WorkspaceLayoutProps) {
           <TabsContent
             keepMounted
             value="chart"
-            id={chartPaneId}
+            id={props.parked ? "parked-chart" : chartPaneId}
             role={phone ? "tabpanel" : "region"}
             aria-label="Схема"
             hidden={chartHidden}
@@ -121,7 +127,7 @@ export function WorkspaceLayout(props: WorkspaceLayoutProps) {
         </div>
       </Tabs>
       {props.notice}
-      <section id={popupLayerId} aria-label="Меню" />
+      {!props.parked && <section id={popupLayerId} aria-label="Меню" />}
     </div>
   );
 }

@@ -25,7 +25,11 @@ type Outcome =
       readonly splitSheets: boolean;
       readonly drawing: ReadyDrawing | null;
     }
-  | { readonly kind: "failure"; readonly message: string }
+  | {
+      readonly kind: "failure";
+      readonly message: string;
+      readonly request: FlowchartRequest | null;
+    }
   | { readonly kind: "export-restarting" };
 
 interface PendingDrawio extends DrawioRequest {
@@ -38,6 +42,7 @@ interface PendingDrawio extends DrawioRequest {
 export class FlowchartClient {
   #worker: Worker | undefined;
   #ready = false;
+  #loadError?: string;
   #building: FlowchartRequest | null = null;
   #pending: FlowchartRequest | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -55,6 +60,10 @@ export class FlowchartClient {
 
   request(request: FlowchartRequest): void {
     this.invalidateDrawio();
+    if (this.#loadError) {
+      this.#onOutcome({ kind: "failure", message: this.#loadError, request });
+      return;
+    }
     this.#pending = request;
     this.#flush();
   }
@@ -102,6 +111,7 @@ export class FlowchartClient {
     });
     this.#worker = worker;
     this.#ready = false;
+    this.#loadError = "";
     this.#building = null;
     worker.onmessage = (event: MessageEvent<FlowchartResponse>) => {
       if (this.#worker === worker) this.#receive(event.data);
@@ -113,7 +123,12 @@ export class FlowchartClient {
         return;
       }
       this.#drawing = null;
-      this.#onOutcome({ kind: "failure", message: "Не удалось запустить построение схемы" });
+      if (!this.#ready) this.#loadError = "Не удалось запустить построение схемы";
+      this.#onOutcome({
+        kind: "failure",
+        request: this.#pending ?? this.#building,
+        message: "Не удалось запустить построение схемы",
+      });
     };
     worker.postMessage({ type: "init", language: this.#language } satisfies FlowchartInit);
   }
@@ -125,9 +140,11 @@ export class FlowchartClient {
         this.#flush();
         break;
       case "failed":
+        this.#loadError = `Не удалось загрузить разбор кода: ${response.message}`;
         this.#onOutcome({
           kind: "failure",
-          message: `Не удалось загрузить разбор кода: ${response.message}`,
+          request: this.#pending,
+          message: this.#loadError,
         });
         break;
       case "result":
@@ -199,8 +216,9 @@ export class FlowchartClient {
   }
 
   #timeout(): void {
+    const request = this.#building;
     this.dispose();
-    this.#onOutcome({ kind: "failure", message: timeoutMessage });
+    this.#onOutcome({ kind: "failure", message: timeoutMessage, request });
     // Новый воркер возьмёт код, набранный после зависшего.
     this.#start();
   }

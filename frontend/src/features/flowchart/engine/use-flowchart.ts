@@ -24,6 +24,7 @@ interface FlowchartPreview {
 export type ExportDrawio = () => Promise<string | null>;
 
 export interface FlowchartState extends FlowchartPreview {
+  readonly pendingBuild?: boolean;
   readonly exportDrawio: ExportDrawio | null;
   readonly updating?: boolean;
 }
@@ -90,7 +91,7 @@ export function useFlowchart(code: string, options: FlowchartOptions = {}): Flow
         const sheets = preview?.sheets ?? null;
         return {
           parser,
-          request: outcome.kind === "result" ? outcome.request : null,
+          request: outcome.request,
           preview: {
             splitSheets:
               outcome.kind === "result" && sheets !== null
@@ -123,6 +124,7 @@ export function useFlowchart(code: string, options: FlowchartOptions = {}): Flow
   if (state.request === request) return state.preview;
   return {
     ...state.preview,
+    pendingBuild: true,
     exportDrawio: null,
     sourceBlocks: undefined,
     updating: state.preview.sheets !== null,

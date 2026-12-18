@@ -1,0 +1,58 @@
+body:has([role="alertdialog"][data-open]) :is(.tour-bubble, [data-tour-frame]) {
+  visibility: hidden;
+}
+.tour-bubble {
+  --pointer: 50%;
+  filter: drop-shadow(0 5px 12px rgb(15 23 42 / 12%));
+}
+.tour-bubble::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  background: white;
+  width: 15px;
+  height: 24px;
+  top: var(--pointer);
+  transform: translateY(-50%);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.tour-bubble[data-side="left"]::after,
+.tour-settings::after {
+  left: calc(100% - 1px);
+}
+.tour-bubble[data-side="right"]::after {
+  right: calc(100% - 1px);
+  transform: translateY(-50%) rotate(180deg);
+}
+.tour-bubble:is([data-side="above"], [data-side="below"])::after {
+  left: var(--pointer);
+  width: 24px;
+  height: 15px;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.tour-bubble[data-side="above"]::after {
+  top: calc(100% - 1px);
+  transform: translateX(-50%);
+}
+.tour-bubble[data-side="below"]::after {
+  top: -14px;
+  transform: translateX(-50%) rotate(180deg);
+}
+.tour-bubble[data-side="none"]::after {
+  display: none;
+}
+@media (width <= 760px) {
+  [data-guided-menu] {
+    max-height: min(var(--available-height), max(90px, calc(100dvh - 388px)));
+  }
+}
+@media (width < 832px) {
+  .tour-settings {
+    grid-row: 2;
+  }
+  .tour-settings::after {
+    left: 50%;
+    top: -14px;
+    transform: translateX(-50%) rotate(-90deg);
+  }
+}

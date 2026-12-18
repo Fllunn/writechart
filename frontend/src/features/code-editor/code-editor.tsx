@@ -42,6 +42,7 @@ interface CodeEditorProps {
   readonly selection?: { readonly range: SourceRange };
   /** Текст активного языка после каждой правки. */
   readonly onChange: (code: string) => void;
+  readonly onUserInput?: (() => void) | undefined;
   /** Строка курсора после действия пользователя. */
   readonly onCaretLine?: (line: number) => void;
   /** Положение курсора и история после любого изменения состояния поля. */
@@ -69,6 +70,11 @@ function useEditorView(props: CodeEditorProps, hint: string) {
   useLayoutEffect(() => {
     const onUpdate = (update: ViewUpdate) => {
       if (update.docChanged) latestRef.current.onChange(update.state.doc.toString());
+      if (
+        update.docChanged &&
+        update.transactions.some((t) => t.isUserEvent("input") || t.isUserEvent("delete"))
+      )
+        latestRef.current.onUserInput?.();
       if (update.docChanged || update.selectionSet)
         latestRef.current.onCursor?.(cursorOf(update.state));
       const line = caretLineOf(update);
@@ -177,6 +183,7 @@ export function CodeEditor(props: CodeEditorProps) {
 
   return (
     <div
+      data-tour-target="code"
       className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
       style={{ "--editor-font": `${fontSize}px` } as CSSProperties}
     >

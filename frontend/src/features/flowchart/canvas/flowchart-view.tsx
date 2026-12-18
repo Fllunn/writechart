@@ -9,6 +9,7 @@ import { pageSize } from "./page-grid";
 import { sanitizeSvg } from "./sanitize";
 
 interface FlowchartViewProps {
+  readonly onUserZoom?: (() => void) | undefined;
   readonly splitSheets?: boolean;
   /** Листы схемы из ядра; `null` — схемы ещё нет. */
   readonly sheets: readonly FlowchartSheet[] | null;
@@ -49,6 +50,7 @@ export function FlowchartView(props: FlowchartViewProps) {
     >
       <ZoomViewport
         ref={viewport}
+        onUserZoom={props.onUserZoom}
         paperWidth={paperWidth}
         count={pages.length}
         onCurrentSheet={props.onCurrentSheet}

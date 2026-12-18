@@ -42,6 +42,11 @@ export function ChartPane({ page }: { readonly page: HomePageModel }) {
         <FlowchartView
           key={page.code.language}
           viewport={sheets.viewportRef}
+          onUserZoom={
+            page.tour.active?.step === "zoom" && flowchart.exportable
+              ? () => page.tour.move("zoom-finished")
+              : undefined
+          }
           sheets={flowchart.sheets}
           stale={flowchart.stale}
           splitSheets={flowchart.splitSheets}

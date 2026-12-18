@@ -68,7 +68,47 @@ function anchoredPage(node: HTMLElement, boxes: Box[], anchor: Point) {
   return underPointer < 0 ? visiblePage(boxes, size(node)) : underPointer;
 }
 
-export function useZoom(count: number, content: ReactNode) {
+function fitPages(
+  node: HTMLElement,
+  boxes: Box[],
+  mode: Fit,
+  index: number,
+  current: number,
+  apply: (node: HTMLElement, value: number) => void,
+) {
+  if (fitDrawing(node, mode, index, current, apply)) return;
+  const factor = 100 / current;
+  const pages = boxes.map((box) => ({ width: box.width * factor, height: box.height * factor }));
+  const available = { width: node.clientWidth - 16, height: node.clientHeight - 16 };
+  const header = headerHeight(node);
+  apply(node, fitPercent(mode, available, pages, index, header, 24));
+  // После уменьшения листа кнопки могут перенестись на следующую строку.
+  const wrapped = headerHeight(node);
+  if (wrapped > header) {
+    apply(node, fitPercent(mode, available, pages, index, wrapped, 24));
+  }
+  position(node, mode, index);
+}
+
+function observeViewport(node: HTMLElement, refit: () => void) {
+  let previous = "";
+  function resize() {
+    const key = node.clientWidth + "x" + node.clientHeight;
+    if (key === previous) return;
+    previous = key;
+    refit();
+  }
+  resize();
+  if (typeof ResizeObserver === "undefined") return;
+  const observer = new ResizeObserver(resize);
+  observer.observe(node);
+  return () => observer.disconnect();
+}
+export function useZoom(count: number, content: ReactNode, onUserZoom?: () => void) {
+  const listener = useRef(onUserZoom);
+  useLayoutEffect(() => {
+    listener.current = onUserZoom;
+  });
   const viewport = useRef<HTMLElement>(null);
   const state = useRef<{ mode: Fit | "manual"; index: number; percent: number }>({
     mode: "initial",
@@ -91,7 +131,9 @@ export function useZoom(count: number, content: ReactNode) {
     const index = anchoredPage(node, boxes, anchor);
     const before = boxes[index];
     state.current.mode = "manual";
-    apply(node, bounded(value));
+    const next = bounded(value);
+    if (!point && next !== state.current.percent) listener.current?.();
+    apply(node, next);
     if (before?.width && before.height) {
       const delta = anchorDelta(before, measure(node)[index], anchor);
       node.scrollLeft += delta.x;
@@ -108,43 +150,29 @@ export function useZoom(count: number, content: ReactNode) {
     const index = reuse ? Math.min(state.current.index, boxes.length - 1) : target;
     Object.assign(state.current, { mode, index });
     if (!boxes[index]?.width || !node.clientWidth) return;
-    if (fitDrawing(node, mode, index, state.current.percent, apply)) return;
-    const factor = 100 / state.current.percent;
-    const pages = boxes.map((box) => ({ width: box.width * factor, height: box.height * factor }));
-    const available = { width: node.clientWidth - 16, height: node.clientHeight - 16 };
-    const header = headerHeight(node);
-    apply(node, fitPercent(mode, available, pages, index, header, 24));
-    // После уменьшения листа кнопки могут перенестись на следующую строку.
-    const wrapped = headerHeight(node);
-    if (wrapped > header) {
-      apply(node, fitPercent(mode, available, pages, index, wrapped, 24));
-    }
-    position(node, mode, index);
+    if (!reuse) listener.current?.();
+    fitPages(node, boxes, mode, index, state.current.percent, apply);
   }
 
   const active = count > 0;
   useLayoutEffect(() => {
     const node = viewport.current;
-    if (node) return listenToCanvas(node, () => state.current.percent, zoom);
+    if (node)
+      return listenToCanvas(
+        node,
+        () => state.current.percent,
+        zoom,
+        () => listener.current,
+      );
   }, [active]);
   useLayoutEffect(() => {
     const node = viewport.current;
     if (!active || !node) return;
-    let previous = "";
-    function resize() {
-      if (!node) return;
-      const key = node.clientWidth + "x" + node.clientHeight;
-      if (key === previous) return;
-      previous = key;
+    return observeViewport(node, () => {
       const mode = state.current.mode;
       if (mode === "manual") keepVisible(node);
       else fit(mode, true);
-    }
-    resize();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(resize);
-    observer.observe(node);
-    return () => observer.disconnect();
+    });
   }, [active]);
   useLayoutEffect(() => {
     if (viewport.current) keepVisible(viewport.current);

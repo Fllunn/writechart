@@ -13,19 +13,22 @@ import { languageNames } from "./language-names";
 const languages = Object.keys(languageNames) as EditorLanguage[];
 
 interface LanguageMenuProps {
+  readonly guided?: boolean | undefined;
   readonly language: EditorLanguage;
   readonly onChange: (language: EditorLanguage) => void;
 }
 
-export function LanguageMenu({ language, onChange }: LanguageMenuProps) {
+export function LanguageMenu({ language, onChange, guided }: LanguageMenuProps) {
   return (
     <AppMenu
       name="Выбор языка"
+      guided={guided}
       trigger={
         <Button
           variant="ghost"
           aria-label={`Язык: ${languageNames[language]}`}
           title="Язык программы"
+          data-tour-target="language"
           className="h-8.5 gap-2 px-2.25 text-sm text-[#e3e8f4] hover:bg-white/10 hover:text-white aria-expanded:bg-white/10 aria-expanded:text-white"
         >
           <LanguageBadge language={language} />

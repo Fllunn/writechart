@@ -16,8 +16,8 @@ const startCursor: EditorCursor = { line: 1, column: 1, canUndo: false, canRedo:
  * Язык, текст активного языка для схемы и курсор поля. Тексты всех языков хранит поле кода,
  * страница держит их копию из `onChange`.
  */
-export function useCodeDocuments() {
-  const [language, setLanguage] = useState<FlowchartLanguage>("python");
+export function useCodeDocuments(initial: FlowchartLanguage = "python") {
+  const [language, setLanguage] = useState<FlowchartLanguage>(initial);
   const [drafts, setDrafts] = useState<Record<FlowchartLanguage, string>>(sampleDocuments);
   const [cursor, setCursor] = useState(startCursor);
   const editorRef = useRef<CodeEditorHandle>(null);

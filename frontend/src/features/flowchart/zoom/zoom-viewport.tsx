@@ -18,6 +18,7 @@ export interface ViewportHandle {
 }
 
 interface Props {
+  onUserZoom?: (() => void) | undefined;
   paperWidth: number;
   count: number;
   children: ReactNode;
@@ -60,7 +61,13 @@ function onCanvasKey(event: KeyboardEvent, node: HTMLElement, handlers: CanvasHa
 
 export function ZoomViewport(props: Props) {
   const { paperWidth, count, children, onCurrentSheet, onSheetKey, onBlankClick, ref } = props;
-  const { viewport: viewportRef, percent, zoom, fit, goToSheet } = useZoom(count, children);
+  const {
+    viewport: viewportRef,
+    percent,
+    zoom,
+    fit,
+    goToSheet,
+  } = useZoom(count, children, props.onUserZoom);
   const current = useCurrentSheet(viewportRef, count);
   useEffect(() => onCurrentSheet?.(current), [current, onCurrentSheet]);
   useImperativeHandle(ref, () => ({ goToSheet }));
