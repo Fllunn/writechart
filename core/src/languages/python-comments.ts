@@ -122,6 +122,12 @@ function attachSteps<T extends Step>(steps: readonly T[], byLine: Attached): T[]
           then: attachSteps(step.then, byLine),
           else: attachSteps(step.else, byLine),
         };
+      case "case":
+        return {
+          ...step,
+          arms: step.arms.map((arm) => ({ ...arm, body: attachSteps(arm.body, byLine) })),
+          otherwise: attachSteps(step.otherwise, byLine),
+        };
       case "while":
         return { ...step, body: attachSteps(step.body, byLine) };
       case "for":

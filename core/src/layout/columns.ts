@@ -153,7 +153,7 @@ function stepBox(context: LayoutContext, step: Step, widths: AxisWidths): Box {
       const box =
         step.kind === "while"
           ? whileBox(context, step, decision, body)
-          : repeatBox(context, decision, body);
+          : repeatBox(context, decision, body, step.line);
       return withConstructComment(context, box, step, decision.entry);
     }
     case "case":

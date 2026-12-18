@@ -38,7 +38,7 @@ function convert(
     case "cpp":
       return convertCpp(root, { comments });
     case "csharp":
-      return convertCSharp(root);
+      return convertCSharp(root, comments);
     default:
       return convertPython(root, { comments });
   }

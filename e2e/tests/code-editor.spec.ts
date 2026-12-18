@@ -84,8 +84,8 @@ test("загрузку шаблона отменяет один Ctrl+Z, схем
   const chart = chartOf(page);
   await code.fill("x = 5");
   await expect(chart.getByText("x = 5", { exact: true })).toBeVisible();
-  await chooseExample(page, "Цикл", "Заменить");
-  await expect.poll(() => codeText(code)).toContain("total = 0");
+  await chooseExample(page, "Большее из двух чисел", "Заменить");
+  await expect.poll(() => codeText(code)).toContain("if a > b");
   await expect(chart.getByText("x = 5", { exact: true })).toBeHidden();
   await code.focus();
   await code.press("Control+z");
@@ -100,7 +100,7 @@ test("курсор на else, на комментарии и на пустой �
     "# ввод числа\nn = int(input())\n\nif n > 0:\n    print(n)\nelse:\n    print(-n)",
   );
   await expect(chartOf(page).getByText("Вывод: n", { exact: true })).toBeVisible();
-  await expectSetting(page, "Показывать комментарии", false);
+  await expectSetting(page, "Показывать комментарии", true);
 
   await caretToLine(page, 6);
   await expect(selectedBlock(page)).toHaveAttribute("aria-label", /^Строка 4:/);

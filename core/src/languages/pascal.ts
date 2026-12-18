@@ -285,6 +285,9 @@ function syntaxErrors(root: SyntaxNode): Diagnostic[] {
 }
 
 interface Conversion {
+  readonly loops: number[];
+  readonly entries: number[];
+  mainExit?: number;
   readonly warnings: Diagnostic[];
   blocks: number;
   scope: PascalScope;
@@ -296,6 +299,13 @@ function unsupported(node: SyntaxNode, context: Conversion): Step {
   const firstLine = textWithoutComments(node).split("\n", 1)[0]?.trim() ?? "";
   const keyword = firstLine.match(/^\w+/)?.[0]?.toLowerCase() ?? node.type;
   return unsupportedStep(lineOf(node), keyword, firstLine, context.warnings);
+}
+
+function loopBody(node: SyntaxNode, depth: number, context: Conversion) {
+  context.loops.push(lineOf(node));
+  const steps = statements(node.childForFieldName("body"), depth + 1, context);
+  context.loops.pop();
+  return steps;
 }
 
 function forStep(node: SyntaxNode, depth: number, context: Conversion): ForStep | undefined {
@@ -317,7 +327,7 @@ function forStep(node: SyntaxNode, depth: number, context: Conversion): ForStep 
     target: target.text,
     iterable: `${first.text} ${direction.text.toLowerCase()} ${last.text}`,
     text: joinText(target.text, " от ", from, descending ? " вниз до " : " до ", to),
-    body: statements(node.childForFieldName("body"), depth + 1, context),
+    body: loopBody(node, depth, context),
     else: [],
   };
 }
@@ -327,8 +337,19 @@ function step(node: SyntaxNode, depth: number, context: Conversion): Step | unde
   switch (node.type) {
     case "assignment":
       return assignment(node, context.scope);
-    case "statement":
+    case "statement": {
+      const name = children(node)[0]?.text.toLowerCase();
+      const targetLine = name === "exit" ? context.entries.at(-1) : context.loops.at(-1);
+      if (
+        (name === "continue" || name === "break" || name === "exit") &&
+        targetLine !== undefined &&
+        !context.scope.lookup(name)
+      ) {
+        if (name === "exit" && context.entries.length === 1) context.mainExit = targetLine;
+        return { kind: name === "exit" ? "return" : name, line, targetLine, text: [] };
+      }
       return callStatement(node, context.scope);
+    }
     case "for":
       return forStep(node, depth, context);
     case "if":
@@ -362,7 +383,7 @@ function step(node: SyntaxNode, depth: number, context: Conversion): Step | unde
             ? rangeOf(until ?? conditionNode, conditionNode)
             : headerRange(node, "kDo", conditionNode),
         condition,
-        body: statements(node.childForFieldName("body"), depth + 1, context),
+        body: loopBody(node, depth, context),
       };
     }
     default:
@@ -514,6 +535,7 @@ function subprogram(node: SyntaxNode, depth: number, context: Conversion): void 
     parts.findIndex(({ type }) => type === "block"),
   );
   declarations(beforeBody, depth, context);
+  context.entries.push(lineOf(node));
   const part = {
     signature: textWithoutComments(header).trim().replace(/;$/, "").replace(/\s+/g, " "),
     line: lineOf(node),
@@ -521,6 +543,7 @@ function subprogram(node: SyntaxNode, depth: number, context: Conversion): void 
   };
   context.subprograms.splice(index, 0, part);
   context.targets.push(...commentTargets(header, part));
+  context.entries.pop();
   context.scope = parent;
 }
 
@@ -561,6 +584,8 @@ export function convertPascal(
   if (!body) return failure(lineDiagnostic(lineOf(program), "ожидается блок begin … end."));
 
   const context: Conversion = {
+    loops: [],
+    entries: [lineOf(program)],
     warnings: [],
     blocks: 2,
     scope: new PascalScope(),
@@ -573,9 +598,11 @@ export function convertPascal(
     attachPascalComments(root, context.targets, options.comments === true);
     return {
       ok: true,
-      program: context.subprograms.length
-        ? { body: main, subprograms: context.subprograms }
-        : { body: main },
+      program: {
+        body: main,
+        ...(context.mainExit ? { line: context.mainExit } : {}),
+        ...(context.subprograms.length ? { subprograms: context.subprograms } : {}),
+      },
       warnings: context.warnings,
     };
   } catch (error) {

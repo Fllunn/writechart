@@ -67,6 +67,21 @@ function mathInSource(node: SyntaxNode, bindings: CSharpMathBindings, depth: num
   });
 }
 
+function arrayExpression(node: SyntaxNode) {
+  switch (node.type) {
+    case "array_creation_expression":
+    case "implicit_array_creation_expression":
+    case "initializer_expression":
+    case "collection_expression":
+    case "element_access_expression":
+      return true;
+    case "member_access_expression":
+      return field(node, "name").text === "Length";
+    default:
+      return false;
+  }
+}
+
 /** Форматирует поддерживаемые выражения и распознанные математические вызовы. */
 export function expression(
   node: SyntaxNode,
@@ -76,7 +91,9 @@ export function expression(
   if (depth > limits.depth) {
     throw new CSharpLimitError(limitMessages.depth, node.startPosition.row + 1);
   }
-  if (literals.has(node.type)) return joinText(node.text);
+  if (literals.has(node.type) || arrayExpression(node)) return joinText(node.text);
+  if (node.type === "invocation_expression" && bindings.helpers?.has(field(node, "function").text))
+    return joinText(node.text);
   switch (node.type) {
     case "string_literal":
       if (operands(node).some((child) => child.type === "string_literal_encoding"))
@@ -96,13 +113,7 @@ export function expression(
       return text && joinText("(", text, ")");
     }
     case "prefix_unary_expression": {
-      const operator = node.children[0]?.type;
-      const [operand] = operands(node);
-      if (!operand || !operator || !["+", "-", "!", "~"].includes(operator)) return undefined;
-      const text = expression(operand, bindings, depth + 1);
-      // Пробел сохраняет два унарных знака, например `- -n`, отдельно от `--n`.
-      const separator = operand.type === "prefix_unary_expression" ? " " : "";
-      return text && joinText(operator, separator, text);
+      return unary(node, bindings, depth);
     }
     default:
       return mathInSource(node, bindings, depth);
@@ -158,16 +169,31 @@ export function readLine(node: SyntaxNode): boolean {
 
 export function inputExpression(node: SyntaxNode): boolean {
   if (readLine(node)) return true;
-  const args = callArguments(node, "int", "Parse");
+  const args =
+    callArguments(node, "int", "Parse") ??
+    callArguments(node, "double", "Parse") ??
+    callArguments(node, "float", "Parse") ??
+    callArguments(node, "long", "Parse");
   const [value] = args ?? [];
   return args?.length === 1 && value !== undefined && readLine(value);
 }
 
 export function outputText(node: SyntaxNode, bindings: CSharpMathBindings): Text | undefined {
-  const args = callArguments(node, "Console", "WriteLine");
+  const args =
+    callArguments(node, "Console", "WriteLine") ?? callArguments(node, "Console", "Write");
   if (args?.length === 0) return joinText("Вывод");
   const [value] = args ?? [];
   if (args?.length !== 1 || !value) return undefined;
   const label = expression(value, bindings);
   return label && joinText("Вывод: ", label);
+}
+
+function unary(node: SyntaxNode, bindings: CSharpMathBindings, depth: number): Text | undefined {
+  const operator = node.children[0]?.type;
+  const [operand] = operands(node);
+  if (!operand || !operator || !["+", "-", "!", "~"].includes(operator)) return undefined;
+  const text = expression(operand, bindings, depth + 1);
+  // Пробел сохраняет два унарных знака, например `- -n`, отдельно от `--n`.
+  const separator = operand.type === "prefix_unary_expression" ? " " : "";
+  return text && joinText(operator, separator, text);
 }

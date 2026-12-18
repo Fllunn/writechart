@@ -157,7 +157,7 @@ using namespace std;
 class Example {};
 int main() {
   x = 1;
-  switch (x) { case 1: break; }
+  switch (x) { case 1: x++; case 2: break; }
   for (;;) break;
   cout << x;
 }`),
@@ -191,7 +191,7 @@ int main() {
     ok: true,
     program: {
       body: [
-        { kind: "unsupported", keyword: "do" },
+        { kind: "repeat" },
         { kind: "unsupported", keyword: "try" },
         { kind: "unsupported", keyword: "goto" },
         { kind: "output" },
@@ -200,7 +200,6 @@ int main() {
     warnings: [
       { message: "Строка 1: #define пока не поддерживается" },
       { message: "Строка 2: template пока не поддерживается" },
-      { message: "Строка 4: do пока не поддерживается" },
       { message: "Строка 5: try пока не поддерживается" },
       { message: "Строка 6: goto пока не поддерживается" },
     ],

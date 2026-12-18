@@ -176,7 +176,9 @@ function declare(node: SyntaxNode, scope: Scope, shadowed: Set<StandardType>): v
     shadowed.add(type);
 }
 
-export type CSharpMathBindings = ReadonlyMap<string, readonly MathSignature[]>;
+export interface CSharpMathBindings extends ReadonlyMap<string, readonly MathSignature[]> {
+  readonly helpers?: ReadonlySet<string>;
+}
 
 export function collectCSharpMath(root: SyntaxNode): CSharpMathBindings {
   const calls: { node: SyntaxNode; scope: Scope }[] = [];
