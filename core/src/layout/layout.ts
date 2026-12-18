@@ -67,11 +67,18 @@ function drawBoxes(options: LayoutOptions, boxes: readonly Box[]): Drawing {
   const { margin, arrowRule, style, rules, strokeWidth, labelScale } = options;
   const moved = emptyBox();
   let top = margin;
-  let width = 0;
+  // Общая ось для всех подпрограмм. Одиночный чертёж сохраняет компактные поля.
+  let left = 0;
+  let right = 0;
   for (const box of boxes) {
-    place(moved, box, margin - box.minX, top + box.overhangTop);
+    left = Math.max(left, -box.minX);
+    right = Math.max(right, box.maxX);
+  }
+  const axis = margin + (boxes.length > 1 ? Math.max(left, right) : left);
+  const width = boxes.length > 1 ? 2 * axis : axis + right + margin;
+  for (const box of boxes) {
+    place(moved, box, axis, top + box.overhangTop);
     top += box.overhangTop + box.height + 2 * margin;
-    width = Math.max(width, box.maxX - box.minX + 2 * margin);
   }
   return {
     width,

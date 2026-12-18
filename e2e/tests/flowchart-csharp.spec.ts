@@ -37,11 +37,19 @@ test("C# строит схему, выделяет ошибку, скачива�
   await expect(chart.getByText("Ввод n", { exact: true })).toBeVisible();
   await expect(chart.getByText("draft = 19", { exact: true })).toBeHidden();
   const comments = await settingSwitch(page, "Показывать комментарии");
-  await expect(comments).toHaveAttribute("aria-disabled", "true");
-  await expect(page.getByRole("dialog", { name: "Настройки" })).toContainText("Недоступно для C#");
+  await expect(comments).not.toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByRole("dialog", { name: "Настройки" })).toContainText("Включая экспорт");
   await closeSettings(page);
   await page.getByRole("button", { name: "Примеры" }).click();
-  await expect(page.getByRole("menuitem")).toHaveText(["Пример", "Очистить редактор"]);
+  await expect(page.getByRole("menuitem")).toHaveText([
+    "Сумма чётных чисел",
+    "Сложение двух чисел",
+    "Большее из двух чисел",
+    "Счёт от 1 до 10",
+    "Площадь квадрата",
+    "Демонстрация перехода в блок-схеме",
+    "Очистить редактор",
+  ]);
   await page.keyboard.press("Escape");
 
   await setSetting(page, "Разбивать на листы", false);
@@ -59,7 +67,7 @@ test("C# строит схему, выделяет ошибку, скачива�
   await expect(line).not.toHaveClass(/cm-error-line-number/);
   await expect(staleBanner(page)).toBeHidden();
   const download = await downloadExport(page, "SVG");
-  expect(download.suggestedFilename()).toBe("Блок-схема.svg");
+  expect(download.suggestedFilename()).toBe("Сумма чётных чисел.svg");
   const svg = await readFile(await download.path(), "utf8");
   expect(svg).toContain("<svg");
   expect(svg).toContain("n += 3");

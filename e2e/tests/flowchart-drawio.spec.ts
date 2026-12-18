@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { downloadExport, exportButton, setSetting, staleBanner } from "./support/page";
 
-const drawioName = "Блок-схема.drawio";
+const drawioName = "Сумма чётных чисел.drawio";
 
 async function downloadDrawio(page: Page) {
   const download = await downloadExport(page, "draw.io");

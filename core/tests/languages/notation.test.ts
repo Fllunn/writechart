@@ -12,6 +12,7 @@ async function firstText(code: string): Promise<Text> {
   if (!step) throw new Error("нет шагов");
   if (step.kind === "if" || step.kind === "while") return step.condition;
   if (step.kind === "unsupported") throw new Error(step.firstLine);
+  if (step.kind === "case") throw new Error("ожидался один блок");
   return step.text;
 }
 

@@ -50,7 +50,7 @@ test("клавиатура выделяет многострочный блок 
 
   // Блок виден, поэтому его лист — текущий: «Экспорт» скачивает этот лист.
   const download = await downloadExport(page, "SVG");
-  expect(download.suggestedFilename()).toMatch(/^Блок-схема-лист-\d+\.svg$/);
+  expect(download.suggestedFilename()).toMatch(/^Сумма чётных чисел-лист-\d+\.svg$/);
   const svg = await readFile(await download.path(), "utf8");
   expect(svg).toContain("total");
   expect(svg).not.toContain("data-source-selected");

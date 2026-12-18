@@ -99,7 +99,7 @@ export function whileBox(context: LayoutContext, loop: WhileStep, symbol: Box, b
   return result;
 }
 
-export function repeatBox(context: LayoutContext, symbol: Box, body: Box): Box {
+export function repeatBox(context: LayoutContext, symbol: Box, body: Box, loopLine: number): Box {
   const { options } = context;
   const { gap, step } = options;
   const [decision] = symbol.shapes;
@@ -112,13 +112,23 @@ export function repeatBox(context: LayoutContext, symbol: Box, body: Box): Box {
   result.lines.push(axisLine(0, gap, undefined, hasBody ? body.entry : decision.id));
   if (hasBody) {
     place(result, body, 0, gap);
-    result.lines.push(axisLine(bodyBottom, decisionTop, body.exit, decision.id));
+    if (body.fallsThrough)
+      result.lines.push(axisLine(bodyBottom, decisionTop, body.exit, decision.id));
   }
   place(result, symbol, 0, decisionTop);
   const half = decision.width / 2;
   const middle = decisionTop + decision.height / 2;
   const label = rightLabel(options, half, middle);
   const labelX = -label.x - labelWidth(options, "no");
+  const continues = takeJumps(result, loopLine, "continue");
+  routeJumps(
+    options,
+    result,
+    continues,
+    leftLane(options, result),
+    { x: 0, y: decisionTop },
+    decision.id,
+  );
   const backX = Math.min(leftLane(options, result), labelX - step);
   routeJumps(
     options,
@@ -132,6 +142,28 @@ export function repeatBox(context: LayoutContext, symbol: Box, body: Box): Box {
   result.height = decisionTop + decision.height;
   result.exit = decision.id;
   result.exitBranch = "yes";
+  const breaks = takeJumps(result, loopLine, "break");
+  if (breaks.length) {
+    const bottom = result.height;
+    result.height += 2 * gap;
+    result.lines.push(
+      line(
+        [
+          { x: 0, y: bottom },
+          { x: 0, y: result.height - gap },
+        ],
+        decision.id,
+        undefined,
+        "yes",
+      ),
+    );
+    result.exit = undefined;
+    delete result.exitBranch;
+    connectBreaks(options, result, breaks, bodyBottom, {
+      right: result.maxX + options.side,
+      left: result.minX - options.side,
+    });
+  }
   return result;
 }
 

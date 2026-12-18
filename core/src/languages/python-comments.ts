@@ -1,6 +1,6 @@
 // Комментарии `#` → комментарии шагов (design, решение 1). Привязка по строкам кода:
 // tree-sitter кладёт узел `comment` туда, где он оказался при разборе, а не к инструкции.
-import type { Program, Step, Subprogram } from "../structure.ts";
+import type { Program, Step, StepBase } from "../structure.ts";
 import { withRelatedLines } from "./related-lines.ts";
 import type { SyntaxNode } from "./syntax-node.ts";
 
@@ -103,7 +103,7 @@ export function commentsByLine(root: SyntaxNode): Map<number, StepComment> {
   return result;
 }
 
-function withComment<T extends Step | Subprogram>(item: T, byLine: Attached): T {
+function withComment<T extends StepBase>(item: T, byLine: Attached): T {
   const found = byLine.comments.get(item.line);
   if (!found) return item;
   // Комментарий у первого шага строки: `a = 1; b = 2  # c`.
@@ -121,6 +121,15 @@ function attachSteps<T extends Step>(steps: readonly T[], byLine: Attached): T[]
           ...step,
           then: attachSteps(step.then, byLine),
           else: attachSteps(step.else, byLine),
+        };
+      case "case":
+        return {
+          ...step,
+          arms: step.arms.map((arm) => ({
+            ...withComment(arm, byLine),
+            body: attachSteps(arm.body, byLine),
+          })),
+          otherwise: attachSteps(step.otherwise, byLine),
         };
       case "while":
         return { ...step, body: attachSteps(step.body, byLine) };

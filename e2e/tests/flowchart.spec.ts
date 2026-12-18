@@ -127,6 +127,7 @@ end.`);
     await expect(chart.getByText("Конец", { exact: true })).toHaveCount(3);
     await expect(page.getByRole("list", { name: "Ошибки" })).toBeHidden();
     await expect(page.getByRole("list", { name: "Предупреждения" })).toBeHidden();
+    await setSetting(page, "Показывать комментарии", false);
     await expectSetting(page, "Показывать комментарии", false);
     await expect(chart.getByText("Начальное значение Pascal")).toBeHidden();
     await setSetting(page, "Показывать комментарии", true);
@@ -207,6 +208,7 @@ end.`);
     const chart = page.getByRole("figure", { name: "Блок-схема" });
     await page.getByRole("textbox", { name: "Код программы" }).fill("x = 1  # начальное значение");
     await expect(chart.getByText("x = 1", { exact: true })).toBeVisible();
+    await setSetting(page, "Показывать комментарии", false);
     await expectSetting(page, "Показывать комментарии", false);
     await expect(chart.getByText("начальное значение")).toBeHidden();
 

@@ -29,7 +29,7 @@ import {
 } from "./conversion.ts";
 import { field, headerRange, rangeOf, type SyntaxNode } from "./syntax-node.ts";
 
-type PythonStep = Exclude<Step, CaseStep | RepeatStep>;
+type PythonStep = Exclude<Step, RepeatStep>;
 
 export type PythonResult = ConversionResult<PythonStep>;
 
@@ -247,6 +247,42 @@ function subprogram(node: SyntaxNode, depth: number, context: Context): void {
   context.subprograms.push({ line: lineOf(node), signature, body });
 }
 
+/** match с одним селектором, литералами и необязательной ветвью case _. */
+function matchStatement(node: SyntaxNode, depth: number, context: Context): CaseStep | undefined {
+  const subject = node.childForFieldName("subject");
+  if (!subject || node.children.some((child) => child.type === ",")) return undefined;
+  const clauses = field(node, "body").namedChildren.filter((child) => child.type === "case_clause");
+  const groups = [];
+  for (const clause of clauses) {
+    const pattern = clause.namedChildren.find((child) => child.type === "case_pattern");
+    const literal = pattern?.namedChildren[0];
+    if (!pattern || clause.childForFieldName("guard")) return undefined;
+    if (
+      pattern.text !== "_" &&
+      (!literal || !["integer", "float", "string", "true", "false", "none"].includes(literal.type))
+    )
+      return undefined;
+    groups.push({ clause, pattern, body: field(clause, "consequence") });
+  }
+  const cases = groups.filter((group) => group.pattern.text !== "_");
+  const fallback = groups.find((group) => group.pattern.text === "_");
+  if (!cases.length || (fallback && fallback !== groups.at(-1))) return undefined;
+  countBlocks(context, cases.length - 1);
+  const value = expression(subject, context.bindings);
+  return {
+    kind: "case",
+    line: lineOf(node),
+    sourceRange: headerRange(node, ":", subject),
+    arms: cases.map(({ clause, pattern, body }) => ({
+      line: lineOf(clause),
+      sourceRange: headerRange(clause, ":", pattern),
+      condition: joinText(value, " = ", pattern.text),
+      body: block(body, depth + 1, context),
+    })),
+    otherwise: fallback ? block(fallback.body, depth + 1, context) : [],
+  };
+}
+
 function statement(
   node: SyntaxNode,
   depth: number,
@@ -261,23 +297,13 @@ function statement(
   if (node.type === "if_statement") return ifStatement(node, depth, context);
   const transferKind = transferKinds.get(node.type);
   if (transferKind) {
-    const targetLine = context.transferTargets.get(locationKey(node));
-    if (targetLine === undefined) throw new Error("У перехода нет цели");
-    const value = node.namedChildren.find((child) => child.type !== "comment");
-    // break, continue и return без значения рисуются только линией.
-    if (value) countBlocks(context);
-    const transfer: TransferStep = {
-      kind: transferKind,
-      line: lineOf(node),
-      sourceRange: rangeOf(node),
-      targetLine,
-      text: value ? expression(value, context.bindings) : [],
-    };
-    return transfer;
+    return transferStep(node, transferKind, context);
   }
   countBlocks(context);
   if (definition.type === "function_definition") return unsupported(node, "async def", context);
   switch (node.type) {
+    case "match_statement":
+      return matchStatement(node, depth, context) ?? unsupported(node, "match", context);
     case "expression_statement":
       return { ...expressionStatement(node, context.bindings), sourceRange: rangeOf(node) };
     case "for_statement":
@@ -486,4 +512,24 @@ export function convertPython(root: SyntaxNode, options: ConvertOptions = {}): P
     if (error instanceof LimitError) return { ok: false, errors: [{ message: error.message }] };
     throw error;
   }
+}
+
+function transferStep(
+  node: SyntaxNode,
+  transferKind: TransferStep["kind"],
+  context: Context,
+): TransferStep {
+  const targetLine = context.transferTargets.get(locationKey(node));
+  if (targetLine === undefined) throw new Error("У перехода нет цели");
+  const value = node.namedChildren.find((child) => child.type !== "comment");
+  // break, continue и return без значения рисуются только линией.
+  if (value) countBlocks(context);
+  const transfer: TransferStep = {
+    kind: transferKind,
+    line: lineOf(node),
+    sourceRange: rangeOf(node),
+    targetLine,
+    text: value ? expression(value, context.bindings) : [],
+  };
+  return transfer;
 }

@@ -1,4 +1,4 @@
-import type { Step, Subprogram } from "../structure.ts";
+import type { StepBase } from "../structure.ts";
 import { commentNodes } from "./conversion.ts";
 import { withRelatedLines } from "./related-lines.ts";
 import type { SyntaxNode } from "./syntax-node.ts";
@@ -6,7 +6,7 @@ import type { SyntaxNode } from "./syntax-node.ts";
 type Position = SyntaxNode["startPosition"];
 
 export interface CommentTarget {
-  readonly item: Step | Subprogram;
+  readonly item: StepBase;
   readonly start: Position;
   readonly end: Position;
 }
@@ -20,7 +20,7 @@ const headerEnds = new Map([
   ["case", "kOf"],
 ]);
 
-export function commentTargets(node: SyntaxNode, item: Step | Subprogram): CommentTarget[] {
+export function commentTargets(node: SyntaxNode, item: StepBase): CommentTarget[] {
   const endType = headerEnds.get(node.type);
   const header = node.namedChildren.find(({ type }) => type === endType);
   if (!header) return [{ item, start: node.startPosition, end: node.endPosition }];
@@ -79,7 +79,7 @@ interface Annotation {
 }
 
 /** Строки комментария — связанные строки цели; текст — только при `text`. */
-function annotate(item: Step | Subprogram, annotation: Annotation, text: boolean): void {
+function annotate(item: StepBase, annotation: Annotation, text: boolean): void {
   const { relatedLines } = withRelatedLines(item, annotation.lines);
   Object.assign(item, {
     ...(text ? { comment: annotation.text } : {}),
@@ -128,7 +128,7 @@ export function attachPascalComments(
     .filter(({ item }) => "signature" in item)
     .sort((a, b) => compare(a.start, b.start));
   let headerIndex = 0;
-  const annotations = new Map<Step | Subprogram, Annotation>();
+  const annotations = new Map<StepBase, Annotation>();
   for (const node of comments) {
     const position = node.startPosition;
     const { row, column } = position;

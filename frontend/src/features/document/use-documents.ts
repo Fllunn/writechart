@@ -28,9 +28,12 @@ function reduce(documents: Documents, action: Action): Documents {
   return { ...documents, [action.language]: next };
 }
 
-export function useDocuments(initial: Readonly<Record<DocumentLanguage, string>>) {
+export function useDocuments(
+  initial: Readonly<Record<DocumentLanguage, string>>,
+  initialTitle = defaultTitle,
+) {
   const [documents, dispatch] = useReducer(reduce, initial, (texts) => {
-    const open = (base: string): CodeDocument => ({ title: defaultTitle, base });
+    const open = (base: string): CodeDocument => ({ title: initialTitle, base });
     return {
       python: open(texts.python),
       pascal: open(texts.pascal),

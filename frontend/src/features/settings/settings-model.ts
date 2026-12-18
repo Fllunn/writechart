@@ -38,7 +38,7 @@ export const splitRatioRange = { min: 10, max: 90 } as const;
 export const defaultSplitRatio = 39;
 
 export const defaultSettings: Settings = {
-  comments: false,
+  comments: true,
   splitSheets: true,
   appearance: {
     preset: "gost",

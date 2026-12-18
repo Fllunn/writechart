@@ -151,10 +151,12 @@ test("название шаблона — в меню «Экспорт»; Ctrl+Z
   render(<HomePage />);
   replyReady();
   replyResult();
-  await chooseExample("Цикл");
+  await chooseExample("Большее из двух чисел");
   replyResult();
   fireEvent.click(screen.getByRole("button", { name: "Экспорт" }));
-  expect(await screen.findByRole("menuitem", { name: /«Цикл»/u })).toBeInTheDocument();
+  expect(
+    await screen.findByRole("menuitem", { name: /«Большее из двух чисел»/u }),
+  ).toBeInTheDocument();
   fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
   act(() => {
     editorView().dispatch({ changes: { from: 0, insert: "#" }, userEvent: "input.type" });

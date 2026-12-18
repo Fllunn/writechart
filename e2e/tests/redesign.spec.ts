@@ -51,20 +51,20 @@ test("переименование задаёт имена SVG, PNG, draw.io и 
 
 test("название шаблона и вопрос о замене изменённого кода", async ({ page }) => {
   const code = codeOf(page);
-  await chooseExample(page, "Цикл");
-  await expect.poll(() => codeText(code)).toContain("total = 0");
+  await chooseExample(page, "Большее из двух чисел");
+  await expect.poll(() => codeText(code)).toContain("if a > b");
   await exportButton(page).click();
-  await expect(page.getByRole("menuitem", { name: /«Цикл»/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /«Большее из двух чисел»/ })).toBeVisible();
   await page.keyboard.press("Escape");
 
   await code.fill("x = 5");
-  await chooseExample(page, "Ветвление");
+  await chooseExample(page, "Сложение двух чисел");
   const dialog = page.getByRole("alertdialog", { name: "Заменить текущий код?" });
   await dialog.getByRole("button", { name: "Отмена" }).click();
   await expect.poll(() => codeText(code)).toBe("x = 5");
-  await chooseExample(page, "Ветвление", "Заменить");
-  await expect.poll(() => codeText(code)).toContain("Положительное число");
-  expect((await downloadExport(page, "SVG")).suggestedFilename()).toBe("Ветвление.svg");
+  await chooseExample(page, "Сложение двух чисел", "Заменить");
+  await expect.poll(() => codeText(code)).toContain("s = a + b");
+  expect((await downloadExport(page, "SVG")).suggestedFilename()).toBe("Сложение двух чисел.svg");
 });
 
 test("счётчик листов: меню переходит к листу без смены масштаба, прокрутка меняет счётчик", async ({

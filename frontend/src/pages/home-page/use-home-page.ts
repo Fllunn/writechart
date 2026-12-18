@@ -7,7 +7,7 @@ import { useSettings } from "@/features/settings/use-settings";
 import { useNotice } from "@/features/workspace/use-notice";
 import { useWorkspace } from "@/features/workspace/use-workspace";
 import { phoneQuery, useMediaQuery } from "@/lib/use-media-query";
-import { sampleDocuments } from "@writechart/core/sample-code";
+import { sampleDocuments, openingTitle } from "@writechart/core/sample-code";
 import { useCodeDocuments } from "./use-code-documents";
 import { usePageFlowchart } from "./use-page-flowchart";
 import { usePageSelection } from "./use-page-selection";
@@ -39,7 +39,7 @@ export function useHomePage() {
   const settings = useSettings();
   const code = useCodeDocuments();
   const { language, editorRef } = code;
-  const documents = useDocuments(sampleDocuments);
+  const documents = useDocuments(sampleDocuments, openingTitle);
   const workspace = useWorkspace();
   const notice = useNotice();
   const phone = useMediaQuery(phoneQuery);

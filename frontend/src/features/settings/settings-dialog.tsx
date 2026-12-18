@@ -19,13 +19,11 @@ interface SettingsDialogProps {
   readonly settings: Settings;
   readonly onChange: (patch: Partial<Settings>) => void;
   readonly onReset: () => void;
-  /** Комментарии недоступны (C#). */
-  readonly commentsUnavailable: boolean;
 }
 
 const sectionTitle = "mb-1.5 text-[15px] font-semibold";
 
-function FlowchartSection({ settings, onChange, commentsUnavailable }: SettingsDialogProps) {
+function FlowchartSection({ settings, onChange }: SettingsDialogProps) {
   return (
     <section aria-labelledby="flowchart-settings-title">
       <h3 id="flowchart-settings-title" className={sectionTitle}>
@@ -33,9 +31,8 @@ function FlowchartSection({ settings, onChange, commentsUnavailable }: SettingsD
       </h3>
       <Toggle
         title="Показывать комментарии"
-        hint={commentsUnavailable ? "Недоступно для C#" : "Включая экспорт"}
-        checked={settings.comments && !commentsUnavailable}
-        disabled={commentsUnavailable}
+        hint="Включая экспорт"
+        checked={settings.comments}
         onChange={(comments) => onChange({ comments })}
       />
       <Toggle
