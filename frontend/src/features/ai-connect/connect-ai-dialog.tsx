@@ -1,4 +1,4 @@
-// «Подключить ИИ»: адрес MCP-сервера сайта и шаги для Claude, ChatGPT и Cursor.
+// «Подключить AI»: промпт, по которому агент сам подключит MCP-сервер сайта, и шаги для людей.
 import { Bot, Check, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -10,8 +10,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Separator } from "@/components/ui/separator";
-import { mcpUrl } from "./mcp-url";
+import { manualSteps } from "./manual-steps";
+import { agentPrompt, mcpUrl } from "./mcp-url";
 
 const copiedMs = 1400;
 
@@ -27,18 +27,25 @@ function useCopy(text: string, onNotice: ConnectAiDialogProps["onNotice"]) {
       await navigator.clipboard.writeText(text);
       setCopied(true);
     } catch {
-      onNotice("Браузер не разрешил копирование. Выделите адрес и нажмите Ctrl+C.");
+      onNotice("Браузер не разрешил копирование. Выделите текст и нажмите Ctrl+C.");
     }
   }
   return { copied, copy };
 }
 
-function Step({ title, children }: { readonly title: string; readonly children: string }) {
+function ManualSteps({ url }: { readonly url: string }) {
   return (
-    <section aria-label={title}>
-      <h4 className="mb-0.5 text-[15px] font-semibold">{title}</h4>
-      <p className="text-muted-foreground">{children}</p>
-    </section>
+    <details>
+      <summary className="cursor-pointer text-[15px] font-semibold">Подключить вручную</summary>
+      <div className="mt-2 flex flex-col gap-2">
+        {manualSteps(url).map(({ service, text }) => (
+          <section key={service} aria-label={service}>
+            <h4 className="mb-0.5 font-semibold">{service}</h4>
+            <p className="text-muted-foreground break-words">{text}</p>
+          </section>
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -49,51 +56,38 @@ export interface ConnectAiDialogProps {
 
 export function ConnectAiDialog({ onNotice }: ConnectAiDialogProps) {
   const url = mcpUrl();
-  const { copied, copy } = useCopy(url, onNotice);
+  const prompt = agentPrompt(url);
+  const { copied, copy } = useCopy(prompt, onNotice);
   return (
     <Dialog>
       <DialogTrigger
         render={
-          <Button size="lg" variant="ghost" aria-label="Подключить ИИ" className="h-9.5 px-3" />
+          <Button size="lg" variant="ghost" aria-label="Подключить AI" className="h-9.5 px-3" />
         }
       >
         <Bot data-icon="inline-start" />
-        <span className="max-[1000px]:hidden">Подключить ИИ</span>
+        <span className="max-[1000px]:hidden">Подключить AI</span>
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-34px)] w-[min(480px,calc(100vw-28px))] gap-4.5 overflow-auto rounded-[18px] p-6 shadow-dialog sm:max-w-none">
         <DialogHeader>
-          <DialogTitle className="text-[21px] font-semibold">Подключить ИИ</DialogTitle>
+          <DialogTitle className="text-[21px] font-semibold">Подключить AI</DialogTitle>
           <DialogDescription>
-            Добавьте Writechart в ИИ-агента как MCP-сервер: агент сам построит блок-схему по коду.
+            Добавьте Writechart в AI-агента как MCP-сервер: агент сам построит блок-схему по коду.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex items-center gap-2">
-          <code
-            aria-label="Адрес MCP-сервера"
-            className="min-w-0 flex-1 truncate rounded-[8px] border bg-[#f7f8fb] px-3 py-2 text-[13px]"
-          >
-            {url}
-          </code>
-          <Button variant="outline" onClick={() => void copy()}>
-            {copied ? <Check data-icon="inline-start" /> : <Copy data-icon="inline-start" />}
-            {copied ? "Скопировано" : "Копировать"}
-          </Button>
-        </div>
-        <Step title="Claude">
-          {`claude.ai и Claude Desktop: «Настройки» → «Коннекторы» → «Добавить свой коннектор», вставьте адрес. Claude Code: claude mcp add --transport http writechart ${url}`}
-        </Step>
-        <Step title="ChatGPT">
-          «Настройки» → «Приложения» → включите режим разработчика → «Создать приложение», вставьте
-          адрес, без авторизации.
-        </Step>
-        <Step title="Cursor">
-          {`«Settings» → «MCP» → «Add new MCP server» или в ~/.cursor/mcp.json: {"mcpServers": {"writechart": {"url": "${url}"}}}`}
-        </Step>
-        <Separator />
-        <p className="text-muted-foreground">
-          Через MCP код обрабатывается на сервере и не сохраняется. На сайте код обрабатывается в
-          браузере.
-        </p>
+        <section aria-label="Промпт для агента" className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <h4 className="text-[15px] font-semibold">Промпт для агента</h4>
+            <Button variant="outline" onClick={() => void copy()}>
+              {copied ? <Check data-icon="inline-start" /> : <Copy data-icon="inline-start" />}
+              {copied ? "Скопировано" : "Копировать"}
+            </Button>
+          </div>
+          <pre className="rounded-[8px] border bg-[#f7f8fb] px-3 py-2 text-[13px] whitespace-pre-wrap">
+            {prompt}
+          </pre>
+        </section>
+        <ManualSteps url={url} />
       </DialogContent>
     </Dialog>
   );

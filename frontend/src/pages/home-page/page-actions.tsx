@@ -7,7 +7,7 @@ import { HelpDialog } from "@/features/workspace/help-dialog";
 import { helpSections } from "./help-sections";
 import type { HomePageModel } from "./use-home-page";
 
-/** Кнопки шапки: «Подключить ИИ», «Справка», «Настройки», «Экспорт». */
+/** Кнопки шапки: «Подключить AI», «Справка», «Настройки», «Экспорт». */
 export function PageActions({ page }: { readonly page: HomePageModel }) {
   const { settings, flowchart, notice, tour } = page;
   const actions =

@@ -2,3 +2,12 @@
 export function mcpUrl(origin: string = window.location.origin): string {
   return `${origin}/mcp`;
 }
+
+/** Промпт, по которому агент сам подключает MCP-сервер; один для всех агентов. */
+export function agentPrompt(url: string): string {
+  return [
+    `Подключи к себе MCP-сервер Writechart: адрес ${url}, транспорт Streamable HTTP, без авторизации. Сделай это так, как принято в твоей среде (команда или файл настроек MCP).`,
+    "Если подключить сам не можешь, объясни мне по шагам, как добавить его вручную.",
+    "Если инструменты writechart не появились сразу, скажи мне, что нужно перезапустить сессию.",
+  ].join("\n");
+}

@@ -21,7 +21,7 @@ TypeScript разделён, как в шаблоне Vite: `tsconfig.app.json` 
 ## Фичи страницы
 
 - `features/workspace/` — каркас без знания о схеме и коде: шапка (`topbar.tsx`), `workspace-layout.tsx` (слоты шапки, кода и схемы; на широком экране — рядом с разделителем `split-divider.tsx`, до 760 px — вкладки shadcn `Tabs` с обеими областями в DOM, скрытая — `hidden` и `inert`), развёртывание схемы и Escape только внутри её области в DOM (меню и диалоги — в портале), `help-dialog.tsx` (разделы клавиш приходят пропсом), одно уведомление `notice.tsx` + `use-notice.ts` (4 с, пауза при наведении и фокусе).
-- `features/ai-connect/` — кнопка «Подключить ИИ» и диалог: адрес MCP-сервера `${origin}/mcp`, копирование, шаги для Claude, ChatGPT и Cursor.
+- `features/ai-connect/` — кнопка «Подключить AI» и диалог: общий промпт для агента (`agentPrompt`, адрес `${origin}/mcp`) с копированием и шаги «Подключить вручную» (`manualSteps`).
 - `features/examples/` — меню «Примеры» и вопрос «Заменить текущий код?»; примеры — из `@writechart/core/sample-code`.
 - `features/document/` — название схемы и `base` (текст последней загрузки) по языкам. Название меняют только загрузка примера, очистка и переименование, не история правок.
 - `src/components/app-menu.tsx` — меню, стрелка меню, кнопка-иконка и черта с оформлением страницы; `src/components/ui/` — компоненты shadcn (button, dropdown-menu, dialog, alert-dialog, tabs, switch, separator). Экспорт вариантов (`buttonVariants`, `tabsListVariants`) убран из файлов shadcn: файл компонента экспортирует только компоненты.
