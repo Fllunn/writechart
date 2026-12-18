@@ -60,7 +60,15 @@ test("переключение языка сохраняет оба чернов
   expect(comments()).not.toHaveAttribute("aria-disabled", "true");
   expect(comments()).toBeChecked();
   await closeSettings();
-  expect(labels(await exampleItems())).toEqual(["Пример", "Очистить редактор"]);
+  expect(labels(await exampleItems())).toEqual([
+    "Сумма чётных чисел",
+    "Сложение двух чисел",
+    "Большее из двух чисел",
+    "Счёт от 1 до 10",
+    "Площадь квадрата",
+    "Демонстрация перехода в блок-схеме",
+    "Очистить редактор",
+  ]);
   fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
   expect(screen.queryByText("схема Python")).toBeNull();
   act(() =>
@@ -116,14 +124,15 @@ test("C++ строится в своём воркере со своим черн
 });
 
 describe("примеры", () => {
-  test("в Python — пример и четыре шаблона, страница открывается со стартовым примером", async () => {
+  test("в Python шесть примеров, при открытии выбран первый", async () => {
     render(<HomePage />);
     expect(labels(await exampleItems())).toEqual([
-      "Пример",
-      "Ветвление",
-      "Цикл",
-      "Поиск максимума",
-      "Сортировка",
+      "Сумма чётных чисел",
+      "Сложение двух чисел",
+      "Большее из двух чисел",
+      "Счёт от 1 до 10",
+      "Площадь квадрата",
+      "Демонстрация перехода в блок-схеме",
       "Очистить редактор",
     ]);
     expect(editorText()).toBe(sampleCode);
@@ -188,22 +197,22 @@ describe("настройка «Показывать комментарии»", (
     expect(lastWorker().requests.at(-1)?.comments).toBe(false);
   });
 
-  test("при первом открытии выключена, схема строится без комментариев", () => {
+  test("при первом открытии включена, схема строится с комментариями", () => {
     render(<HomePage />);
     replyReady();
-    expect(comments()).not.toBeChecked();
-    expect(lastWorker().requests.at(-1)?.comments).toBe(false);
+    expect(comments()).toBeChecked();
+    expect(lastWorker().requests.at(-1)?.comments).toBe(true);
   });
 
-  test("включение перестраивает схему с комментариями и запоминается", () => {
+  test("выключение перестраивает схему без комментариев и запоминается", () => {
     render(<HomePage />);
     replyReady();
     replyResult();
     fireEvent.click(comments());
-    expect(comments()).toBeChecked();
-    expect(lastWorker().requests.at(-1)?.comments).toBe(true);
+    expect(comments()).not.toBeChecked();
+    expect(lastWorker().requests.at(-1)?.comments).toBe(false);
     expect(JSON.parse(localStorage.getItem(settingsStorageKey) ?? "{}").settings.comments).toBe(
-      true,
+      false,
     );
   });
 
@@ -215,15 +224,15 @@ describe("настройка «Показывать комментарии»", (
     expect(lastWorker().requests.at(-1)?.comments).toBe(true);
   });
 
-  test("хранилище недоступно: страница открывается, настройка выключена и переключается", () => {
+  test("хранилище недоступно: страница открывается, настройка включена и переключается", () => {
     breakStorage();
     render(<HomePage />);
     replyReady();
     replyResult();
-    expect(comments()).not.toBeChecked();
-    fireEvent.click(comments());
     expect(comments()).toBeChecked();
-    expect(lastWorker().requests.at(-1)?.comments).toBe(true);
+    fireEvent.click(comments());
+    expect(comments()).not.toBeChecked();
+    expect(lastWorker().requests.at(-1)?.comments).toBe(false);
   });
 });
 

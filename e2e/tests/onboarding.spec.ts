@@ -158,7 +158,7 @@ test("интерактивное прохождение с выбором язы
   await next(page);
   await page.getByRole("menuitem", { name: /Pascal/ }).click();
   await stepAt(page, 3);
-  await page.getByRole("menuitem", { name: "Пример", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Сумма чётных чисел", exact: true }).click();
   await stepAt(page, 4);
   await waitForChart(page);
   await next(page);
@@ -265,7 +265,7 @@ test("диалог замены примера имеет приоритет н�
   await begin(page);
   await codeOf(page).fill("x = 42");
   await go(page, 2);
-  const example = page.getByRole("menuitem", { name: "Пример", exact: true });
+  const example = page.getByRole("menuitem", { name: "Сумма чётных чисел", exact: true });
   await example.click();
   await button(page, "Отмена").click();
   await stepAt(page, 3);

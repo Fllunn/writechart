@@ -1,4 +1,4 @@
-import type { Step } from "../structure.ts";
+import type { StepBase } from "../structure.ts";
 import { commentNodes } from "./conversion.ts";
 import { withRelatedLines } from "./related-lines.ts";
 import type { SyntaxNode } from "./syntax-node.ts";
@@ -18,9 +18,23 @@ export interface CppComment {
 }
 
 /** Шаг с комментарием: строки связаны всегда, текст — только при `text` (параметр `comments`). */
-export function withCppComment(step: Step, found: CppComment | undefined, text: boolean): Step {
+export function withCppComment<T extends StepBase>(
+  step: T,
+  found: CppComment | undefined,
+  text: boolean,
+): T {
   const commented = found && text ? { ...step, comment: found.text } : step;
   return withRelatedLines(commented, found?.lines ?? []);
+}
+
+export function takeComment(
+  comments: Map<number, CppComment>,
+  line: number,
+  visible: boolean,
+): StepBase {
+  const found = comments.get(line);
+  comments.delete(line);
+  return withCppComment({ line }, found, visible);
 }
 
 const merge = (left: CppComment | undefined, right: CppComment): CppComment => ({

@@ -1,3 +1,5 @@
+import { forHeader } from "./cpp-for.ts";
+import { switchStep } from "./switch.ts";
 import { checkCodeLength, limitMessages, limits } from "../limits.ts";
 import type { Diagnostic, Step } from "../structure.ts";
 import { joinText } from "../text.ts";
@@ -10,7 +12,7 @@ import {
   type ConversionResult,
 } from "./conversion.ts";
 import { collectCppComments, withCppComment, type CppComment } from "./cpp-comments.ts";
-import { cppLabel, expressionStep, sourceText, withoutSemicolon } from "./cpp-expressions.ts";
+import { cppLabel, expressionStep } from "./cpp-expressions.ts";
 import { cppMathFormatter, type CppMath } from "./cpp-math.ts";
 import { collectCppMath } from "./cpp-math-bindings.ts";
 import { elseLines, withRelatedLines } from "./related-lines.ts";
@@ -85,41 +87,6 @@ function conditionOf(node: SyntaxNode): SyntaxNode | null {
   return value?.type === "declaration" ? null : value;
 }
 
-function forHeader(node: SyntaxNode, math: CppMath) {
-  if (node.type === "for_range_loop") {
-    if (node.childForFieldName("initializer")) return undefined;
-    const colon = node.children.findIndex(({ type }) => type === ":");
-    const start = node.children.findIndex(({ type }) => type === "(");
-    const target = node.children
-      .slice(start + 1, colon)
-      .filter(({ type }) => type !== "comment")
-      .map(sourceText)
-      .join(" ");
-    const iterable = sourceText(field(node, "right"));
-    return {
-      target,
-      iterable,
-      text: joinText(target, " : ", cppLabel(field(node, "right"), math)),
-    };
-  }
-  const condition = node.childForFieldName("condition");
-  if (!condition || condition.type === "declaration") return undefined;
-  const initialNode = node.childForFieldName("initializer");
-  const initializer = withoutSemicolon(sourceText(initialNode));
-  const update = node.childForFieldName("update");
-  return {
-    target: initializer,
-    iterable: sourceText(condition),
-    text: joinText(
-      cppLabel(initialNode, math, true),
-      "; ",
-      cppLabel(condition, math),
-      update ? "; " : ";",
-      cppLabel(update, math),
-    ),
-  };
-}
-
 function branchOrLoop(node: SyntaxNode, scope: Scope, context: Conversion): Step | undefined {
   const line = lineOf(node);
   const nested = { ...scope, depth: scope.depth + 1 };
@@ -148,6 +115,25 @@ function branchOrLoop(node: SyntaxNode, scope: Scope, context: Conversion): Step
         line,
         sourceRange: rangeOf(node, field(node, "condition")),
         condition: cppLabel(condition, context.math),
+        body: statements(field(node, "body"), { ...nested, loopLine: line }, context),
+      };
+    }
+    case "switch_statement": {
+      const value = conditionOf(node);
+      if (!value) return undefined;
+      const selection = switchStep(node, value, context.comments, context.commentText, (parts) =>
+        parts.flatMap((part) => statements(part, nested, context)),
+      );
+      if (selection?.kind === "case") addBlocks(context, selection.arms.length - 1);
+      return selection;
+    }
+    case "do_statement": {
+      const condition = field(node, "condition");
+      return {
+        kind: "repeat",
+        line,
+        sourceRange: rangeOf(condition),
+        condition: joinText("¬", cppLabel(condition, context.math)),
         body: statements(field(node, "body"), { ...nested, loopLine: line }, context),
       };
     }

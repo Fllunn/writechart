@@ -4,20 +4,26 @@ import { expect, test, vi } from "vitest";
 import { examplesOf, openingExample } from "@/features/examples/catalog";
 import { ExamplesMenu } from "@/features/examples/examples-menu";
 
-test("состав по языку: Python — пример и шаблоны, остальные — их пример", () => {
+test("одинаковые названия и порядок примеров для всех языков", () => {
   expect(examplesOf("python").map(({ label }) => label)).toEqual([
-    "Пример",
-    "Ветвление",
-    "Цикл",
-    "Поиск максимума",
-    "Сортировка",
+    "Сумма чётных чисел",
+    "Сложение двух чисел",
+    "Большее из двух чисел",
+    "Счёт от 1 до 10",
+    "Площадь квадрата",
+    "Демонстрация перехода в блок-схеме",
   ]);
   for (const language of ["pascal", "cpp", "csharp"] as const) {
-    expect(examplesOf(language)).toEqual([openingExample(language)]);
+    expect(examplesOf(language).map((item) => item.label)).toEqual(
+      examplesOf("python").map((item) => item.label),
+    );
     expect(examplesOf(language)[0]?.code).toBe(sampleDocuments[language]);
   }
-  expect(openingExample("python").title).toBe("");
-  expect(examplesOf("python")[2]).toMatchObject({ title: "Цикл", code: starterTemplates[1].code });
+  expect(openingExample("python").title).toBe("Сумма чётных чисел");
+  expect(examplesOf("python")[2]).toMatchObject({
+    title: "Большее из двух чисел",
+    code: starterTemplates[1].code,
+  });
 });
 
 function setup(code: string, base: string = sampleDocuments.python) {
@@ -36,23 +42,23 @@ async function choose(name: string) {
 
 test("код не менялся — пример загружается без вопроса", async () => {
   const { onLoad } = setup(sampleDocuments.python);
-  await choose("Цикл");
+  await choose("Большее из двух чисел");
   expect(screen.queryByRole("alertdialog")).toBeNull();
-  expect(onLoad).toHaveBeenCalledWith(expect.objectContaining({ label: "Цикл" }));
+  expect(onLoad).toHaveBeenCalledWith(expect.objectContaining({ label: "Большее из двух чисел" }));
 });
 
 test("изменённый код: вопрос «Заменить текущий код?», «Заменить» загружает", async () => {
   const { onLoad } = setup("x = 1");
-  await choose("Ветвление");
+  await choose("Сложение двух чисел");
   const dialog = screen.getByRole("alertdialog", { name: "Заменить текущий код?" });
   expect(onLoad).not.toHaveBeenCalled();
   fireEvent.click(within(dialog).getByRole("button", { name: "Заменить" }));
-  expect(onLoad).toHaveBeenCalledWith(expect.objectContaining({ label: "Ветвление" }));
+  expect(onLoad).toHaveBeenCalledWith(expect.objectContaining({ label: "Сложение двух чисел" }));
 });
 
 test("отказ от замены ничего не меняет", async () => {
   const { onLoad } = setup("x = 1");
-  await choose("Цикл");
+  await choose("Большее из двух чисел");
   fireEvent.click(screen.getByRole("button", { name: "Отмена" }));
   expect(onLoad).not.toHaveBeenCalled();
 });
@@ -86,8 +92,8 @@ test("пустое поле: «Очистить редактор» недост�
 test("загруженный пример отмечен галочкой", async () => {
   setup(sampleDocuments.python);
   fireEvent.click(screen.getByRole("button", { name: "Примеры" }));
-  const item = await screen.findByRole("menuitem", { name: /^Пример/u });
+  const item = await screen.findByRole("menuitem", { name: /^Сумма чётных чисел/u });
   expect(item.querySelector(".lucide-check")).not.toBeNull();
-  const other = screen.getByRole("menuitem", { name: /^Цикл/u });
+  const other = screen.getByRole("menuitem", { name: /^Большее из двух чисел/u });
   expect(other.querySelector(".lucide-check")).toBeNull();
 });

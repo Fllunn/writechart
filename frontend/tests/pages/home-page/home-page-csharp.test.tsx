@@ -48,11 +48,19 @@ test("C# и Python сохраняют свои черновики и строя�
   expect(pythonWorker.terminated).toBe(true);
   expect(lastWorker().init?.language).toBe("csharp");
   expect(editorText()).toBe(csharpSampleCode);
-  expect(comments()).toHaveAttribute("aria-disabled", "true");
-  expect(comments()).toHaveAccessibleDescription("Недоступно для C#");
+  expect(comments()).not.toHaveAttribute("aria-disabled", "true");
+  expect(comments()).toHaveAccessibleDescription("Включая экспорт");
   await closeSettings();
   const items = await exampleItems();
-  expect(items.map((item) => item.textContent)).toEqual(["Пример", "Очистить редактор"]);
+  expect(items.map((item) => item.textContent)).toEqual([
+    "Сумма чётных чисел",
+    "Сложение двух чисел",
+    "Большее из двух чисел",
+    "Счёт от 1 до 10",
+    "Площадь квадрата",
+    "Демонстрация перехода в блок-схеме",
+    "Очистить редактор",
+  ]);
   fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
   expect(screen.queryByText("Схема Python")).not.toBeInTheDocument();
 
@@ -71,7 +79,7 @@ test("C# и Python сохраняют свои черновики и строя�
   expect(lastWorker().requests.at(-1)).toEqual({
     type: "build",
     code: csharpSampleCode,
-    comments: false,
+    comments: true,
     splitSheets: true,
   });
   replyResult();
@@ -85,7 +93,7 @@ test("C# и Python сохраняют свои черновики и строя�
   expect(comments()).not.toHaveAttribute("aria-disabled", "true");
   expect(comments()).toBeChecked();
   await closeSettings();
-  expect(await exampleItems()).toHaveLength(6);
+  expect(await exampleItems()).toHaveLength(7);
   expect(screen.queryByText("Схема C#")).not.toBeInTheDocument();
   fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
   await chooseLanguage("C#");

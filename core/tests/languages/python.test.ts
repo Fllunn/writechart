@@ -341,7 +341,7 @@ describe("неподдерживаемые конструкции", () => {
     ["class A:\n    pass", "class"],
     ["try:\n    x = 1\nexcept E:\n    x = 2", "try"],
     ["with open(f) as g:\n    x = 1", "with"],
-    ["match x:\n    case 1:\n        y = 1", "match"],
+    ["match x:\n    case 1 if flag:\n        y = 1", "match"],
     ["while a:\n    x = 1\nelse:\n    x = 2", "while … else"],
     ["async def f():\n    return 1", "async def"],
     ["async for item in items:\n    x = 1", "async for"],

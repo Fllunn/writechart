@@ -7,17 +7,12 @@ import { clearStorageAroundTests } from "../../support/memory-storage";
 
 clearStorageAroundTests();
 
-function Harness({ csharp = false }: { readonly csharp?: boolean }) {
+function Harness() {
   const { settings, update, reset } = useSettings();
   return (
     <>
       <output data-testid="settings">{JSON.stringify(settings)}</output>
-      <SettingsDialog
-        settings={settings}
-        onChange={update}
-        onReset={reset}
-        commentsUnavailable={csharp}
-      />
+      <SettingsDialog settings={settings} onChange={update} onReset={reset} />
     </>
   );
 }
@@ -40,7 +35,7 @@ test("разделы и кнопки диалога", () => {
 });
 
 test.each([
-  ["Показывать комментарии", "comments", true],
+  ["Показывать комментарии", "comments", false],
   ["Разбивать на листы", "splitSheets", false],
   ["Сетка", "grid", true],
   ["Переносить длинные строки", "wrapLines", false],
@@ -93,16 +88,16 @@ test("«Сбросить» возвращает умолчания", () => {
   expect(current()).toEqual(defaultSettings);
 });
 
-test("в C# комментарии недоступны с пояснением", () => {
+test("комментарии доступны и включаются при экспорте", () => {
   localStorage.setItem(
     "writechart:settings",
     JSON.stringify({ version: 1, settings: { ...defaultSettings, comments: true } }),
   );
-  render(<Harness csharp />);
+  render(<Harness />);
   const toggle = within(open()).getByRole("switch", { name: /Показывать комментарии/ });
-  expect(toggle).toHaveAttribute("aria-disabled", "true");
-  expect(toggle).not.toBeChecked();
-  expect(toggle).toHaveAccessibleDescription("Недоступно для C#");
+  expect(toggle).not.toHaveAttribute("aria-disabled", "true");
+  expect(toggle).toBeChecked();
+  expect(toggle).toHaveAccessibleDescription("Включая экспорт");
 });
 
 test("«Готово» закрывает диалог", async () => {

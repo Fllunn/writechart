@@ -56,11 +56,11 @@ describe("usePageFlowchart", () => {
     });
   });
 
-  test("набор ГОСТ не передаёт оформление, C# — без комментариев", () => {
+  test("набор ГОСТ не передаёт оформление, C# поддерживает комментарии", () => {
     const settings = { ...defaultSettings, comments: true };
     renderHook(() => usePageFlowchart("csharp", "int x = 1;", settings));
     replyReady();
-    expect(request()?.comments).toBe(false);
+    expect(request()?.comments).toBe(true);
     expect(request()).not.toHaveProperty("appearance");
   });
 

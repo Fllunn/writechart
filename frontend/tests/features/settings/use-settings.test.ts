@@ -55,7 +55,7 @@ test("переносит прежние ключи в новую запись и
 test("новая запись важнее прежних ключей", () => {
   localStorage.setItem(
     settingsStorageKey,
-    JSON.stringify({ version: 1, settings: defaultSettings }),
+    JSON.stringify({ version: 1, settings: { ...defaultSettings, comments: false } }),
   );
   localStorage.setItem(legacyCommentsKey, "true");
   expect(renderHook(useSettings).result.current.settings.comments).toBe(false);

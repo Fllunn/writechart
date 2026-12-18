@@ -9,8 +9,7 @@ export function usePageFlowchart(language: FlowchartLanguage, code: string, sett
   const { comments, splitSheets, appearance } = settings;
   const flowchart = useFlowchart(code, {
     language,
-    // Комментарии C# ядро не разбирает: настройка для него недоступна.
-    comments: language !== "csharp" && comments,
+    comments,
     splitSheets,
     appearance: appearance.preset === "custom" ? appearance.custom : undefined,
   });

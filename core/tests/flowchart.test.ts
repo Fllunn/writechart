@@ -34,7 +34,7 @@ function outlineFor(svg: string, label: string): string {
 const allowedElements = new Set(["svg", "g", "rect", "path", "polygon", "text", "tspan"]);
 
 test("каждый учебный шаблон строится без диагностики в обоих режимах разбиения", async () => {
-  expect(starterTemplates).toHaveLength(4);
+  expect(starterTemplates).toHaveLength(5);
   for (const { title, code } of starterTemplates) {
     const root = await parsePython(code);
     for (const splitSheets of [false, true]) {

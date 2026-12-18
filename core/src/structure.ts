@@ -3,7 +3,7 @@
 import type { SourceRange } from "./source-range.ts";
 import type { Text } from "./text.ts";
 
-interface StepBase {
+export interface StepBase {
   /** Строка кода, с 1. */
   readonly line: number;
   readonly sourceRange?: SourceRange;
@@ -62,9 +62,7 @@ export interface ForStep extends StepBase {
   readonly else: readonly Step[];
 }
 
-export interface CaseArm {
-  readonly line: number;
-  readonly sourceRange?: SourceRange;
+export interface CaseArm extends StepBase {
   readonly condition: Text;
   readonly body: readonly Step[];
 }

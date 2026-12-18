@@ -66,7 +66,8 @@ test("ввод, выбор языка, отмена и подтверждени�
   expect(screen.getByText("3/8")).toBeTruthy();
   button("Назад");
   fireEvent.click(await screen.findByRole("menuitem", { name: /Python/ }));
-  const load = async () => fireEvent.click(await screen.findByRole("menuitem", { name: "Пример" }));
+  const load = async () =>
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Сумма чётных чисел" }));
   await load();
   button("Отмена");
   expect(screen.getByText("3/8")).toBeTruthy();
@@ -114,7 +115,7 @@ test("ошибка после ожидания, отмена и повтор, з
   fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
   pressKey("y", { ctrlKey: true });
   expect(editorText()).toBe("if x\n");
-  await chooseExample("Пример");
+  await chooseExample("Сумма чётных чисел");
   expect(screen.getByRole("alertdialog")).toBeTruthy();
 });
 test("после завершения возвращаются пустой документ и правки других языков", async () => {

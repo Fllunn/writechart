@@ -39,7 +39,6 @@ export function PageActions({ page }: { readonly page: HomePageModel }) {
         settings={settings.settings}
         onChange={settings.update}
         onReset={settings.reset}
-        commentsUnavailable={page.code.language === "csharp"}
       />
       <ExportMenu
         guided={tour.active?.step === "export"}

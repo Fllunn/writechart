@@ -1,251 +1,171 @@
+import { mainBody, inspectDeclarations } from "./csharp-entry.ts";
 import { checkCodeLength, limitMessages, limits } from "../limits.ts";
 import type { Diagnostic, Step } from "../structure.ts";
 import { joinText } from "../text.ts";
-import {
-  CSharpLimitError,
-  expression,
-  inputExpression,
-  operands,
-  outputText,
-  readLine,
-  standardMathText,
-} from "./csharp-expressions.ts";
-import { collectCSharpMath, type CSharpMathBindings } from "./csharp-math-bindings.ts";
+import { CSharpLimitError, expression, operands } from "./csharp-expressions.ts";
+import { collectCSharpMath } from "./csharp-math-bindings.ts";
 import { lineDiagnostic as at, lineOf, type ConversionResult } from "./conversion.ts";
 import { syntaxErrors } from "./csharp-diagnostics.ts";
 import { elseLines, withRelatedLines } from "./related-lines.ts";
 import { field, headerRange, rangeOf, type SyntaxNode } from "./syntax-node.ts";
 
-function isNamedMain(node: SyntaxNode): boolean {
-  return node.type === "method_declaration" && field(node, "name").text === "Main";
-}
-
-const entryModifiers = new Set(["static", "public", "private", "protected", "internal"]);
-
-function mainBody(method: SyntaxNode): SyntaxNode | undefined {
-  const modifiers = operands(method).filter((child) => child.type === "modifier");
-  const body = method.childForFieldName("body");
-  if (
-    body?.type !== "block" ||
-    field(method, "returns").text !== "void" ||
-    operands(field(method, "parameters")).length !== 0 ||
-    method.childForFieldName("type_parameters") ||
-    !modifiers.some((modifier) => modifier.text === "static") ||
-    modifiers.some((modifier) => !entryModifiers.has(modifier.text))
-  )
-    return undefined;
-  return body;
-}
-
-function inspectDeclarations(root: SyntaxNode) {
-  const methods: SyntaxNode[] = [];
-  const warnings: Diagnostic[] = [];
-  const pending = operands(root).reverse();
-  for (let node = pending.pop(); node; node = pending.pop()) {
-    if (node.type === "namespace_declaration" || node.type === "class_declaration") {
-      const body = node.childForFieldName("body");
-      if (!body) continue;
-      const members = operands(body);
-      if (node.type === "class_declaration") methods.push(...members.filter(isNamedMain));
-      for (const member of members.toReversed()) pending.push(member);
-    } else if (
-      (node.type === "field_declaration" &&
-        node.namedChildren.some(
-          (child) =>
-            child.type === "variable_declaration" &&
-            operands(child).some(
-              (declarator) =>
-                declarator.type === "variable_declarator" &&
-                declarator.children.some((token) => token.type === "="),
-            ),
-        )) ||
-      (node.type === "constructor_declaration" &&
-        operands(node).some((child) => child.type === "modifier" && child.text === "static"))
-    ) {
-      warnings.push(at(lineOf(node), "инициализация класса пока не отображается на схеме"));
-    }
-  }
-  return { methods, warnings };
-}
+import { expressionStep, localSteps, unsupported, type Bindings } from "./csharp-statements.ts";
+import { collectCppComments, withCppComment, takeComment } from "./cpp-comments.ts";
+import { switchStep } from "./switch.ts";
 
 const skipped = new Set(["comment", "empty_statement"]);
-const compoundOperators = new Set([
-  "+=",
-  "-=",
-  "*=",
-  "/=",
-  "%=",
-  "&=",
-  "|=",
-  "^=",
-  "<<=",
-  ">>=",
-  ">>>=",
-]);
-const keywords: Readonly<Record<string, string>> = {
-  local_declaration_statement: "объявление",
-  expression_statement: "выражение",
-  preproc_if: "#if",
-};
+interface Context {
+  hasReturn: boolean;
+  warnings: Diagnostic[];
+  math: Bindings;
+  comments: ReturnType<typeof collectCppComments>;
+  visible: boolean;
+  blocks: number;
+}
+interface Scope {
+  depth: number;
+  loop?: number;
+  entry: number;
+}
+function count(context: Context, amount: number, node: SyntaxNode) {
+  context.blocks += amount;
+  if (context.blocks > limits.blocks)
+    throw new CSharpLimitError(limitMessages.blocks, lineOf(node));
+}
 
-function unsupported(node: SyntaxNode, warnings: Diagnostic[]): Step {
-  const line = lineOf(node);
-  const keyword = keywords[node.type] ?? node.children[0]?.text.trim() ?? node.type;
-  warnings.push(at(line, `${keyword} пока не поддерживается`));
+function statements(nodes: readonly SyntaxNode[], scope: Scope, context: Context): Step[] {
+  if (scope.depth > limits.depth)
+    throw new CSharpLimitError(limitMessages.depth, nodes[0] && lineOf(nodes[0]));
+  return nodes.flatMap((node) => {
+    if (skipped.has(node.type) || node.type === "local_function_statement") return [];
+    if (node.type === "block")
+      return statements(operands(node), { ...scope, depth: scope.depth + 1 }, context);
+    const line = lineOf(node);
+    const found = context.comments.get(line);
+    context.comments.delete(line);
+    const steps =
+      node.type === "local_declaration_statement"
+        ? localSteps(node, context.warnings, context.math)
+        : [statement(node, scope, context) ?? unsupported(node, context.warnings)];
+    count(context, steps.length, node);
+    return steps.map((step, index) =>
+      withCppComment(
+        { ...step, sourceRange: step.sourceRange ?? rangeOf(node) },
+        index === 0 ? found : undefined,
+        context.visible,
+      ),
+    );
+  });
+}
+
+function loopHeader(node: SyntaxNode) {
+  const close = node.children.findLastIndex((child) => child.type === ")");
+  const open = node.children.findIndex((child) => child.type === "(");
+  const header = node.children.slice(open + 1, close).filter((child) => child.type !== "comment");
+  const text = header
+    .map((child) => child.text)
+    .join(" ")
+    .replaceAll(" ;", ";");
   return {
-    kind: "unsupported",
-    line,
-    sourceRange: rangeOf(node),
-    keyword,
-    firstLine: node.text.split("\n", 1)[0]?.trim() ?? "",
+    target: node.childForFieldName("left")?.text ?? text.split("=")[0]?.trim() ?? "",
+    iterable: text,
+    text: joinText(text),
   };
 }
-
-function assignment(
-  node: SyntaxNode,
-  name: string,
-  operator: string,
-  value: SyntaxNode,
-  math: CSharpMathBindings,
-): Step | undefined {
+function statement(node: SyntaxNode, scope: Scope, context: Context): Step | undefined {
   const line = lineOf(node);
-  if (operator === "=" && inputExpression(value)) {
-    return { kind: "input", line, text: joinText("Ввод ", name) };
-  }
-  const label = expression(value, math);
-  // Составной оператор сохраняет в том числе неявное преобразование к типу переменной.
-  return label
-    ? { kind: "process", line, text: joinText(name, ` ${operator} `, label) }
-    : undefined;
-}
-
-function expressionStep(node: SyntaxNode, math: CSharpMathBindings): Step | undefined {
-  const [value] = operands(node);
-  if (!value) return undefined;
-  const line = lineOf(node);
-  if (value.type === "assignment_expression") {
-    const name = field(value, "left");
-    const operator = field(value, "operator").text;
-    if (name.type !== "identifier" || (operator !== "=" && !compoundOperators.has(operator))) {
-      return undefined;
-    }
-    return assignment(node, name.text, operator, field(value, "right"), math);
-  }
-  if (value.type === "prefix_unary_expression" || value.type === "postfix_unary_expression") {
-    const [name] = operands(value);
-    const operator = value.children.find((child) => child.type === "++" || child.type === "--");
-    if (name?.type === "identifier" && operator) {
-      return {
-        kind: "process",
-        line,
-        text: joinText(name.text, operator.type === "++" ? " += 1" : " -= 1"),
-      };
-    }
-  }
-  if (readLine(value)) return { kind: "input", line, text: joinText("Ввод") };
-  const text = outputText(value, math);
-  if (text) return { kind: "output", line, text };
-  const formatted = standardMathText(value, math);
-  return formatted ? { kind: "process", line, text: formatted } : undefined;
-}
-
-function localSteps(node: SyntaxNode, warnings: Diagnostic[], math: CSharpMathBindings): Step[] {
-  if (node.children.some((child) => child.type === "using" || child.type === "await")) {
-    return [unsupported(node, warnings)];
-  }
-  const declaration = operands(node).find((child) => child.type === "variable_declaration");
-  if (!declaration) return [unsupported(node, warnings)];
-  const steps: Step[] = [];
-  for (const declarator of operands(declaration)) {
-    if (declarator.type !== "variable_declarator") continue;
-    const name = declarator.childForFieldName("name");
-    const parts = operands(declarator);
-    if (name && parts.length === 1) continue;
-    const value = parts[1];
-    const step = name && value && assignment(declarator, name.text, "=", value, math);
-    steps.push(
-      step ? { ...step, sourceRange: rangeOf(declarator) } : unsupported(declarator, warnings),
+  const { math } = context;
+  const nested = { ...scope, depth: scope.depth + 1 };
+  function body(part: SyntaxNode, loop = false) {
+    return statements(
+      part.type === "block" ? operands(part) : [part],
+      loop ? { ...nested, loop: line } : nested,
+      context,
     );
   }
-  return steps;
-}
-
-function convertBody(
-  nodes: readonly SyntaxNode[],
-  warnings: Diagnostic[],
-  math: CSharpMathBindings,
-): Step[] {
-  let blocks = 2; // «Начало» и «Конец».
-  function count(count: number, node: SyntaxNode): void {
-    blocks += count;
-    if (blocks > limits.blocks) throw new CSharpLimitError(limitMessages.blocks, lineOf(node));
-  }
-  function body(node: SyntaxNode, depth: number): Step[] {
-    return statements(node.type === "block" ? operands(node) : [node], depth);
-  }
-  function statement(node: SyntaxNode, depth: number): Step[] {
-    if (skipped.has(node.type)) return [];
-    if (node.type === "block") return body(node, depth + 1);
-    if (node.type === "local_declaration_statement") {
-      const steps = localSteps(node, warnings, math);
-      count(steps.length, node);
-      return steps;
+  switch (node.type) {
+    case "expression_statement":
+      return expressionStep(node, math);
+    case "return_statement": {
+      context.hasReturn = true;
+      const [value] = operands(node);
+      const text = value ? (expression(value, math) ?? joinText(value.text)) : [];
+      return { kind: "return", line, targetLine: scope.entry, text };
     }
-    count(1, node);
-    const line = lineOf(node);
-    if (node.type === "if_statement" || node.type === "while_statement") {
-      const conditionNode = field(node, "condition");
-      const condition = expression(conditionNode, math);
-      if (!condition) return [unsupported(node, warnings)];
-      const sourceRange = headerRange(node, ")", conditionNode);
-      if (node.type === "while_statement") {
-        return [
-          {
-            kind: "while",
+    case "break_statement":
+    case "continue_statement":
+      return scope.loop === undefined
+        ? undefined
+        : {
+            kind: node.type === "break_statement" ? "break" : "continue",
             line,
-            sourceRange,
-            condition,
-            body: body(field(node, "body"), depth + 1),
-          },
-        ];
-      }
-      const then = body(field(node, "consequence"), depth + 1);
-      const alternative = node.childForFieldName("alternative");
-      const step: Step = {
-        kind: "if",
+            targetLine: scope.loop,
+            text: [],
+          };
+    case "switch_statement": {
+      const selection = switchStep(
+        node,
+        field(node, "value"),
+        context.comments,
+        context.visible,
+        (parts) => statements(parts, nested, context),
+      );
+      if (selection?.kind === "case") count(context, selection.arms.length - 1, node);
+      return selection;
+    }
+    case "foreach_statement":
+    case "for_statement": {
+      return {
+        kind: "for",
         line,
-        sourceRange,
-        condition,
-        then,
-        else: alternative ? body(alternative, depth + 1) : [],
+        ...loopHeader(node),
+        sourceRange: headerRange(node, ")", node),
+        body: body(field(node, "body"), true),
+        else: [],
       };
-      const elseToken = node.children.find((child) => child.type === "else");
-      return [withRelatedLines(step, elseLines(elseToken, alternative, ["if_statement"]))];
     }
-    const step = node.type === "expression_statement" ? expressionStep(node, math) : undefined;
-    return [step ? { ...step, sourceRange: rangeOf(node) } : unsupported(node, warnings)];
-  }
-  function statements(source: readonly SyntaxNode[], depth: number): Step[] {
-    if (depth > limits.depth) {
-      const [first] = source;
-      throw new CSharpLimitError(limitMessages.depth, first && lineOf(first));
+    case "do_statement":
+    case "if_statement":
+    case "while_statement": {
+      return conditional(node, math, body);
     }
-    return source.flatMap((node) => statement(node, depth));
+    default:
+      return undefined;
   }
-  return statements(nodes, 0);
 }
 
-export function convertCSharp(root: SyntaxNode): ConversionResult {
+function subprogram(method: SyntaxNode, context: Context) {
+  const line = lineOf(method);
+  const header = takeComment(context.comments, line, context.visible);
+  const signature = field(method, "name").text + field(method, "parameters").text;
+  const block = field(method, "body");
+  const scope = { entry: line, depth: 0 };
+  count(context, 2, method);
+  if (block.type === "block")
+    return { ...header, signature, body: statements(operands(block), scope, context) };
+  const value = operands(block)[0];
+  count(context, 1, method);
+  const step: Step = {
+    kind: "return",
+    line,
+    targetLine: line,
+    text: value ? (expression(value, context.math) ?? joinText(value.text)) : [],
+  };
+  return { ...header, signature, body: [step] };
+}
+
+export function convertCSharp(root: SyntaxNode, visible = false): ConversionResult {
   const tooLong = checkCodeLength(root.text);
   if (tooLong) return { ok: false, errors: [{ message: tooLong }] };
   if (root.hasError) return { ok: false, errors: syntaxErrors(root) };
 
-  const { methods, warnings } = inspectDeclarations(root);
+  const { methods, warnings, helpers } = inspectDeclarations(root);
   const topLevel = operands(root).flatMap((node) => {
     if (node.type === "global_statement") return operands(node);
     return node.type.startsWith("preproc_if") ? [node] : [];
   });
   let nodes = topLevel;
+  let mainLine: number | undefined;
   if (topLevel.length === 0 && operands(root).length > 0) {
     const [method] = methods;
     const body = methods.length === 1 && method ? mainBody(method) : undefined;
@@ -256,15 +176,97 @@ export function convertCSharp(root: SyntaxNode): ConversionResult {
           : "Нужны инструкции верхнего уровня или один метод static void Main() с телом";
       return { ok: false, errors: [method ? at(lineOf(method), message) : { message }] };
     }
+    mainLine = lineOf(method);
     nodes = operands(body);
   }
   try {
-    const body = convertBody(nodes, warnings, collectCSharpMath(root));
-    return { ok: true, program: { body }, warnings };
+    collectLocalFunctions(nodes, helpers);
+    const names = new Set(helpers.map((method) => field(method, "name").text));
+    const math = Object.assign(new Map(collectCSharpMath(root)), { helpers: names });
+    const context = {
+      hasReturn: false,
+      math,
+      warnings,
+      blocks: 2,
+      visible,
+      comments: collectCppComments(root),
+    };
+    const entry = mainLine ?? 1;
+    const main =
+      mainLine !== undefined && context.comments.has(entry)
+        ? takeComment(context.comments, entry, visible)
+        : undefined;
+    const body = statements(nodes, { entry, depth: 0 }, context);
+    const hasMainReturn = context.hasReturn;
+    const subprograms = helpers.map((method) => subprogram(method, context));
+    return {
+      ok: true,
+      program: {
+        body,
+        ...(main ?? (hasMainReturn ? { line: entry } : {})),
+        ...(subprograms.length ? { subprograms } : {}),
+      },
+      warnings,
+    };
   } catch (error) {
     if (!(error instanceof CSharpLimitError)) throw error;
     const diagnostic =
       error.line === undefined ? { message: error.message } : at(error.line, error.message);
     return { ok: false, errors: [diagnostic] };
+  }
+}
+
+function conditional(
+  node: SyntaxNode,
+  math: Bindings,
+  body: (node: SyntaxNode, loop?: boolean) => Step[],
+): Step | undefined {
+  const line = lineOf(node);
+  const test = field(node, "condition");
+  const condition = expression(test, math);
+  if (!condition) return undefined;
+  const sourceRange = headerRange(node, ")", test);
+  if (node.type === "do_statement")
+    return {
+      kind: "repeat",
+      line,
+      condition: joinText("¬(", condition, ")"),
+      sourceRange: rangeOf(test),
+      body: body(field(node, "body"), true),
+    };
+  if (node.type === "while_statement")
+    return {
+      kind: "while",
+      line,
+      sourceRange,
+      condition,
+      body: body(field(node, "body"), true),
+    };
+  const alternative = node.childForFieldName("alternative");
+  const step: Step = {
+    kind: "if",
+    line,
+    condition,
+    sourceRange,
+    then: body(field(node, "consequence")),
+    else: alternative ? body(alternative) : [],
+  };
+  return withRelatedLines(
+    step,
+    elseLines(
+      node.children.find((child) => child.type === "else"),
+      alternative,
+      ["if_statement"],
+    ),
+  );
+}
+
+function collectLocalFunctions(nodes: SyntaxNode[], helpers: SyntaxNode[]) {
+  const pending = [...nodes, ...helpers].reverse();
+  for (let part = pending.pop(); part; part = pending.pop()) {
+    if (part.type === "local_function_statement" && part.childForFieldName("body"))
+      helpers.push(part);
+    if (part.type !== "lambda_expression" && part.type !== "anonymous_method_expression")
+      pending.push(...operands(part).reverse());
   }
 }

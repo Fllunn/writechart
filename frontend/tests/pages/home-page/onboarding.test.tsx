@@ -19,7 +19,7 @@ test("приглашение не забирает фокус, примеры н
   render(<HomePage />);
   expect(invitation()).not.toBeNull();
   expect(invitation()?.contains(document.activeElement)).toBe(false);
-  await chooseExample("Пример");
+  await chooseExample("Сумма чётных чисел");
   expect(invitation()).not.toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Закрыть приглашение" }));
   expect(invitation()).toBeNull();

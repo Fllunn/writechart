@@ -61,7 +61,7 @@ static void Main() {
   int n = int.Parse(System.Console.ReadLine());
   Console.WriteLine(n);
 }
-static void Helper() { Console.WriteLine("не выводить"); }
+static void Helper() { Console.WriteLine("Вспомогательный метод"); }
 `,
       ),
     );
@@ -72,7 +72,7 @@ static void Helper() { Console.WriteLine("не выводить"); }
     ]);
     expect(result.sheets?.[0]?.svg).toContain("Ввод n");
     expect(result.sheets?.[0]?.svg).toContain("Вывод: n");
-    expect(result.sheets?.[0]?.svg).not.toContain("не выводить");
+    expect(result.sheets?.[0]?.svg).toContain("Вспомогательный метод");
   },
 );
 
@@ -98,10 +98,10 @@ while (i < n) {
 
 test("неподдерживаемая инструкция даёт один блок между соседними шагами", async () => {
   const { program, warnings } = await convert(
-    "int n = 0;\nswitch (n) { case 0: n = 42; break; }\nConsole.WriteLine(n);",
+    "int n = 0;\nlock (gate) { n = 42; }\nConsole.WriteLine(n);",
   );
   expect(program.body.map(({ kind }) => kind)).toEqual(["process", "unsupported", "output"]);
-  expect(warnings).toEqual([{ line: 2, message: "Строка 2: switch пока не поддерживается" }]);
+  expect(warnings).toEqual([{ line: 2, message: "Строка 2: lock пока не поддерживается" }]);
 });
 
 test("объявление класса без тела не мешает инструкциям верхнего уровня", async () => {
@@ -127,7 +127,7 @@ n += n + 1;
 
 test.each([
   "class A { static void Main() {} } class B { static void Main() {} }",
-  "class A { static void Main(string[] args) {} }",
+  "class A { static void Main(int args) {} }",
   "class A { void Main() {} }",
   "class A { static void Main<T>() {} }",
   "class A {}",
