@@ -1,4 +1,5 @@
 import { Rule } from "@/components/app-menu";
+import { ConnectAiDialog } from "@/features/ai-connect/connect-ai-dialog";
 import { TourCard } from "@/features/onboarding/tour-card";
 import { ExportMenu } from "@/features/flowchart/export/export-menu";
 import { SettingsDialog } from "@/features/settings/settings-dialog";
@@ -6,7 +7,7 @@ import { HelpDialog } from "@/features/workspace/help-dialog";
 import { helpSections } from "./help-sections";
 import type { HomePageModel } from "./use-home-page";
 
-/** Кнопки шапки: «Справка», «Настройки», «Экспорт». */
+/** Кнопки шапки: «Подключить ИИ», «Справка», «Настройки», «Экспорт». */
 export function PageActions({ page }: { readonly page: HomePageModel }) {
   const { settings, flowchart, notice, tour } = page;
   const actions =
@@ -24,6 +25,7 @@ export function PageActions({ page }: { readonly page: HomePageModel }) {
         ];
   return (
     <>
+      <ConnectAiDialog onNotice={(message) => notice.notify(message, { tone: "error" })} />
       <HelpDialog sections={helpSections} actions={actions} />
       <Rule className="mx-1.5 max-[760px]:hidden" />
       <SettingsDialog

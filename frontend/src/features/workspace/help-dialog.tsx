@@ -70,7 +70,7 @@ export function HelpDialog({ sections, actions }: HelpProps) {
         <DialogHeader>
           <DialogTitle className="text-[21px] font-semibold">Работа с Writechart</DialogTitle>
           <DialogDescription>
-            Код обрабатывается в браузере. Черновики хранятся до перезагрузки страницы.
+            На сайте код обрабатывается в браузере. Черновики хранятся до перезагрузки страницы.
           </DialogDescription>
         </DialogHeader>
         {actions && (
