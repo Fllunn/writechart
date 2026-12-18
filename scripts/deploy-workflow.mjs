@@ -95,6 +95,25 @@ function checkDeploy(deploy) {
   return errors;
 }
 
+const IPV4 = /\b(?:\d{1,3}\.){3}\d{1,3}\b/g;
+const REMOTE_ABSOLUTE_PATH = /\$\{?remote\}?:["']?[/~]/;
+const LAX_HOST_KEY = /StrictHostKeyChecking=(?!yes\b)/;
+
+/** Server details that must stay in secrets: addresses and absolute paths on the server. */
+function checkServerDetails(text) {
+  const errors = [];
+  const addresses = (text.match(IPV4) ?? []).filter((address) => address !== "127.0.0.1");
+  if (addresses.length > 0) {
+    errors.push(`The workflow must not name server addresses, found ${addresses.join(", ")}`);
+  }
+  if (REMOTE_ABSOLUTE_PATH.test(text)) {
+    errors.push("Paths on the server must be relative to the deploy user's home");
+  }
+  if (LAX_HOST_KEY.test(text))
+    errors.push("SSH must check the host key: StrictHostKeyChecking=yes");
+  return errors;
+}
+
 function checkPackage(pack) {
   const needs = needsOf(pack);
   return needs.includes("check") && needs.includes("e2e")
@@ -126,5 +145,6 @@ export function checkDeployWorkflow(workflow) {
   }
   if (outside.includes("secrets."))
     errors.push("Only job deploy may use secrets, found outside jobs");
+  errors.push(...checkServerDetails([outside, ...Object.values(jobs)].join("\n")));
   return errors;
 }

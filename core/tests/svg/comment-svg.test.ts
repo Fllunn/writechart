@@ -21,8 +21,8 @@ describe("SVG комментария", () => {
     const [group] = commentGroups(svg);
     expect(group?.[1]).toMatch(/^b\d+$/);
     const outline = group?.[2] ?? "";
-    expect(outline).toMatch(/^<g fill="none" stroke="#000" stroke-width="0\.29"/);
-    const paths = [...outline.matchAll(/<path ([^>]*)>/g)].map((m) => m[1] ?? "");
+    expect(outline).toMatch(/^<g fill="none" stroke-width="0\.29"/);
+    const paths = [...outline.matchAll(/<path ([^>]*?)\/>/g)].map((m) => m[1] ?? "");
     expect(paths).toHaveLength(2);
     // Скобка «[»: ус вправо, вниз, ус вправо.
     expect(paths[0]).toMatch(/^d="M [\d.]+ [\d.]+ H [\d.]+ V [\d.]+ H [\d.]+"$/);
@@ -31,7 +31,8 @@ describe("SVG комментария", () => {
     expect(outline).not.toContain("polygon");
     const text = group?.[3] ?? "";
     expect(text).toContain(">начальное значение</text>");
-    expect(text).not.toContain("text-anchor");
+    expect(text).toMatch(/^<g [^>]*text-anchor="start"/);
+    expect(text).not.toContain('text-anchor="middle"');
   });
 
   test("подпись комментария идёт после фигур: фигура не закрывает текст", async () => {

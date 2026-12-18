@@ -4,7 +4,9 @@
 
 ## Что здесь
 
-HTTP API: Node.js 24 + TypeScript + Express 5, база PostgreSQL (`docker compose up -d` в корне). ORM ещё не выбрана, не добавляй её без изменения в OpenSpec.
+HTTP API: Node.js 24 + TypeScript + Express 5, база PostgreSQL (`docker compose up -d` в корне). ORM ещё не выбрана, не добавляй её без изменения в OpenSpec. Без `DATABASE_URL` бэкенд работает без базы: пула нет, ready отвечает `db: "off"`.
+
+MCP-сервер `POST /mcp` для ИИ-агентов и построение схем на сервере — [ADR-0027](../docs/adr/0027-mcp-server.md).
 
 ## Правила папки
 
@@ -29,15 +31,22 @@ HTTP API: Node.js 24 + TypeScript + Express 5, база PostgreSQL (`docker comp
 
 ```
 src/
-  app.ts            # createApp({ pool, logger, registerRoutes? }): middleware, маршруты, 404, ошибки; без listen
-  server.ts         # env → logger → pool → createApp → listen; мягкая остановка
+  app.ts            # createApp({ pool?, logger, mcp?, registerRoutes? }): middleware, маршруты, 404, ошибки; без listen
+  server.ts         # env → logger → pool (только при DATABASE_URL) → пул построения → createApp → listen; мягкая остановка
   config/env.ts     # Zod-схема переменных окружения, parseEnv(source)
-  lib/              # общее: db.ts, logger.ts, errors.ts, http/
+  lib/              # общее: db.ts, logger.ts, errors.ts
+    http/           # обработчик ошибок, client-ip.ts (IP за доверенным прокси и его хеш с солью для логов)
+    limits/         # rate-limiter.ts (окна минута/день), concurrency.ts (одновременные вызовы на ключ)
+    worker-pool/    # worker_threads: очередь с потолком, таймаут с заменой потока
   modules/<фича>/   # код фичи: <фича>.router.ts и тесты рядом
+    render/         # код → схема в потоке: parsers.ts, render.ts, png.ts (resvg), export-svg.ts, render.worker.ts, fonts/
+    mcp/            # протокол: mcp.router.ts, mcp-server.ts, call-guard.ts (лимиты вызова), tools/
 ```
 
 - Новая фича — новая папка `src/modules/<фича>/`. Имена файлов — kebab-case.
-- Зависимости (`pool`, `logger`) `createApp` получает аргументом. Глобального состояния нет.
+- Зависимости (`pool`, `logger`, `mcp`) `createApp` получает аргументом; `pool` необязателен. Глобального состояния нет.
+- `render` не знает про MCP; `mcp` — только протокол, лимиты и логи. Код пользователя не пишется в лог.
+- Сборка (`vite build`): `dist/server.js`, `dist/render-worker.js`, wasm и шрифты в `dist/render-assets/`, `@resvg/*` (нативный бинарник) в `dist/node_modules/`. Новый файл, который поток читает с диска, добавляй и в `render/assets.ts`, и в плагин `backend/vite.config.ts`.
 - Логи — через `req.log` в обработчике (в строке есть id запроса) или через общий логгер. `console` не используй ([ADR-0015](../docs/adr/0015-logging-pino.md)). Исключение — ошибка env на старте, когда логгера ещё нет.
 
 ## Правила кода

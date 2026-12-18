@@ -31,10 +31,10 @@ describe("строитель SVG", () => {
 
   test("stroke-miterlimit разрешён и его значение экранируется", () => {
     expect(serialize(el("polygon", { "stroke-miterlimit": 10 }))).toBe(
-      '<polygon stroke-miterlimit="10"></polygon>',
+      '<polygon stroke-miterlimit="10"/>',
     );
     expect(serialize(el("polygon", { "stroke-miterlimit": '10" fill="red' }))).toBe(
-      '<polygon stroke-miterlimit="10&quot; fill=&quot;red"></polygon>',
+      '<polygon stroke-miterlimit="10&quot; fill=&quot;red"/>',
     );
   });
 

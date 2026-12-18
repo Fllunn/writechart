@@ -133,6 +133,22 @@ describe("checkDeployWorkflow", () => {
     ).toContain(message);
   });
 
+  it.each([
+    ["an IPv4 address", "      - run: ssh deploy@203.0.113.7 true", "found 203.0.113.7"],
+    ["an absolute path", '        run: rsync -rt dist/ "$remote:/srv/site/"', "relative"],
+    ["a home path", "        run: rsync -rt dist/ $remote:~/site/", "relative"],
+    ["a lax host key check", "        run: ssh -o StrictHostKeyChecking=no x", "host key"],
+    ["accept-new host keys", "        run: ssh -o StrictHostKeyChecking=accept-new x", "host key"],
+  ])("forbids server details in deploy: %s", (_what, line, message) => {
+    const errors = checkDeployWorkflow(workflow({ deploy: [...jobs.deploy, line] }));
+    expect(errors.some((error) => error.includes(message))).toBe(true);
+  });
+
+  it("allows the loopback address for checks inside the runner", () => {
+    const smoke = "      - run: curl -fsS http://127.0.0.1:3917/api/health/ready";
+    expect(checkDeployWorkflow(workflow({ package: [...jobs.package, smoke] }))).toEqual([]);
+  });
+
   it("reads needs written as a list", () => {
     const listed = ["    needs:", "      - check", "      - e2e"];
     const block = [...listed, ...without("package", "needs:")];
