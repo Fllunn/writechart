@@ -147,6 +147,7 @@ function blockedSpans(drawing: Drawing): Span[] {
 }
 
 interface Vertical {
+  readonly betweenSteps: boolean;
   readonly x: number;
   readonly top: number;
   readonly bottom: number;
@@ -159,7 +160,13 @@ function verticals(drawing: Drawing): Vertical[] {
     line.points.forEach((q: Point, i) => {
       const p = line.points[i - 1];
       if (!p || Math.abs(p.x - q.x) >= epsilon || Math.abs(p.y - q.y) < epsilon) return;
-      result.push({ x: p.x, top: Math.min(p.y, q.y), bottom: Math.max(p.y, q.y), down: q.y > p.y });
+      result.push({
+        betweenSteps: line.betweenSteps === true,
+        x: p.x,
+        top: Math.min(p.y, q.y),
+        bottom: Math.max(p.y, q.y),
+        down: q.y > p.y,
+      });
     });
   }
   return result.sort((a, b) => a.top - b.top);
@@ -169,7 +176,12 @@ function verticals(drawing: Drawing): Vertical[] {
  * Уровни, где часть можно разрезать, сверху вниз: середины свободных промежутков не короче
  * `minFree`, у которых выше и ниже по меньшей мере две фигуры.
  */
-export function cutLevels(drawing: Drawing, minFree: number, sizes: ConnectorSizes): CutLevel[] {
+export function cutLevels(
+  drawing: Drawing,
+  minFree: number,
+  sizes: ConnectorSizes,
+  betweenStepsOnly = false,
+): CutLevel[] {
   const span = contentSpan(drawing);
   const candidates: Span[] = [];
   let cursor = span.top;
@@ -192,13 +204,15 @@ export function cutLevels(drawing: Drawing, minFree: number, sizes: ConnectorSiz
   const segments = verticals(drawing);
   let next = 0;
   let active: Vertical[] = [];
-  return allowed.map(({ y, top, bottom }) => {
+  return allowed.flatMap(({ y, top, bottom }) => {
     while (next < segments.length && (segments[next]?.top ?? Infinity) < y) {
       const segment = segments[next];
       if (segment) active.push(segment);
       next += 1;
     }
     active = active.filter((segment) => segment.bottom > y);
+    if (betweenStepsOnly && (active.length !== 1 || !active[0]?.betweenSteps || !active[0].down))
+      return [];
     const crossings = withStairs(
       active
         .filter((segment) => segment.top < y - epsilon && segment.bottom > y + epsilon)
