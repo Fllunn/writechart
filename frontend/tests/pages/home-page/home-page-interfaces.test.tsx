@@ -28,14 +28,14 @@ test("настройки отправляют в воркер только оф�
   reply();
   fireEvent.click(within(dialog).getByRole("radio", { name: "На всех линиях" }));
   fireEvent.click(within(dialog).getByRole("radio", { name: "+ / −" }));
-  fireEvent.change(within(dialog).getByRole("textbox", { name: "Конечный блок" }), {
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Текст конечного блока" }), {
     target: { value: "Стоп" },
   });
   reply();
   expect(lastWorker().requests.at(-1)).toMatchObject({
     appearance: { arrows: "all", branchLabels: "signs", endLabel: "Стоп" },
   });
-  fireEvent.click(within(dialog).getByRole("radio", { name: "Строго по ГОСТ" }));
+  fireEvent.click(within(dialog).getByRole("radio", { name: "По ГОСТ" }));
   reply();
   expect(lastWorker().requests.at(-1)).not.toHaveProperty("appearance");
 });

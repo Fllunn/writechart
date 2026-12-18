@@ -10,9 +10,9 @@ export interface AppearanceSettings {
 }
 
 export interface Settings {
-  /** «Показывать комментарии». */
+  /** «Показывать комментарии из кода». */
   readonly comments: boolean;
-  /** «Разбивать на листы». */
+  /** «Разбивать схему на листы». */
   readonly splitSheets: boolean;
   readonly appearance: AppearanceSettings;
   /** «Сетка» на листе. */
@@ -21,7 +21,7 @@ export interface Settings {
   readonly editorFontSize: number;
   /** «Переносить длинные строки». */
   readonly wrapLines: boolean;
-  /** «Анимация связей» при выделении блока. */
+  /** «Анимация при выборе блока» при выделении блока. */
   readonly linkAnimation: boolean;
   /** Ширина области кода, % ширины окна. */
   readonly splitRatio: number;
@@ -50,6 +50,20 @@ export const defaultSettings: Settings = {
   linkAnimation: true,
   splitRatio: defaultSplitRatio,
 };
+
+export function hasDefaultSettings(settings: Settings): boolean {
+  const { appearance, ...rest } = settings;
+  const { custom, preset } = defaultSettings.appearance;
+  return (
+    (Object.keys(rest) as (keyof typeof rest)[]).every(
+      (key) => key === "splitRatio" || rest[key] === defaultSettings[key],
+    ) &&
+    appearance.preset === preset &&
+    (Object.keys(custom) as (keyof typeof custom)[]).every(
+      (key) => appearance.custom[key] === custom[key],
+    )
+  );
+}
 
 type Fields = Readonly<Record<string, unknown>>;
 

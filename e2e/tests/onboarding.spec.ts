@@ -38,7 +38,7 @@ test("после демонстрации возвращается исходн�
   const grid = await settingSwitch(page, "Сетка");
   const enabled = (await grid.getAttribute("aria-checked")) === "true";
   await grid.click();
-  const split = await settingSwitch(page, "Разбивать на листы");
+  const split = await settingSwitch(page, "Разбивать схему на листы");
   const divided = (await split.getAttribute("aria-checked")) === "true";
   await split.click();
   await page.getByText("Свой", { exact: true }).click();
@@ -48,7 +48,7 @@ test("после демонстрации возвращается исходн�
   await expect(scale).toHaveText(before);
   await expect.poll(() => viewport.evaluate((el) => el.scrollTop)).toBe(pos);
   await expectSetting(page, "Сетка", !enabled);
-  await expectSetting(page, "Разбивать на листы", !divided);
+  await expectSetting(page, "Разбивать схему на листы", !divided);
   await button(page, "Настройки").click();
   await expect(page.getByText("Стрелки", { exact: true })).toBeVisible();
   await closeSettings(page);
@@ -84,8 +84,8 @@ test("настройки видны, Назад возвращает к связ
   const settings = () => page.evaluate(() => localStorage.getItem("writechart:settings"));
   const before = await settings();
   await go(page, 6);
-  await expect(await settingSwitch(page, "Разбивать на листы")).toBeInViewport();
-  await expect(page.getByText("Строго по ГОСТ")).toBeInViewport();
+  await expect(await settingSwitch(page, "Разбивать схему на листы")).toBeInViewport();
+  await expect(page.getByText("По ГОСТ", { exact: true })).toBeInViewport();
   await button(page, "Назад").click();
   await stepAt(page, 6);
   await next(page);
@@ -223,8 +223,8 @@ test("телефон, все шаги, показ в коде и возврат 
   await button(page, "Показать в коде").click();
   await expect(page.locator("#code-pane")).toBeVisible();
   await stepAt(page, 7);
-  await expect(await settingSwitch(page, "Разбивать на листы")).toBeInViewport();
-  await expect(page.getByText("Строго по ГОСТ")).toBeInViewport();
+  await expect(await settingSwitch(page, "Разбивать схему на листы")).toBeInViewport();
+  await expect(page.getByText("По ГОСТ", { exact: true })).toBeInViewport();
   await next(page);
   await stepAt(page, 8);
   await visibleTarget(page);

@@ -28,6 +28,7 @@ export function Toggle({ title, hint, checked, disabled = false, onChange }: Tog
         )}
       </span>
       <Switch
+        aria-label={title}
         checked={checked}
         disabled={disabled}
         aria-describedby={hint ? hintId : undefined}
@@ -47,7 +48,7 @@ interface ChoiceProps<T extends string> {
 export function Choice<T extends string>({ title, value, options, onChange }: ChoiceProps<T>) {
   const id = useId();
   return (
-    <div className={cn(row, "flex-wrap")}>
+    <div className={cn(row, "flex-wrap gap-y-1.5")}>
       <span id={id}>{title}</span>
       <div role="radiogroup" aria-labelledby={id} className="flex rounded-[9px] bg-muted p-0.5">
         {options.map(([key, label]) => (
@@ -83,7 +84,7 @@ interface TextFieldProps {
 
 export function TextField({ title, value, placeholder, onChange }: TextFieldProps) {
   return (
-    <label className={cn(row, "flex-wrap")}>
+    <label className={cn(row, "flex-wrap gap-y-1.5")}>
       {title}
       <input
         value={value}

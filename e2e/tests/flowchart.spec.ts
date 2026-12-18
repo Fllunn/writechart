@@ -99,7 +99,7 @@ test.describe("схема на главной", () => {
     const code = page.getByRole("textbox", { name: "Код программы" });
     const chart = page.getByRole("figure", { name: "Блок-схема" });
     await chooseLanguage(page, "pascal");
-    await setSetting(page, "Разбивать на листы", false);
+    await setSetting(page, "Разбивать схему на листы", false);
     await code.fill(`program Demo;
 var i, n, s: Integer;
 procedure Reset;
@@ -127,16 +127,16 @@ end.`);
     await expect(chart.getByText("Конец", { exact: true })).toHaveCount(3);
     await expect(page.getByRole("list", { name: "Ошибки" })).toBeHidden();
     await expect(page.getByRole("list", { name: "Предупреждения" })).toBeHidden();
-    await setSetting(page, "Показывать комментарии", false);
-    await expectSetting(page, "Показывать комментарии", false);
+    await setSetting(page, "Показывать комментарии из кода", false);
+    await expectSetting(page, "Показывать комментарии из кода", false);
     await expect(chart.getByText("Начальное значение Pascal")).toBeHidden();
-    await setSetting(page, "Показывать комментарии", true);
+    await setSetting(page, "Показывать комментарии из кода", true);
     await expect(chart.getByText("Начальное значение Pascal")).toBeVisible();
     await chooseLanguage(page, "python");
-    await expectSetting(page, "Показывать комментарии", true);
+    await expectSetting(page, "Показывать комментарии из кода", true);
     await chooseLanguage(page, "pascal");
     await expect(chart.getByText("Начальное значение Pascal")).toBeVisible();
-    await setSetting(page, "Показывать комментарии", false);
+    await setSetting(page, "Показывать комментарии из кода", false);
     await expect(chart.getByText("Начальное значение Pascal")).toBeHidden();
   });
 
@@ -202,21 +202,21 @@ end.`);
     await expect.poll(() => dialogs).toEqual([]);
   });
 
-  test("настройка «Показывать комментарии» добавляет комментарий и запоминается", async ({
+  test("настройка «Показывать комментарии из кода» добавляет комментарий и запоминается", async ({
     page,
   }) => {
     const chart = page.getByRole("figure", { name: "Блок-схема" });
     await page.getByRole("textbox", { name: "Код программы" }).fill("x = 1  # начальное значение");
     await expect(chart.getByText("x = 1", { exact: true })).toBeVisible();
-    await setSetting(page, "Показывать комментарии", false);
-    await expectSetting(page, "Показывать комментарии", false);
+    await setSetting(page, "Показывать комментарии из кода", false);
+    await expectSetting(page, "Показывать комментарии из кода", false);
     await expect(chart.getByText("начальное значение")).toBeHidden();
 
-    await setSetting(page, "Показывать комментарии", true);
+    await setSetting(page, "Показывать комментарии из кода", true);
     await expect(chart.getByText("начальное значение", { exact: true })).toBeVisible();
 
     await page.reload();
-    await expectSetting(page, "Показывать комментарии", true);
+    await expectSetting(page, "Показывать комментарии из кода", true);
   });
 
   test("длинный код разбит на листы; без разбиения — одна картинка, выбор запоминается", async ({
@@ -228,17 +228,17 @@ end.`);
       ...Array.from({ length: 90 }, (_, i) => `x${i} = ${i}`),
     ].join("\n");
     await page.getByRole("textbox", { name: "Код программы" }).fill(long);
-    await expectSetting(page, "Разбивать на листы", true);
+    await expectSetting(page, "Разбивать схему на листы", true);
     await expect(chart.getByText("Лист 1", { exact: true })).toBeVisible();
     await expect(chart.getByText("Лист 2", { exact: true })).toBeVisible();
     await expect(chart.getByText("А", { exact: true }).first()).toBeVisible();
 
-    await setSetting(page, "Разбивать на листы", false);
+    await setSetting(page, "Разбивать схему на листы", false);
     await expect(chart.getByText("Лист 1", { exact: true })).toBeHidden();
     await expect(chart.getByTestId("flowchart-sheet")).toHaveCount(1);
     await expect(chart.getByText("x89 = 89", { exact: true })).toBeAttached();
 
     await page.reload();
-    await expectSetting(page, "Разбивать на листы", false);
+    await expectSetting(page, "Разбивать схему на листы", false);
   });
 });

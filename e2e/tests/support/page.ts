@@ -42,7 +42,7 @@ export async function settingSwitch(page: Page, name: string) {
 export async function closeSettings(page: Page) {
   const dialog = settingsDialog(page);
   if (!(await dialog.isVisible())) return;
-  await dialog.getByRole("button", { name: "Готово" }).click();
+  await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toBeHidden();
 }
 
