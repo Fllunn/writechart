@@ -70,7 +70,7 @@ const titles = {
   maximum: "Большее из двух чисел",
   counting: "Счёт от 1 до 10",
   square: "Площадь квадрата",
-  pages: "Последовательный вывод чисел",
+  pages: "Демонстрация перехода в блок-схеме",
 };
 
 type Programs = Record<keyof typeof titles, string>;
@@ -84,7 +84,7 @@ function templates(programs: Programs) {
 }
 
 function sequence(output: (n: number) => string) {
-  return Array.from({ length: 100 }, (_, i) => output(i + 1)).join("\n");
+  return Array.from({ length: 25 }, (_, i) => output(i + 1)).join("\n");
 }
 
 export const starterTemplates = templates({

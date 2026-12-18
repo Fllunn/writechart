@@ -11,7 +11,7 @@ test("одинаковые названия и порядок примеров �
     "Большее из двух чисел",
     "Счёт от 1 до 10",
     "Площадь квадрата",
-    "Последовательный вывод чисел",
+    "Демонстрация перехода в блок-схеме",
   ]);
   for (const language of ["pascal", "cpp", "csharp"] as const) {
     expect(examplesOf(language).map((item) => item.label)).toEqual(

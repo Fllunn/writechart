@@ -44,7 +44,7 @@ test.each(examples)("%s: %s строится без ошибок и предуп
 });
 
 test.each(Object.keys(parsers) as Language[])(
-  "%s: все фигуры, комментарии и переход на второй лист",
+  "%s: все фигуры, комментарии и переход между колонками одного листа",
   async (language) => {
     const kinds = new Set<string>();
     const programs = [
@@ -81,11 +81,22 @@ test.each(Object.keys(parsers) as Language[])(
         .some((part) => part.kind === "sup" && part.text === "2"),
     ).toBe(true);
     const sheets = await example("pages");
-    expect(sheets).toHaveLength(2);
+    expect(sheets).toHaveLength(1);
+    const outputs = sheets[0]?.drawing.shapes.filter((shape) => shape.kind === "data");
+    expect(
+      outputs?.map(
+        (shape) =>
+          shape.lines
+            .flat()
+            .map((part) => part.text)
+            .join("")
+            .match(/\d+$/)?.[0],
+      ),
+    ).toEqual(Array.from({ length: 25 }, (_, index) => String(index + 1)));
     const outgoing = sheets[0]?.drawing.connectors
       .filter((item) => item.role === "out")
       .map((item) => item.label);
-    const incoming = sheets[1]?.drawing.connectors
+    const incoming = sheets[0]?.drawing.connectors
       .filter((item) => item.role === "in")
       .map((item) => item.label);
     expect(incoming?.some((label) => outgoing?.includes(label))).toBe(true);
