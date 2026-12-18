@@ -16,28 +16,38 @@ export interface ShortcutRow {
   readonly label: string;
   /** Клавиши для показа, например `["Ctrl", "Z"]`. */
   readonly keys: readonly string[];
+  readonly alternatives?: readonly (readonly string[])[];
 }
 
 export interface ShortcutSection {
   readonly title: string;
+  readonly description?: string;
   readonly rows: readonly ShortcutRow[];
 }
 
 function Shortcuts({ section }: { readonly section: ShortcutSection }) {
   return (
     <section aria-label={section.title}>
-      <h4 className="mb-1 text-[13px] font-medium text-muted-foreground">{section.title}</h4>
+      <h4 className="mb-1 text-[13px] font-medium text-black">{section.title}</h4>
+      {section.description && (
+        <p className="mb-1 text-[13px] text-muted-foreground">{section.description}</p>
+      )}
       <ul>
-        {section.rows.map(({ label, keys }) => (
-          <li key={`${label}-${keys.join("+")}`} className="flex items-center gap-1 py-1">
+        {section.rows.map(({ label, keys, alternatives = [] }) => (
+          <li key={label} className="flex flex-wrap items-center justify-end gap-1 py-1">
             <span className="mr-auto">{label}</span>
-            {keys.map((key) => (
-              <kbd
-                key={key}
-                className="rounded-[5px] border bg-[#f7f8fb] px-1.75 py-0.5 font-sans text-xs shadow-xs"
-              >
-                {key}
-              </kbd>
+            {[keys, ...alternatives].map((combination, index) => (
+              <span key={combination.join("+")} className="inline-flex items-center gap-1">
+                {index > 0 && <span className="text-xs text-muted-foreground">или</span>}
+                {combination.map((key) => (
+                  <kbd
+                    key={key}
+                    className="rounded-[5px] border bg-[#f7f8fb] px-1.75 py-0.5 font-sans text-xs shadow-xs"
+                  >
+                    {key}
+                  </kbd>
+                ))}
+              </span>
             ))}
           </li>
         ))}
@@ -90,9 +100,9 @@ export function HelpDialog({ sections, actions }: HelpProps) {
           строкам.
         </p>
         <p>
-          Масштаб меняется кнопками под схемой, Ctrl и колесом мыши или двумя пальцами. Схему можно
-          перемещать мышью с зажатой кнопкой. «Вписать» показывает весь лист. Сетка и выделение в
-          файлы не попадают.
+          Масштаб меняется кнопками под схемой или прокруткой колеса мыши при зажатой клавише Ctrl.
+          Перетаскивайте схему, удерживая кнопку мыши. Нажмите «Вписать», чтобы увидеть блок-схему
+          целиком.
         </p>
         <Separator />
         <section aria-labelledby="help-keys" className="flex flex-col gap-3">

@@ -31,7 +31,7 @@ export function useSettings() {
     });
   }, []);
   const reset = useCallback(() => {
-    // Ширина разделителя не относится к диалогу настроек: «Сбросить» её не меняет.
+    // Ширина разделителя не относится к диалогу настроек: «По умолчанию» её не меняет.
     setSettings((previous) => {
       const next = { ...defaultSettings, splitRatio: previous.splitRatio };
       writeItem(settingsStorageKey, serializeSettings(next));

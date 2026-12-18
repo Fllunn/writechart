@@ -29,7 +29,7 @@ import {
 } from "../../support/home-page";
 import { breakStorage, clearStorageAroundTests } from "../../support/memory-storage";
 
-const comments = () => settingSwitch("Показывать комментарии");
+const comments = () => settingSwitch("Показывать комментарии из кода");
 const labels = (items: HTMLElement[]) => items.map((item) => item.textContent);
 
 clearStorageAroundTests();
@@ -180,7 +180,7 @@ describe("примеры", () => {
   });
 });
 
-describe("настройка «Показывать комментарии»", () => {
+describe("настройка «Показывать комментарии из кода»", () => {
   test("отключение комментариев в Pascal применяется и к Python", async () => {
     localStorage.setItem(showCommentsKey, "true");
     render(<HomePage />);
@@ -236,8 +236,8 @@ describe("настройка «Показывать комментарии»", (
   });
 });
 
-describe("настройка «Разбивать на листы»", () => {
-  const split = () => settingSwitch("Разбивать на листы");
+describe("настройка «Разбивать схему на листы»", () => {
+  const split = () => settingSwitch("Разбивать схему на листы");
 
   test("при первом открытии включена, схема строится листами", () => {
     render(<HomePage />);

@@ -100,7 +100,7 @@ test("курсор на else, на комментарии и на пустой �
     "# ввод числа\nn = int(input())\n\nif n > 0:\n    print(n)\nelse:\n    print(-n)",
   );
   await expect(chartOf(page).getByText("Вывод: n", { exact: true })).toBeVisible();
-  await expectSetting(page, "Показывать комментарии", true);
+  await expectSetting(page, "Показывать комментарии из кода", true);
 
   await caretToLine(page, 6);
   await expect(selectedBlock(page)).toHaveAttribute("aria-label", /^Строка 4:/);
@@ -125,8 +125,8 @@ test("настройки прежней версии переносятся в �
     );
   });
   await page.goto("/");
-  await expectSetting(page, "Показывать комментарии", true);
-  await expectSetting(page, "Разбивать на листы", false);
+  await expectSetting(page, "Показывать комментарии из кода", true);
+  await expectSetting(page, "Разбивать схему на листы", false);
   await expect(chartOf(page).getByText("Стоп", { exact: true })).toBeVisible();
   const stored = await page.evaluate(() => ({
     settings: localStorage.getItem("writechart:settings"),
