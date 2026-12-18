@@ -23,7 +23,7 @@ const textContent = (svg: string) =>
 
 function outlineFor(svg: string, label: string): string {
   const blocks = svg.matchAll(
-    /<g data-block-id="[^"]+"><g [^>]+>([^]*?)<\/g><g [^>]+>([^]*?)<\/g><\/g>/g,
+    /<g data-block-id="[^"]+"><g>([^]*?)<\/g><g [^>]+>([^]*?)<\/g><\/g>/g,
   );
   for (const [, outline = "", text = ""] of blocks) {
     if (textContent(text) === label) return outline;
@@ -65,7 +65,7 @@ describe("flowchart", () => {
 
   test("терминатор — путь из двух прямых и двух полуокружностей", async () => {
     const svg = await svgOf("");
-    const paths = [...svg.matchAll(/<g data-block-id="b\d+"><g [^>]*><path d="([^"]+)"/g)].map(
+    const paths = [...svg.matchAll(/<g data-block-id="b\d+"><g><path d="([^"]+)"/g)].map(
       (m) => m[1] ?? "",
     );
     expect(paths).toHaveLength(2);
@@ -80,7 +80,7 @@ describe("flowchart", () => {
     const svg = await svgOf("if x > 0:\n    print(x)");
     for (const text of [">Начало<", ">Конец<"]) expect(svg).toContain(text);
     expect(svg).toMatch(
-      /<g fill="#000" stroke="none" font-family="[^"]+" font-size="3\.21"><text [^>]*>да<\/text><text [^>]*>нет<\/text><\/g>/,
+      /<g fill="#000" stroke="none" font-size="3\.21" text-anchor="start"><text [^>]*>да<\/text><text [^>]*>нет<\/text><\/g>/,
     );
   });
 
@@ -117,15 +117,15 @@ describe("flowchart", () => {
       ],
     });
 
-    expect(svg).toContain('<g fill="none" stroke="#000" stroke-width="1">');
+    expect(svg).toContain('<g fill="none" stroke="#000" stroke-width="1" stroke-linecap="square">');
     expect(svg).toContain(
-      '<path d="M 20 20 L 16.37 20 M 10 20 L 10 16.37 M 10 10 L 20 10" stroke-linecap="butt">',
+      '<path d="M 20 20 L 16.37 20 M 10 20 L 10 16.37 M 10 10 L 20 10" stroke-linecap="butt"/>',
     );
-    expect(svg).toContain('<path d="M 30 15 L 26.37 15" stroke-linecap="butt">');
-    expect(svg).toContain('<path d="M 20 15 L 20 25" stroke-linecap="butt">');
+    expect(svg).toContain('<path d="M 30 15 L 26.37 15" stroke-linecap="butt"/>');
+    expect(svg).toContain('<path d="M 20 15 L 20 25" stroke-linecap="butt"/>');
 
     const arrows = Array.from(
-      svg.matchAll(/<polygon points="([^"]+)" fill="#000" stroke-miterlimit="10">/g),
+      svg.matchAll(/<polygon points="([^"]+)" fill="#000" stroke-miterlimit="10"\/>/g),
       (match) => match[1],
     );
 
