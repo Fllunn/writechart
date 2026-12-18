@@ -133,7 +133,10 @@ describe("build_flowchart", () => {
   });
 
   test("the 11th call in a minute from one IP → «слишком часто», others still served", async () => {
-    const limited = createApp({ logger: silent, mcp: { pool } });
+    const limited = createApp({
+      logger: silent,
+      mcp: { pool, guard: createCallGuard({ perMinute: 10, perDay: 200, concurrent: 1 }) },
+    });
     const call = (ip: string) => callTool(limited, "get_examples", { language: "python" }, ip);
     for (let i = 0; i < 10; i++) expect((await call("198.51.100.1")).isError).toBeFalsy();
     const refused = await call("198.51.100.1");

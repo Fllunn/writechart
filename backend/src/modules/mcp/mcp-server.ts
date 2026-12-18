@@ -75,7 +75,9 @@ async function buildFlowchart(
 export function createMcpServer(ctx: McpCallContext): McpServer {
   const server = new McpServer(
     { name: "writechart", version: "1.0.0" },
-    { capabilities: { tools: {} } },
+    // Набор инструментов не меняется: без listChanged поток subscriptions/listen закрывается сразу,
+    // иначе каждый агент держит открытые SSE-потоки и съедает лимит соединений.
+    { capabilities: { tools: { listChanged: false } } },
   );
   const refused = (tool: string) => () =>
     ctx.log.warn({ mcp: { tool, client: ctx.client } }, "MCP tool call refused: too often");

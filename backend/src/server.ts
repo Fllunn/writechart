@@ -16,9 +16,9 @@ const env = parsed.data;
 
 const logger = createLogger({ level: env.LOG_LEVEL, pretty: env.NODE_ENV === "development" });
 const pool = env.DATABASE_URL === undefined ? undefined : createPool(env.DATABASE_URL);
-// Один поток построения, очередь 10, таймаут 15 с (замер PNG 20 листов, design «Пул»).
+// Один поток построения, очередь 50, таймаут 15 с (замер PNG 20 листов, design «Пул»).
 const renderPool = createRenderPool({
-  maxQueue: 10,
+  maxQueue: 50,
   timeoutMs: 15_000,
   resourceLimits: { maxOldGenerationSizeMb: 512 },
 });

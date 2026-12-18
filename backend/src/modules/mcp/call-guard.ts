@@ -1,4 +1,5 @@
-// Лимиты на IP для каждого вызова инструмента: 10 в минуту, 200 в день, один одновременно.
+// Лимиты на IP для каждого вызова инструмента: 120 в минуту, 5000 в день, 10 одновременно.
+// С запасом: группа за одним NAT (аудитория, общежитие) делит один IP; общий потолок держат очередь и поток.
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { createConcurrencyGate } from "../../lib/limits/concurrency.ts";
 import { createRateLimiter } from "../../lib/limits/rate-limiter.ts";
@@ -22,7 +23,11 @@ export interface CallGuardOptions {
   readonly now?: () => number;
 }
 
-export const defaultCallLimits: CallGuardOptions = { perMinute: 10, perDay: 200, concurrent: 1 };
+export const defaultCallLimits: CallGuardOptions = {
+  perMinute: 120,
+  perDay: 5000,
+  concurrent: 10,
+};
 
 export function createCallGuard(options: CallGuardOptions = defaultCallLimits): CallGuard {
   const rate = createRateLimiter(
