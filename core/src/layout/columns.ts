@@ -1,5 +1,5 @@
 // Шаги одной оси → коробка: последовательность, ширины колонок, коробка каждого шага.
-import type { Step } from "../structure.ts";
+import type { CaseStep, Step, StepBase } from "../structure.ts";
 import { axisLine, emptyBox, place, type Box } from "./box.ts";
 import { attachBlockComment, attachConstructComment } from "./comments.ts";
 import type { LayoutContext } from "./context.ts";
@@ -125,13 +125,27 @@ function withBlockComment(
 function withConstructComment(
   context: LayoutContext,
   box: Box,
-  step: Step,
+  step: Pick<StepBase, "comment">,
   target = box.entry,
 ): Box {
   const size = context.measure.comment(step);
   if (!size) return box;
   const shape = box.shapes.find(({ id }) => id === target);
   if (shape) attachConstructComment(context.options, box, shape, size);
+  return box;
+}
+
+function selectionBox(context: LayoutContext, step: CaseStep, widths: AxisWidths): Box {
+  const arms = step.arms.map((arm, index) => ({
+    decision: context.decision(arm),
+    body: column(context, arm.body, axisWidths(context, arm.body)),
+    // Первый ромб общий для заголовка выбора и первой ветви.
+    annotation:
+      index === 0 && step.comment ? { comment: [...step.comment, ...(arm.comment ?? [])] } : arm,
+  }));
+  const box = caseBox(context.options, arms, column(context, step.otherwise, widths));
+  for (const { decision, annotation } of arms)
+    withConstructComment(context, box, annotation, decision.entry);
   return box;
 }
 
@@ -157,18 +171,7 @@ function stepBox(context: LayoutContext, step: Step, widths: AxisWidths): Box {
       return withConstructComment(context, box, step, decision.entry);
     }
     case "case":
-      return withConstructComment(
-        context,
-        caseBox(
-          context.options,
-          step.arms.map((arm) => ({
-            decision: context.decision(arm),
-            body: column(context, arm.body, axisWidths(context, arm.body)),
-          })),
-          column(context, step.otherwise, widths),
-        ),
-        step,
-      );
+      return selectionBox(context, step, widths);
     case "for":
       return withConstructComment(
         context,

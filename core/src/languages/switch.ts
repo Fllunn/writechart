@@ -1,3 +1,4 @@
+import { takeComment, type CppComment } from "./cpp-comments.ts";
 import type { CaseArm, Step } from "../structure.ts";
 import { joinText } from "../text.ts";
 import { lineOf } from "./conversion.ts";
@@ -7,6 +8,8 @@ import { field, rangeOf, type SyntaxNode } from "./syntax-node.ts";
 export function switchStep(
   node: SyntaxNode,
   value: SyntaxNode,
+  comments: Map<number, CppComment>,
+  visible: boolean,
   convert: (nodes: SyntaxNode[]) => Step[],
 ): Step | undefined {
   const sections = field(node, "body").namedChildren.filter((child) => child.type !== "comment");
@@ -36,15 +39,16 @@ export function switchStep(
   }
   if (!groups.some((group) => group.label)) return undefined;
   for (const { section, label, parts } of groups) {
-    const body = convert(parts);
-    if (!label) otherwise = body;
-    else
-      arms.push({
-        line: lineOf(section),
-        sourceRange: rangeOf(section, label),
-        condition: joinText(value.text, " = ", label.text),
-        body,
-      });
+    if (!label) {
+      otherwise = convert(parts);
+      continue;
+    }
+    arms.push({
+      ...takeComment(comments, lineOf(section), visible),
+      sourceRange: rangeOf(section, label),
+      condition: joinText(value.text, " = ", label.text),
+      body: convert(parts),
+    });
   }
   return { kind: "case", line: lineOf(node), sourceRange: rangeOf(node, value), arms, otherwise };
 }

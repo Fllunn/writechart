@@ -438,6 +438,11 @@ function caseSteps(node: SyntaxNode, depth: number, context: Conversion): Step[]
     condition: conditions[index] ?? [],
     body: statements(branch.childForFieldName("body"), depth + 1, context),
   }));
+  branches.forEach((branch, index) => {
+    const label = branch.childForFieldName("label");
+    const arm = arms[index];
+    if (label && arm) context.targets.push(...commentTargets(label, arm));
+  });
   const otherwise =
     elseIndex < 0
       ? []

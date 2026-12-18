@@ -10,7 +10,7 @@ import { elseLines, withRelatedLines } from "./related-lines.ts";
 import { field, headerRange, rangeOf, type SyntaxNode } from "./syntax-node.ts";
 
 import { expressionStep, localSteps, unsupported, type Bindings } from "./csharp-statements.ts";
-import { collectCppComments, withCppComment } from "./cpp-comments.ts";
+import { collectCppComments, withCppComment, takeComment } from "./cpp-comments.ts";
 import { switchStep } from "./switch.ts";
 
 const skipped = new Set(["comment", "empty_statement"]);
@@ -103,8 +103,12 @@ function statement(node: SyntaxNode, scope: Scope, context: Context): Step | und
             text: [],
           };
     case "switch_statement": {
-      const selection = switchStep(node, field(node, "value"), (parts) =>
-        statements(parts, nested, context),
+      const selection = switchStep(
+        node,
+        field(node, "value"),
+        context.comments,
+        context.visible,
+        (parts) => statements(parts, nested, context),
       );
       if (selection?.kind === "case") count(context, selection.arms.length - 1, node);
       return selection;
@@ -132,12 +136,13 @@ function statement(node: SyntaxNode, scope: Scope, context: Context): Step | und
 
 function subprogram(method: SyntaxNode, context: Context) {
   const line = lineOf(method);
+  const header = takeComment(context.comments, line, context.visible);
   const signature = field(method, "name").text + field(method, "parameters").text;
   const block = field(method, "body");
   const scope = { entry: line, depth: 0 };
   count(context, 2, method);
   if (block.type === "block")
-    return { line, signature, body: statements(operands(block), scope, context) };
+    return { ...header, signature, body: statements(operands(block), scope, context) };
   const value = operands(block)[0];
   count(context, 1, method);
   const step: Step = {
@@ -146,7 +151,7 @@ function subprogram(method: SyntaxNode, context: Context) {
     targetLine: line,
     text: value ? (expression(value, context.math) ?? joinText(value.text)) : [],
   };
-  return { line, signature, body: [step] };
+  return { ...header, signature, body: [step] };
 }
 
 export function convertCSharp(root: SyntaxNode, visible = false): ConversionResult {
@@ -160,6 +165,7 @@ export function convertCSharp(root: SyntaxNode, visible = false): ConversionResu
     return node.type.startsWith("preproc_if") ? [node] : [];
   });
   let nodes = topLevel;
+  let mainLine: number | undefined;
   if (topLevel.length === 0 && operands(root).length > 0) {
     const [method] = methods;
     const body = methods.length === 1 && method ? mainBody(method) : undefined;
@@ -170,6 +176,7 @@ export function convertCSharp(root: SyntaxNode, visible = false): ConversionResu
           : "Нужны инструкции верхнего уровня или один метод static void Main() с телом";
       return { ok: false, errors: [method ? at(lineOf(method), message) : { message }] };
     }
+    mainLine = lineOf(method);
     nodes = operands(body);
   }
   try {
@@ -184,7 +191,11 @@ export function convertCSharp(root: SyntaxNode, visible = false): ConversionResu
       visible,
       comments: collectCppComments(root),
     };
-    const entry = topLevel.length === 0 && methods[0] ? lineOf(methods[0]) : 1;
+    const entry = mainLine ?? 1;
+    const main =
+      mainLine !== undefined && context.comments.has(entry)
+        ? takeComment(context.comments, entry, visible)
+        : undefined;
     const body = statements(nodes, { entry, depth: 0 }, context);
     const hasMainReturn = context.hasReturn;
     const subprograms = helpers.map((method) => subprogram(method, context));
@@ -192,7 +203,7 @@ export function convertCSharp(root: SyntaxNode, visible = false): ConversionResu
       ok: true,
       program: {
         body,
-        ...(hasMainReturn ? { line: entry } : {}),
+        ...(main ?? (hasMainReturn ? { line: entry } : {})),
         ...(subprograms.length ? { subprograms } : {}),
       },
       warnings,

@@ -121,7 +121,7 @@ function branchOrLoop(node: SyntaxNode, scope: Scope, context: Conversion): Step
     case "switch_statement": {
       const value = conditionOf(node);
       if (!value) return undefined;
-      const selection = switchStep(node, value, (parts) =>
+      const selection = switchStep(node, value, context.comments, context.commentText, (parts) =>
         parts.flatMap((part) => statements(part, nested, context)),
       );
       if (selection?.kind === "case") addBlocks(context, selection.arms.length - 1);
