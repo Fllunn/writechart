@@ -274,3 +274,25 @@ test("диалог замены примера имеет приоритет н�
   await button(page, "Заменить").click();
   await stepAt(page, 4);
 });
+test("Enter проходит весь тур и сохраняет своё действие в редакторе", async ({ page }) => {
+  await begin(page);
+  const enter = () => page.keyboard.press("Enter");
+  const newline = async () => {
+    const lines = codeOf(page).locator(".cm-line");
+    const before = await lines.count();
+    await codeOf(page).press("Enter");
+    await expect(lines).toHaveCount(before + 1);
+  };
+  await newline();
+  for (const key of ["Escape", "Tab", "Tab"]) await page.keyboard.press(key);
+  for (let i = 1; i <= 8; i++) {
+    await stepAt(page, i);
+    await expect(button(page, "Далее"), `Шаг ${i}`).toBeFocused();
+    await enter();
+  }
+  await expect(button(page, "Готово")).toBeFocused();
+  await enter();
+  await expect(button(page, "Справка")).toBeFocused();
+  await newline();
+  await expect(page.getByRole("region", { name: "Обучение" })).toHaveCount(0);
+});

@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import { useLayoutEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { steps } from "./steps";
 import type { Tour } from "./use-tour";
@@ -9,6 +10,42 @@ const unavailable: Partial<Record<(typeof steps)[number]["id"], string>> = {
   link: "Когда схема будет готова, нажмите на блок, чтобы найти его строки в коде.",
   export: "Когда блок-схема будет построена, её можно будет скачать.",
 };
+
+// Enter активирует обычную кнопку. При переходе пользователя в поле или меню
+// не перехватываем клавишу и не возвращаем фокус принудительно.
+function useNextFocus(step: Tour["active"]) {
+  const ref = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const button = ref.current;
+    if (!button) return;
+    const focus = () => button.focus({ preventScroll: true });
+    focus();
+    // Меню и диалог назначают начальный фокус после монтирования портала.
+    const controller = new AbortController();
+    const options = { signal: controller.signal, capture: true };
+    const stop = () => controller.abort();
+    document.addEventListener("keydown", stop, options);
+    document.addEventListener("pointerdown", stop, options);
+    document.addEventListener(
+      "focusin",
+      (event) => {
+        const target = event.target;
+        if (!(target instanceof Element) || target === button) return;
+        if (
+          target.closest("[data-guided-menu]") ||
+          button.closest('[role="dialog"]')?.contains(target)
+        ) {
+          queueMicrotask(() => {
+            if (!controller.signal.aborted && document.activeElement === target) focus();
+          });
+        }
+      },
+      options,
+    );
+    return stop;
+  }, [step]);
+  return ref;
+}
 
 export function TourCard({
   tour,
@@ -21,6 +58,7 @@ export function TourCard({
   readonly available?: boolean;
   readonly reveal?: (() => void) | undefined;
 }) {
+  const next = useNextFocus(tour.active);
   const index = steps.findIndex((item) => item.id === tour.active?.step);
   const item = steps[index];
   const title = item?.title ?? "Обучение завершено";
@@ -74,7 +112,10 @@ export function TourCard({
           </Button>
         )}
         <Button
-          data-tour-next=""
+          ref={next}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && event.repeat) event.preventDefault();
+          }}
           aria-disabled={tour.waiting || undefined}
           aria-describedby="tour-description"
           onClick={() => (item ? tour.move("next") : tour.close())}

@@ -114,7 +114,7 @@ export function TourLayer({
     }
     attach();
     const mutations = watchTarget(targetId, findTarget(), attach);
-    card.querySelector<HTMLElement>("[data-tour-next]")?.focus({ preventScroll: true });
+
     return () => {
       mutations.disconnect();
       release?.();
