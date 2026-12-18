@@ -31,8 +31,10 @@ describe("parseEnv", () => {
     expect(parseEnv({ DATABASE_URL, PORT: "8080" }).data?.PORT).toBe(8080);
   });
 
-  test("fails without DATABASE_URL", () => {
-    expect(failedKeys({})).toEqual(["DATABASE_URL"]);
+  test("works without DATABASE_URL (no database)", () => {
+    const result = parseEnv({ DATABASE_URL: "" });
+    expect(result.success).toBe(true);
+    expect(result.data?.DATABASE_URL).toBeUndefined();
   });
 
   test("fails on a non-postgres DATABASE_URL", () => {

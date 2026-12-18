@@ -2,6 +2,7 @@ import { createApp } from "./app.ts";
 import { parseEnv } from "./config/env.ts";
 import { createPool } from "./lib/db.ts";
 import { createLogger } from "./lib/logger.ts";
+import { createRenderPool } from "./modules/render/index.ts";
 
 const parsed = parseEnv(process.env);
 if (!parsed.success) {
@@ -14,8 +15,14 @@ if (!parsed.success) {
 const env = parsed.data;
 
 const logger = createLogger({ level: env.LOG_LEVEL, pretty: env.NODE_ENV === "development" });
-const pool = createPool(env.DATABASE_URL);
-const app = createApp({ pool, logger });
+const pool = env.DATABASE_URL === undefined ? undefined : createPool(env.DATABASE_URL);
+// Один поток построения, очередь 10, таймаут 15 с (замер PNG 20 листов, design «Пул»).
+const renderPool = createRenderPool({
+  maxQueue: 10,
+  timeoutMs: 15_000,
+  resourceLimits: { maxOldGenerationSizeMb: 512 },
+});
+const app = createApp({ pool, logger, mcp: { pool: renderPool } });
 
 const server = app.listen(env.PORT, env.HOST, (error) => {
   if (error) throw error;
@@ -39,8 +46,7 @@ function shutdown(reason: string): void {
 
   // Ошибка close() бывает, только если сервер не запустился; базу закрываем всё равно.
   server.close(() => {
-    pool
-      .end()
+    Promise.all([pool?.end(), renderPool.close()])
       .catch((error: unknown) => {
         logger.error({ err: error }, "Failed to close database pool");
         process.exitCode = 1;

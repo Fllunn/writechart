@@ -48,6 +48,12 @@ describe("GET /api/health/ready", () => {
     // strictObject в схеме: лишних полей (текста ошибки) в ответе нет.
     expect(ReadyResponse.parse(res.body)).toEqual({ status: "error", db: "error" });
   });
+
+  test("returns ok with db off when no database is configured", async () => {
+    const res = await request(createApp({ logger })).get("/api/health/ready");
+    expect(res.status).toBe(200);
+    expect(ReadyResponse.parse(res.body)).toEqual({ status: "ok", db: "off" });
+  });
 });
 
 test("health requests are not logged", async () => {

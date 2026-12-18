@@ -8,7 +8,8 @@ const EnvSchema = z.object({
   NODE_ENV: optional(z.enum(["development", "production", "test"]).default("development")),
   HOST: optional(z.string().default("127.0.0.1")),
   PORT: optional(z.coerce.number().int().min(1).max(65535).default(3000)),
-  DATABASE_URL: optional(z.url({ protocol: /^postgres(ql)?$/ })),
+  // Не задан — бэкенд работает без базы (ready отвечает `db: "off"`).
+  DATABASE_URL: optional(z.url({ protocol: /^postgres(ql)?$/ }).optional()),
   LOG_LEVEL: optional(
     z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
   ),
