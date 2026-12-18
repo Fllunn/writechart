@@ -1,6 +1,7 @@
-// «Подключить AI»: промпт, по которому агент сам подключит MCP-сервер сайта, и шаги для людей.
+// «Подключить AI»: промпт, по которому агент сам подключит MCP-сервер сайта, пример промпта для работы
+// и шаги для людей.
 import { Bot, Check, Copy } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -11,7 +12,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { manualSteps } from "./manual-steps";
-import { agentPrompt, mcpUrl } from "./mcp-url";
+import { agentPrompt, mcpUrl, newChatNote, usageHint, usagePrompt } from "./mcp-url";
 
 const copiedMs = 1400;
 
@@ -44,8 +45,36 @@ function ManualSteps({ url }: { readonly url: string }) {
             <p className="text-muted-foreground break-words">{text}</p>
           </section>
         ))}
+        <p className="text-muted-foreground">{newChatNote}</p>
       </div>
     </details>
+  );
+}
+
+interface PromptBlockProps {
+  readonly title: string;
+  readonly text: string;
+  readonly onNotice: ConnectAiDialogProps["onNotice"];
+  readonly children?: ReactNode;
+}
+
+/** Промпт с заголовком и своей кнопкой «Копировать». */
+function PromptBlock({ title, text, onNotice, children }: PromptBlockProps) {
+  const { copied, copy } = useCopy(text, onNotice);
+  return (
+    <section aria-label={title} className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="text-[15px] font-semibold">{title}</h4>
+        <Button variant="outline" onClick={() => void copy()}>
+          {copied ? <Check data-icon="inline-start" /> : <Copy data-icon="inline-start" />}
+          {copied ? "Скопировано" : "Копировать"}
+        </Button>
+      </div>
+      <pre className="rounded-[8px] border bg-[#f7f8fb] px-3 py-2 text-[13px] whitespace-pre-wrap">
+        {text}
+      </pre>
+      {children}
+    </section>
   );
 }
 
@@ -56,8 +85,6 @@ export interface ConnectAiDialogProps {
 
 export function ConnectAiDialog({ onNotice }: ConnectAiDialogProps) {
   const url = mcpUrl();
-  const prompt = agentPrompt(url);
-  const { copied, copy } = useCopy(prompt, onNotice);
   return (
     <Dialog>
       <DialogTrigger
@@ -75,18 +102,12 @@ export function ConnectAiDialog({ onNotice }: ConnectAiDialogProps) {
             Добавьте Writechart в AI-агента как MCP-сервер: агент сам построит блок-схему по коду.
           </DialogDescription>
         </DialogHeader>
-        <section aria-label="Промпт для агента" className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <h4 className="text-[15px] font-semibold">Промпт для агента</h4>
-            <Button variant="outline" onClick={() => void copy()}>
-              {copied ? <Check data-icon="inline-start" /> : <Copy data-icon="inline-start" />}
-              {copied ? "Скопировано" : "Копировать"}
-            </Button>
-          </div>
-          <pre className="rounded-[8px] border bg-[#f7f8fb] px-3 py-2 text-[13px] whitespace-pre-wrap">
-            {prompt}
-          </pre>
-        </section>
+        <PromptBlock title="Промпт для агента" text={agentPrompt(url)} onNotice={onNotice}>
+          <p className="text-muted-foreground">{newChatNote}</p>
+        </PromptBlock>
+        <PromptBlock title="Как пользоваться" text={usagePrompt} onNotice={onNotice}>
+          <p className="text-muted-foreground">{usageHint}</p>
+        </PromptBlock>
         <ManualSteps url={url} />
       </DialogContent>
     </Dialog>
