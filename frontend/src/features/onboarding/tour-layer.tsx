@@ -4,10 +4,12 @@ import "./tour-card.css";
 
 // Блокируем соседние ветви DOM, сохраняя исходный inert скрытых вкладок.
 function isolate(allowed: HTMLElement[]) {
+  // Портал подтверждения замены кода расположен вне рабочего экрана.
+  const workspace = allowed[0]?.parentElement;
   const hidden = new Set<HTMLElement>();
   for (const node of allowed) {
     let current = node;
-    while (current !== document.body && current.parentElement) {
+    while (current !== workspace && current !== document.body && current.parentElement) {
       for (const sibling of current.parentElement.children) {
         if (
           sibling instanceof HTMLElement &&
@@ -86,7 +88,12 @@ export function TourLayer({
       const menu = document.querySelector<HTMLElement>("[data-guided-menu][data-open]");
       // Base UI меняет transform списка при открытии. Внешний Positioner уже имеет итоговый размер.
       const goal = menu?.parentElement ?? menu ?? trigger;
-      const restore = isolate([card, ...(trigger ? [trigger] : []), ...(menu ? [menu] : [])]);
+      if (!menu) trigger?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      const canvas =
+        targetId === "zoom"
+          ? document.querySelector<HTMLElement>("#chart-pane [data-flowchart-viewport]")
+          : null;
+      const restore = isolate([card, trigger, menu, canvas].filter((el) => el !== null));
       const disconnect = menu ? connectMenu(menu, card) : undefined;
       const measure = () => position(card, ring, goal, targetId);
       measure();
@@ -119,6 +126,7 @@ export function TourLayer({
         aria-hidden="true"
         ref={frame}
         data-testid="tour-frame"
+        data-tour-frame=""
         className="pointer-events-none fixed z-[55] rounded-lg border-2 border-primary shadow-[0_0_0_200vmax_rgba(15,23,42,0.35)]"
       />
       <div

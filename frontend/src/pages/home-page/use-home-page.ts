@@ -1,10 +1,11 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, useLayoutEffect } from "react";
 import { flushSync } from "react-dom";
 import { useDocuments } from "@/features/document/use-documents";
 import { openingExample, type Example } from "@/features/examples/catalog";
 import type { ViewportHandle } from "@/features/flowchart/zoom/zoom-viewport";
 import { useSettings } from "@/features/settings/use-settings";
 import { useTour } from "@/features/onboarding/use-tour";
+import { chooseMode } from "@/features/onboarding/mode";
 import { useNotice } from "@/features/workspace/use-notice";
 import { useWorkspace } from "@/features/workspace/use-workspace";
 import { phoneQuery, useMediaQuery } from "@/lib/use-media-query";
@@ -37,9 +38,25 @@ function useSheets(count: number, clear: () => void) {
  * каркас и уведомления. Фичи не импортируют друг друга, поэтому связь живёт на странице.
  */
 export function useHomePage() {
-  const tour = useTour();
   const settings = useSettings();
-  const code = useCodeDocuments();
+  const session = useSession(settings, "python");
+  const { code, flowchart } = session;
+  const tour = useTour(
+    chooseMode(
+      code.code,
+      flowchart.preparing || !!flowchart.pendingBuild,
+      flowchart.exportable && flowchart.errors.length === 0,
+    ),
+  );
+  useRestoreTourFocus(tour);
+  return { ...session, tour };
+}
+
+export function useSession(
+  settings: ReturnType<typeof useSettings>,
+  initial: ReturnType<typeof useCodeDocuments>["language"],
+) {
+  const code = useCodeDocuments(initial);
   const { language, editorRef } = code;
   const documents = useDocuments(sampleDocuments);
   const workspace = useWorkspace();
@@ -82,7 +99,6 @@ export function useHomePage() {
   };
   return {
     settings,
-    tour,
     code,
     workspace,
     notice,
@@ -100,4 +116,19 @@ export function useHomePage() {
   };
 }
 
+function useRestoreTourFocus(tour: ReturnType<typeof useTour>) {
+  const running = !!tour.active || !!tour.finished;
+  const previous = useRef(false);
+  useLayoutEffect(() => {
+    if (previous.current && !running) {
+      const handle = requestAnimationFrame(() => {
+        if (document.activeElement === document.body)
+          document.querySelector<HTMLElement>('[data-tour-target="help"]')?.focus();
+      });
+      previous.current = false;
+      return () => cancelAnimationFrame(handle);
+    }
+    previous.current = running;
+  }, [running]);
+}
 export type HomePageModel = ReturnType<typeof useHomePage>;

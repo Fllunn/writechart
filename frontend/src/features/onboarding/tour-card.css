@@ -1,3 +1,6 @@
+body:has([role="alertdialog"][data-open]) :is(.tour-bubble, [data-tour-frame]) {
+  visibility: hidden;
+}
 .tour-bubble {
   --pointer: 50%;
   filter: drop-shadow(0 5px 12px rgb(15 23 42 / 12%));
@@ -37,6 +40,11 @@
 }
 .tour-bubble[data-side="none"]::after {
   display: none;
+}
+@media (width <= 760px) {
+  [data-guided-menu] {
+    max-height: min(var(--available-height), max(90px, calc(100dvh - 388px)));
+  }
 }
 @media (width < 832px) {
   .tour-settings {

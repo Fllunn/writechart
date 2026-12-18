@@ -51,7 +51,59 @@ function startsPan(event: PointerEvent) {
   return (event.buttons & 4) !== 0;
 }
 
-export function listenToCanvas(node: HTMLElement, percent: () => number, zoom: Zoom) {
+function zoomGestures(
+  node: HTMLElement,
+  percent: () => number,
+  zoom: Zoom,
+  completion?: () => undefined | (() => void),
+) {
+  let timer: number | undefined;
+  let pinch: (() => void) | undefined;
+  function change(value: number, point: Point) {
+    const previous = percent();
+    zoom(value, point);
+    return previous !== percent() ? completion?.() : undefined;
+  }
+  const wheel = wheelHandler(node, percent, (value, point) => {
+    const done = change(value, point);
+    if (!done) return;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(done, 180);
+  });
+
+  return {
+    wheel,
+    scale: (value: number, point: Point) => {
+      pinch = change(value, point) ?? pinch;
+    },
+    release: () => {
+      pinch?.();
+      pinch = undefined;
+    },
+    dispose: () => window.clearTimeout(timer),
+  };
+}
+
+function beginPan(node: HTMLElement, event: PointerEvent, points: Map<number, Point>) {
+  if (!startsPan(event)) return;
+  if (event.pointerType === "mouse") node.dataset.panning = "";
+  const left = event.pointerType !== "touch" && event.button === 0;
+  const target = event.target instanceof Element ? event.target : null;
+  points.set(event.pointerId, relative(node, event));
+  // Касание блока и щелчок левой кнопкой должны оставить обычный click на SVG-элементе:
+  // левая кнопка захватывает указатель, только когда начато перемещение.
+  if (left) return event.pointerId;
+  if (event.pointerType !== "touch" || !target?.closest("[data-block-id][role=button]")) {
+    node.setPointerCapture(event.pointerId);
+  }
+}
+export function listenToCanvas(
+  node: HTMLElement,
+  percent: () => number,
+  zoom: Zoom,
+  completion?: () => undefined | (() => void),
+) {
+  const input = zoomGestures(node, percent, zoom, completion);
   const points = new Map<number, Point>();
   let dragged = false;
   /** Перемещение левой кнопкой: следующий щелчок гасится, блок не выделяется. */
@@ -60,24 +112,13 @@ export function listenToCanvas(node: HTMLElement, percent: () => number, zoom: Z
   let leftPointer: number | undefined;
   const controller = new AbortController();
   const { signal } = controller;
-  node.addEventListener("wheel", wheelHandler(node, percent, zoom), { passive: false, signal });
+  node.addEventListener("wheel", input.wheel, { passive: false, signal });
   node.addEventListener(
     "pointerdown",
     (event) => {
       dragged = false;
       leftDrag = false;
-      if (!startsPan(event)) return;
-      if (event.pointerType === "mouse") node.dataset.panning = "";
-      const left = event.pointerType !== "touch" && event.button === 0;
-      const target = event.target instanceof Element ? event.target : null;
-      points.set(event.pointerId, relative(node, event));
-      // Касание блока и щелчок левой кнопкой должны оставить обычный click на SVG-элементе:
-      // левая кнопка захватывает указатель, только когда начато перемещение.
-      leftPointer = left ? event.pointerId : undefined;
-      if (left) return;
-      if (event.pointerType !== "touch" || !target?.closest("[data-block-id][role=button]")) {
-        node.setPointerCapture(event.pointerId);
-      }
+      leftPointer = beginPan(node, event, points);
     },
     { signal },
   );
@@ -103,14 +144,16 @@ export function listenToCanvas(node: HTMLElement, percent: () => number, zoom: Z
         dragged = true;
       }
       if (before.span && after.span !== before.span)
-        zoom((percent() * after.span) / before.span, before.center);
+        input.scale((percent() * after.span) / before.span, before.center);
       node.scrollLeft += before.center.x - after.center.x;
       node.scrollTop += before.center.y - after.center.y;
     },
     { signal },
   );
   function release(event: PointerEvent) {
-    points.delete(event.pointerId);
+    if (points.delete(event.pointerId) && points.size < 2) {
+      input.release();
+    }
     if (event.pointerType === "mouse") delete node.dataset.panning;
   }
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) {
@@ -130,6 +173,7 @@ export function listenToCanvas(node: HTMLElement, percent: () => number, zoom: Z
   );
   return () => {
     delete node.dataset.panning;
+    input.dispose();
     controller.abort();
   };
 }

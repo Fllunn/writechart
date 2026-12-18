@@ -28,7 +28,7 @@ interface SettingsDialogProps {
 
 const sectionTitle = "mb-1.5 text-[15px] font-semibold";
 
-function FlowchartSection({ settings, onChange, commentsUnavailable }: SettingsDialogProps) {
+function FlowchartSection({ settings, onChange, commentsUnavailable, guide }: SettingsDialogProps) {
   return (
     <section aria-labelledby="flowchart-settings-title">
       <h3 id="flowchart-settings-title" className={sectionTitle}>
@@ -41,12 +41,14 @@ function FlowchartSection({ settings, onChange, commentsUnavailable }: SettingsD
         disabled={commentsUnavailable}
         onChange={(comments) => onChange({ comments })}
       />
-      <Toggle
-        title="Разбивать на листы"
-        hint="Для вставки в отчёт, 165 × 257 мм"
-        checked={settings.splitSheets}
-        onChange={(splitSheets) => onChange({ splitSheets })}
-      />
+      <div className={guide ? "rounded-md bg-accent ring-4 ring-accent" : "contents"}>
+        <Toggle
+          title="Разбивать на листы"
+          hint="Для вставки в отчёт, 165 × 257 мм"
+          checked={settings.splitSheets}
+          onChange={(splitSheets) => onChange({ splitSheets })}
+        />
+      </div>
       <Toggle title="Сетка" checked={settings.grid} onChange={(grid) => onChange({ grid })} />
     </section>
   );
@@ -127,10 +129,12 @@ export function SettingsDialog(props: SettingsDialogProps) {
           </DialogHeader>
           <FlowchartSection {...props} />
           <Separator />
-          <AppearanceFields
-            settings={settings.appearance}
-            onChange={(appearance) => onChange({ appearance })}
-          />
+          <div className={props.guide ? "rounded-md bg-accent ring-4 ring-accent" : "contents"}>
+            <AppearanceFields
+              settings={settings.appearance}
+              onChange={(appearance) => onChange({ appearance })}
+            />
+          </div>
           <Separator />
           <EditorSection settings={settings} onChange={onChange} />
           <div className="flex items-center justify-between gap-3 pt-0.5">

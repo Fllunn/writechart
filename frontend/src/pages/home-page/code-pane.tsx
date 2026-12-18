@@ -6,22 +6,34 @@ import { ExamplesMenu } from "@/features/examples/examples-menu";
 import type { HomePageModel } from "./use-home-page";
 
 /** Область кода: панель, поле, ошибки и строка состояния. */
-export function CodePane({ page }: { readonly page: HomePageModel }) {
+export function CodePane({
+  page,
+  parked,
+}: {
+  readonly page: HomePageModel;
+  readonly parked?: boolean;
+}) {
   const { code, flowchart, selection, settings } = page;
   const { editorRef } = code;
   return (
     <>
       <CodeToolbar
-        guideLanguage={page.tour.active?.step === "language"}
+        guideLanguage={!parked && page.tour.active?.step === "language"}
         language={code.language}
-        onLanguage={page.changeLanguage}
+        onLanguage={(value) => {
+          page.changeLanguage(value);
+          page.tour.move("language-selected");
+        }}
         examples={
           <ExamplesMenu
-            guided={page.tour.active?.step === "examples"}
+            guided={!parked && page.tour.active?.step === "examples"}
             language={code.language}
             code={code.code}
             base={page.document.base}
-            onLoad={page.loadExample}
+            onLoad={(example) => {
+              page.loadExample(example);
+              page.tour.move("example-loaded");
+            }}
             onClear={page.clearCode}
           />
         }

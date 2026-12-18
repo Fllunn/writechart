@@ -38,6 +38,7 @@ export function position(
   if (!hasTarget) return place(card, "none", (vw - width) / 2, maxY, 0);
   if (targetId === "zoom" && left < width && above >= margin)
     return place(card, "above", x, above, cx - x);
+  if (vw <= 760 && below <= maxY) return place(card, "below", x, maxY, cx - x);
   if (targetId === "help" && below <= maxY) return place(card, "below", x, below, cx - x);
   if (available >= width && vw > 760) return place(card, side, beside, y, cy - y);
   if (below <= maxY) return place(card, "below", x, below, cx - x);

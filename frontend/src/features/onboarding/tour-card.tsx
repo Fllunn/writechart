@@ -3,7 +3,24 @@ import { Button } from "@/components/ui/button";
 import { steps } from "./steps";
 import type { Tour } from "./use-tour";
 
-export function TourCard({ tour, phone }: { readonly tour: Tour; readonly phone: boolean }) {
+const unavailable: Partial<Record<(typeof steps)[number]["id"], string>> = {
+  chart: "После ввода корректного кода здесь появится блок-схема.",
+  zoom: "Когда схема будет готова, её можно будет увеличить, уменьшить или вписать в область просмотра.",
+  link: "Когда схема будет готова, нажмите на блок, чтобы найти его строки в коде.",
+  export: "Когда блок-схема будет построена, её можно будет скачать.",
+};
+
+export function TourCard({
+  tour,
+  phone,
+  available = true,
+  reveal,
+}: {
+  readonly tour: Tour;
+  readonly phone: boolean;
+  readonly available?: boolean;
+  readonly reveal?: (() => void) | undefined;
+}) {
   const index = steps.findIndex((item) => item.id === tour.active?.step);
   const item = steps[index];
   const title = item?.title ?? "Обучение завершено";
@@ -31,7 +48,10 @@ export function TourCard({ tour, phone }: { readonly tour: Tour; readonly phone:
             </span>
           )}
         </div>
-        <p className="mt-2 leading-5 text-muted-foreground">{text}</p>
+        <p className="mt-2 leading-5 text-muted-foreground">
+          {item && !available ? (unavailable[item.id] ?? text) : text}
+        </p>
+        {tour.explanation && <p className="mt-2 text-sm">{tour.explanation}</p>}
       </div>
       <Button
         variant="ghost"
@@ -42,6 +62,11 @@ export function TourCard({ tour, phone }: { readonly tour: Tour; readonly phone:
       >
         <X />
       </Button>
+      {reveal && (
+        <Button variant="secondary" className="mt-2" onClick={reveal}>
+          Показать в коде
+        </Button>
+      )}
       <div className="mt-4 flex justify-end gap-2">
         {index > 0 && (
           <Button variant="ghost" onClick={() => tour.move("back")}>
@@ -50,6 +75,7 @@ export function TourCard({ tour, phone }: { readonly tour: Tour; readonly phone:
         )}
         <Button
           data-tour-next=""
+          aria-disabled={tour.waiting || undefined}
           aria-describedby="tour-description"
           onClick={() => (item ? tour.move("next") : tour.close())}
         >

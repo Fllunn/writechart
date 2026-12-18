@@ -18,6 +18,7 @@ import { ExportName } from "./export-name";
 type Format = "svg" | "png" | "drawio";
 
 interface ExportMenuProps {
+  readonly onSuccess?: () => void;
   readonly guided?: boolean;
   /** Листы готовой схемы (SVG ядра). */
   readonly sheets: readonly FlowchartSheet[] | null;
@@ -65,12 +66,13 @@ function useExport(props: ExportMenuProps) {
     return true;
   }
   async function save(format: Format) {
-    if (busy) return;
+    if (busy || !props.available) return;
     setBusy(true);
     try {
       if (await (format === "drawio" ? drawioFile() : sheetFile(format))) {
         const scope = format === "drawio" ? (count > 1 ? "все листы" : sheetLabel) : sheetLabel;
         onNotice(`Скачивание началось: ${formatNames[format]}, ${scope.toLowerCase()}.`);
+        props.onSuccess?.();
       }
     } catch {
       onNotice(`Не удалось скачать ${formatNames[format]}. Попробуйте ещё раз.`, "error");

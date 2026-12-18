@@ -43,6 +43,7 @@ export function PageActions({ page }: { readonly page: HomePageModel }) {
       />
       <ExportMenu
         guided={tour.active?.step === "export"}
+        onSuccess={() => tour.move("export-succeeded")}
         sheets={flowchart.sheets}
         current={page.sheets.current}
         available={flowchart.exportable}
