@@ -33,7 +33,7 @@ test("draw.io скачивает актуальную схему одной ст
   const chart = page.getByRole("figure", { name: "Блок-схема" });
   const button = exportButton(page);
   const code = page.getByRole("textbox", { name: "Код программы" });
-  await setSetting(page, "Разбивать на листы", false);
+  await setSetting(page, "Разбивать схему на листы", false);
   await expect(button).toBeEnabled();
   await code.fill("if x\n    print(x)\n");
   await expect(staleBanner(page)).toBeVisible();
@@ -57,8 +57,8 @@ test("draw.io сохраняет все листы предпросмотра в
   await page.goto("/");
   const chart = page.getByRole("figure", { name: "Блок-схема" });
   const sheets = chart.getByTestId("flowchart-sheet");
-  await setSetting(page, "Разбивать на листы", true);
-  await setSetting(page, "Показывать комментарии", true);
+  await setSetting(page, "Разбивать схему на листы", true);
+  await setSetting(page, "Показывать комментарии из кода", true);
   await page
     .getByRole("textbox", { name: "Код программы" })
     .fill(

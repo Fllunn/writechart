@@ -40,10 +40,10 @@ export const settingSwitch = (name: string) =>
     name: new RegExp(`^${name}`, "u"),
   });
 
-/** Закрыть диалог настроек кнопкой «Готово» и дождаться закрытия. */
+/** Закрыть диалог настроек крестиком и дождаться закрытия. */
 export async function closeSettings() {
   const dialog = screen.queryByRole("dialog", { name: "Настройки" });
   if (!dialog) return;
-  fireEvent.click(within(dialog).getByRole("button", { name: "Готово" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Настройки" })).toBeNull());
 }

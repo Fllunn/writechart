@@ -13,7 +13,7 @@ import {
 } from "./support/page";
 
 async function expectPythonComments(page: Page) {
-  const comments = await settingSwitch(page, "Показывать комментарии");
+  const comments = await settingSwitch(page, "Показывать комментарии из кода");
   await expect(comments).not.toHaveAttribute("aria-disabled", "true");
   await closeSettings(page);
 }
@@ -36,9 +36,11 @@ test("C# строит схему, выделяет ошибку, скачива�
   expect((await wasm).ok()).toBe(true);
   await expect(chart.getByText("Ввод n", { exact: true })).toBeVisible();
   await expect(chart.getByText("draft = 19", { exact: true })).toBeHidden();
-  const comments = await settingSwitch(page, "Показывать комментарии");
+  const comments = await settingSwitch(page, "Показывать комментарии из кода");
   await expect(comments).not.toHaveAttribute("aria-disabled", "true");
-  await expect(page.getByRole("dialog", { name: "Настройки" })).toContainText("Включая экспорт");
+  await expect(page.getByRole("dialog", { name: "Настройки" })).toContainText(
+    "Комментарии попадут в экспорт",
+  );
   await closeSettings(page);
   await page.getByRole("button", { name: "Примеры" }).click();
   await expect(page.getByRole("menuitem")).toHaveText([
@@ -52,7 +54,7 @@ test("C# строит схему, выделяет ошибку, скачива�
   ]);
   await page.keyboard.press("Escape");
 
-  await setSetting(page, "Разбивать на листы", false);
+  await setSetting(page, "Разбивать схему на листы", false);
   const csharpDraft = "int n = 2;\nn += 3;\nConsole.WriteLine(n);";
   await code.fill(csharpDraft);
   await expect(chart.getByText("n += 3", { exact: true })).toBeVisible();

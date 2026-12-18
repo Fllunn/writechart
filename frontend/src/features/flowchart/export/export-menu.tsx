@@ -48,7 +48,7 @@ function useExport(props: ExportMenuProps) {
     const result = await downloadSheet(clean, format, count > 1 ? current + 1 : undefined, title);
     if (result === "png-too-large") {
       onNotice(
-        "Схема слишком большая для PNG. Скачайте SVG или включите «Разбивать на листы».",
+        "Схема слишком большая для PNG. Скачайте SVG или включите «Разбивать схему на листы».",
         "error",
       );
       return false;
