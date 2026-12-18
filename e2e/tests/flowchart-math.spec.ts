@@ -76,7 +76,7 @@ test("формула с индексами читается в предпрос�
   await page.goto("/");
   const chart = page.getByRole("figure", { name: "Блок-схема" });
   const code = page.getByRole("textbox", { name: "Код программы" });
-  await setSetting(page, "Разбивать на листы", false);
+  await setSetting(page, "Разбивать схему на листы", false);
   await code.fill(program);
   const formula = chart.locator("svg g[data-block-id]").filter({ hasText: "result =" });
   await expect(formula).toBeVisible();

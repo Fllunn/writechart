@@ -19,7 +19,7 @@ import {
 } from "../../support/home-page";
 import { clearStorageAroundTests } from "../../support/memory-storage";
 
-const comments = () => settingSwitch("Показывать комментарии");
+const comments = () => settingSwitch("Показывать комментарии из кода");
 
 clearStorageAroundTests();
 
@@ -49,7 +49,7 @@ test("C# и Python сохраняют свои черновики и строя�
   expect(lastWorker().init?.language).toBe("csharp");
   expect(editorText()).toBe(csharpSampleCode);
   expect(comments()).not.toHaveAttribute("aria-disabled", "true");
-  expect(comments()).toHaveAccessibleDescription("Включая экспорт");
+  expect(comments()).toHaveAccessibleDescription("Комментарии попадут в экспорт");
   await closeSettings();
   const items = await exampleItems();
   expect(items.map((item) => item.textContent)).toEqual([
