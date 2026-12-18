@@ -18,9 +18,10 @@ interface LineMark {
   readonly to?: string;
 }
 
-/** Пути линий — `path` со `stroke-linecap`: контуры фигур и соединителей его не имеют. */
+/** Пути линий — `path` первой группы SVG: контуры фигур и соединителей лежат в других группах. */
 function lineMarks(svg: string): LineMark[] {
-  return [...svg.matchAll(/<path [^>]*stroke-linecap="[^"]*"[^>]*>/g)].map(([tag]) => {
+  const lines = /^<svg [^>]*><g [^>]*>(.*?)<\/g>/.exec(svg)?.[1] ?? "";
+  return [...lines.matchAll(/<path [^>]*>/g)].map(([tag]) => {
     const from = /data-from="([^"]*)"/.exec(tag)?.[1];
     const to = /data-to="([^"]*)"/.exec(tag)?.[1];
     return { ...(from === undefined ? {} : { from }), ...(to === undefined ? {} : { to }) };

@@ -4,9 +4,12 @@ interface Point {
 }
 
 // Ядро рисует соединения отрезками M x y L x y, в том числе после стрелок.
+// Линии — в первой группе SVG; у линий со стрелкой ещё и свой stroke-linecap.
+const flowLines = ":scope > g:first-child > path, path[stroke-linecap]";
+
 function verticalStarts(svg: SVGSVGElement) {
   const starts = new Map<number, number[]>();
-  for (const path of svg.querySelectorAll("path[stroke-linecap]")) {
+  for (const path of svg.querySelectorAll(flowLines)) {
     const commands = path.getAttribute("d") ?? "";
     for (const match of commands.matchAll(/M ([\d.-]+) ([\d.-]+) L ([\d.-]+) ([\d.-]+)/g)) {
       const [, x, y, endX, endY] = match;

@@ -1,8 +1,7 @@
 // Чертёж → строка SVG. Только через строитель svg-builder.ts.
-import type { Comment, Connector, Drawing, FlowLine, Point, Shape } from "../drawing.ts";
+import type { Comment, Connector, Drawing, FlowLine, Shape } from "../drawing.ts";
 import { bracketArm, commentPaddingX } from "../layout/comments.ts";
 import { mathFont, mathGlyphs } from "../layout/fonts/font-metrics.ts";
-import { dataSkew, predefinedInset, preparationSkew } from "../layout/symbol-geometry.ts";
 import { labelLineHeight, type TextLine, type TextStyle } from "../layout/symbols.ts";
 import {
   el,
@@ -12,11 +11,11 @@ import {
   type SvgChild,
   type SvgNode,
 } from "./svg-builder.ts";
+import { outline, pointKey, points } from "./shape-outline.ts";
 
 const ink = "#000";
 const paper = "#fff";
 const textInk = "#222";
-const dash = "2 1";
 /** Базовая линия текста ниже середины строки на треть кегля: так по середине — центр заглавных букв. */
 const capCenter = 0.35;
 
@@ -33,92 +32,15 @@ function captionRuns(text: string): SvgChild[] {
     );
 }
 
-const pointKey = (point: Point) => `${n(point.x)},${n(point.y)}`;
-const points = (list: readonly Point[]) => list.map(pointKey).join(" ");
-
-function outline(shape: Shape): SvgNode[] {
-  const { x, y, width: w, height: h } = shape;
-  const dashed: SvgAttributes = shape.dashed ? { "stroke-dasharray": dash } : {};
-  switch (shape.kind) {
-    case "process":
-      return [el("rect", { x, y, width: w, height: h, ...dashed })];
-    case "predefined": {
-      const inset = predefinedInset(h);
-      return [
-        el("rect", { x, y, width: w, height: h }),
-        ...[x + inset, x + w - inset].map((side) =>
-          el("path", { d: `M ${n(side)} ${n(y)} V ${n(y + h)}` }),
-        ),
-      ];
-    }
-    case "preparation": {
-      const s = preparationSkew(h);
-      return [
-        el("polygon", {
-          points: points([
-            { x: x + s, y },
-            { x: x + w - s, y },
-            { x: x + w, y: y + h / 2 },
-            { x: x + w - s, y: y + h },
-            { x: x + s, y: y + h },
-            { x, y: y + h / 2 },
-          ]),
-        }),
-      ];
-    }
-    case "data": {
-      const s = dataSkew(w);
-      return [
-        el("polygon", {
-          points: points([
-            { x: x + s, y },
-            { x: x + w, y },
-            { x: x + w - s, y: y + h },
-            { x, y: y + h },
-          ]),
-          ...dashed,
-        }),
-      ];
-    }
-    case "decision":
-      return [
-        el("polygon", {
-          points: points([
-            { x: x + w / 2, y },
-            { x: x + w, y: y + h / 2 },
-            { x: x + w / 2, y: y + h },
-            { x, y: y + h / 2 },
-          ]),
-          ...dashed,
-        }),
-      ];
-    case "terminator": {
-      // Две горизонтальные прямые и две полуокружности.
-      const r = h / 2;
-      const d = [
-        `M ${n(x + r)} ${n(y)}`,
-        `H ${n(x + w - r)}`,
-        `A ${n(r)} ${n(r)} 0 0 1 ${n(x + w - r)} ${n(y + h)}`,
-        `H ${n(x + r)}`,
-        `A ${n(r)} ${n(r)} 0 0 1 ${n(x + r)} ${n(y)}`,
-        "Z",
-      ].join(" ");
-      return [el("path", { d, ...dashed })];
-    }
-  }
-}
-
 function captionText(
   lines: readonly TextLine[],
   x: number,
   centerY: number,
   style: TextStyle,
-  centered: boolean,
 ): SvgNode[] {
   const { size, supScale } = style;
   const lineHeight = labelLineHeight(lines, style);
   const top = centerY - (lines.length * lineHeight) / 2;
-  const anchor: SvgAttributes = centered ? { "text-anchor": "middle" } : {};
   return lines.map((line, i) => {
     // Базовая линия: середина строки плюс треть кегля — центр заглавных букв.
     const baseline = top + (i + 0.5) * lineHeight + size * capCenter;
@@ -136,7 +58,7 @@ function captionText(
         ),
       ];
     });
-    return el("text", { x, y: baseline, ...anchor }, children);
+    return el("text", { x, y: baseline }, children);
   });
 }
 
@@ -146,14 +68,13 @@ function shapeText(shape: Shape, drawing: Drawing): SvgNode[] {
     shape.x + shape.width / 2,
     shape.y + shape.height / 2,
     drawing.style,
-    true,
   );
 }
 
 /** Строки текста по левому краю внутри скобки, по центру по высоте. */
 function commentText(comment: Comment, drawing: Drawing): SvgNode[] {
   const left = comment.x + commentPaddingX(drawing.rules);
-  return captionText(comment.lines, left, comment.y + comment.height / 2, drawing.style, false);
+  return captionText(comment.lines, left, comment.y + comment.height / 2, drawing.style);
 }
 
 /** Скобка «[» и пунктир без стрелок; пунктир `3 3` в пикселях draw.io (пиксель — кегль / 12). */
@@ -186,9 +107,7 @@ function connector(
   ].join(" ");
   const baseline = y + drawing.style.size * capCenter;
   return el("g", {}, [
-    el("g", { fill: paper, stroke: ink, "stroke-width": 2 * drawing.strokeWidth }, [
-      el("path", { d }),
-    ]),
+    el("path", { d }),
     text([el("text", { x, y: baseline, "text-anchor": "middle" }, [item.label])]),
   ]);
 }
@@ -240,19 +159,24 @@ function flowLine(
   });
   const start = line.points[0];
   const startsAtArrow = start !== undefined && arrowEndpoints.has(pointKey(start));
-  const lineCap = arrows.length > 0 || startsAtArrow ? "butt" : "square";
+  // Квадратный конец задан группой линий; `butt` — у линий со стрелкой.
+  const lineCap: SvgAttributes =
+    arrows.length > 0 || startsAtArrow ? { "stroke-linecap": "butt" } : {};
   // Пометки блоков на пути линии: по ним интерфейс находит линии блока.
   const marks: SvgAttributes = {
     ...(line.from === undefined ? {} : { "data-from": line.from }),
     ...(line.to === undefined ? {} : { "data-to": line.to }),
   };
-  return [el("path", { d: commands.join(" "), "stroke-linecap": lineCap, ...marks }), ...arrows];
+  return [el("path", { d: commands.join(" "), ...lineCap, ...marks }), ...arrows];
 }
 
 /**
  * SVG чертежа: `viewBox` в мм чертежа (1:1), размеры — в мм с масштабом `scale`.
  * Лист для отчёта получает размер, с которым его вставляют в документ; при `scale = 1`
  * печать в масштабе 100 % даёт размеры чертежа.
+ *
+ * Общие стили — на группах, а не в каждом блоке: так лист вдвое легче. Структуру блока
+ * `<g data-block-id><g>контур</g><g>надпись</g></g>` читает интерфейс (подсветка, сетка).
  */
 export function renderSvg(drawing: Drawing, scale = 1): string {
   const { style } = drawing;
@@ -264,8 +188,9 @@ export function renderSvg(drawing: Drawing, scale = 1): string {
   }
   // Знаков, которых нет в шрифте (≤, ⌊), браузер ищет дальше по списку.
   const family = `${style.font.family}, Times New Roman, serif`;
-  const text = (nodes: SvgNode[], color = textInk, size = style.size) =>
-    el("g", { fill: color, stroke: "none", "font-family": family, "font-size": size }, nodes);
+  // Шрифт, кегль и выравнивание по центру наследуются от группы фигур.
+  const text = (nodes: SvgNode[], extra: SvgAttributes = {}) =>
+    el("g", { fill: textInk, stroke: "none", ...extra }, nodes);
   return serialize(
     el(
       "svg",
@@ -282,39 +207,54 @@ export function renderSvg(drawing: Drawing, scale = 1): string {
             fill: "none",
             stroke: ink,
             "stroke-width": drawing.strokeWidth,
+            "stroke-linecap": "square",
           },
           drawing.lines.flatMap((line) => flowLine(line, drawing.strokeWidth, arrowEndpoints)),
         ),
-        ...drawing.shapes.map((shape) =>
-          el("g", { "data-block-id": shape.id }, [
-            el(
-              "g",
-              { fill: paper, stroke: ink, "stroke-width": 2 * drawing.strokeWidth },
-              outline(shape),
+        el(
+          "g",
+          {
+            fill: paper,
+            stroke: ink,
+            "stroke-width": 2 * drawing.strokeWidth,
+            "font-family": family,
+            "font-size": style.size,
+            "text-anchor": "middle",
+          },
+          [
+            ...drawing.shapes.map((shape) =>
+              el("g", { "data-block-id": shape.id }, [
+                el("g", {}, outline(shape)),
+                text(shapeText(shape, drawing)),
+              ]),
             ),
-            text(shapeText(shape, drawing)),
-          ]),
-        ),
-        ...drawing.comments.map((comment) =>
-          el("g", { "data-comment-for": comment.target }, [
-            el(
-              "g",
-              { fill: "none", stroke: ink, "stroke-width": drawing.strokeWidth },
-              commentOutline(comment, drawing),
+            ...drawing.comments.map((comment) =>
+              el("g", { "data-comment-for": comment.target }, [
+                el(
+                  "g",
+                  { fill: "none", "stroke-width": drawing.strokeWidth },
+                  commentOutline(comment, drawing),
+                ),
+                text(commentText(comment, drawing), { "text-anchor": "start" }),
+              ]),
             ),
-            text(commentText(comment, drawing)),
-          ]),
+            ...drawing.connectors.map((item) => connector(item, drawing, (nodes) => text(nodes))),
+            ...(drawing.labels.length > 0
+              ? [
+                  text(
+                    drawing.labels.map((label) =>
+                      el("text", { x: label.x, y: label.y }, [label.text]),
+                    ),
+                    {
+                      fill: ink,
+                      "font-size": style.size * drawing.labelScale,
+                      "text-anchor": "start",
+                    },
+                  ),
+                ]
+              : []),
+          ],
         ),
-        ...drawing.connectors.map((item) => connector(item, drawing, (nodes) => text(nodes))),
-        ...(drawing.labels.length > 0
-          ? [
-              text(
-                drawing.labels.map((label) => el("text", { x: label.x, y: label.y }, [label.text])),
-                ink,
-                style.size * drawing.labelScale,
-              ),
-            ]
-          : []),
       ],
     ),
   );

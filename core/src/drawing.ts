@@ -34,6 +34,8 @@ export interface Shape {
 export type ExitLabel = "да" | "нет";
 
 export interface FlowLine {
+  /** Линия между шагами верхнего уровня программы или подпрограммы. */
+  readonly betweenSteps?: boolean;
   readonly points: readonly Point[];
   /** Номера точек (с 1), где стоит остриё стрелки: конец отрезка `points[i - 1]` → `points[i]`. */
   readonly arrows: readonly number[];

@@ -83,16 +83,17 @@ export function el(
     if (!attributes.has(key)) throw new Error(`Атрибут SVG не из белого списка: ${key}`);
     markup += ` ${key}="${escape(typeof value === "number" ? formatNumber(value) : value)}"`;
   }
-  markup += ">";
+  let inner = "";
   for (const child of children) {
     if (typeof child === "string") {
-      markup += escape(child);
+      inner += escape(child);
     } else {
       if (!built.has(child)) throw new Error("Ребёнок SVG собран не строителем");
-      markup += child.markup;
+      inner += child.markup;
     }
   }
-  markup += `</${name}>`;
+  // Пустой элемент самозакрыт: короче, а картинка та же.
+  markup += inner === "" ? "/>" : `>${inner}</${name}>`;
   const node: SvgNode = Object.freeze({ markup });
   built.add(node);
   return node;

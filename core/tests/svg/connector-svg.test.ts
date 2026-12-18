@@ -21,10 +21,7 @@ describe("SVG соединителя", () => {
       ...drawing,
       connectors: [{ x: 20, y: 30, diameter: 7, label: "Б1", role: "out" }],
     });
-    const group =
-      /<g><g fill="#fff" stroke="#000" stroke-width="0\.58"><path d="([^"]+)"><\/path><\/g>(<g [^>]*><text [^>]*>Б1<\/text><\/g>)<\/g>/.exec(
-        svg,
-      );
+    const group = /<g><path d="([^"]+)"\/>(<g [^>]*><text [^>]*>Б1<\/text><\/g>)<\/g>/.exec(svg);
     expect(group?.[1]).toBe("M 16.5 30 A 3.5 3.5 0 0 1 23.5 30 A 3.5 3.5 0 0 1 16.5 30 Z");
     expect(group?.[2]).toContain('x="20"');
     expect(group?.[2]).toContain('text-anchor="middle"');
@@ -44,7 +41,8 @@ describe("SVG соединителя", () => {
 
   test("без соединителей разметка прежняя", async () => {
     const drawing = await drawingOf("x = 1\nprint(x)");
-    expect(renderSvg(drawing)).not.toContain("<g>");
+    // Окружность соединителя — две дуги подряд; у терминатора дуги разделены прямыми.
+    expect(renderSvg(drawing)).not.toMatch(/A [\d.]+ [\d.]+ 0 0 1 [\d.]+ [\d.]+ A /);
   });
 });
 

@@ -84,11 +84,8 @@ function solve(nodes: Nodes, limit: number, normalLimit: number, squares: boolea
     const o = (overflowCost[i] ?? 0) + (overflow ? 1 : 0);
     const e = (extraCost[i] ?? 0) + (extra[j] ?? 0);
     const c = (columnsCost[i] ?? 0) + 1;
-    const l = overflow
-      ? (lastCost[i] ?? 0)
-      : squares
-        ? (lastCost[i] ?? 0) + h * h
-        : Math.max(lastCost[i] ?? 0, h);
+    // Учитываем и высоту отдельного листа, чтобы соседние шаги не уменьшали масштаб конструкции.
+    const l = squares ? (lastCost[i] ?? 0) + h * h : Math.max(lastCost[i] ?? 0, h);
     const known = overflowCost[j] ?? Infinity;
     const better =
       o < known ||

@@ -238,7 +238,7 @@ export function splitSheets(input: LayoutParts): SheetsResult {
       cuts: {
         top: span.top,
         bottom: span.bottom,
-        levels: cutLevels(drawing, options.gap / 2, settings.sizes),
+        levels: cutLevels(drawing, options.gap / 2, settings.sizes, true),
         shapeTops: drawing.shapes.map((s) => s.y).sort((a, b) => a - b),
       },
       extents: extentsOf(drawing),

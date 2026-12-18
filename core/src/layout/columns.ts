@@ -20,6 +20,7 @@ export function sequence(context: LayoutContext, boxes: readonly Box[]): Box {
   const { options } = context;
   const result = emptyBox();
   result.entry = boxes[0]?.entry;
+  const topLevel = boxes[0]?.shapes.some((shape) => shape.role === "start");
   let previousOverhang = 0;
   for (const [index, box] of boxes.entries()) {
     const bareJump = box.height === 0 && box.jumps[0];
@@ -41,7 +42,8 @@ export function sequence(context: LayoutContext, boxes: readonly Box[]): Box {
       const spacing = exitBranch ? options.exitGap : index > 0 ? options.gap : 0;
       const top = result.height + spacing + (index > 0 ? overhang : 0);
       if (index > 0) {
-        result.lines.push(axisLine(result.height, top, result.exit, box.entry, exitBranch));
+        const link = axisLine(result.height, top, result.exit, box.entry, exitBranch);
+        result.lines.push(topLevel ? { ...link, betweenSteps: true } : link);
         if (exitBranch) result.labels.push(downLabel(options, result.height, top, exitBranch));
       }
       place(result, box, 0, top);
