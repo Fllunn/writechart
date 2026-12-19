@@ -1,70 +1,136 @@
+<div align="center">
+
+<img src="frontend/src/assets/logo.svg" alt="Логотип Writechart" width="72">
+
 # Writechart
+
+Строит блок-схемы по ГОСТ из кода программы
 
 [![CI](https://github.com/Fllunn/writechart/actions/workflows/ci.yml/badge.svg)](https://github.com/Fllunn/writechart/actions/workflows/ci.yml)
 
-Веб-сервис, который строит блок-схемы алгоритмов по коду на Python, C++, Pascal и C#. Схемы — по ГОСТ 19.701-90 и ЕСПД. Для студентов и преподавателей.
+**[Открыть сайт](https://writechart.fllunn.com/)** · [Архитектура](docs/architecture.md) · [Решения (ADR)](docs/adr/README.md) · [Спецификации](openspec/specs/)
 
-## Статус
+<img src="docs/images/editor.png" alt="Редактор Writechart: слева код на Python, справа построенная по нему блок-схема" width="860">
 
-В редакторе выберите язык и откройте меню «Примеры». Для каждого языка доступны шесть программ. При первом открытии строится «Сумма чётных чисел».
+</div>
 
-В примере «Площадь квадрата» видны вызов функции, степень и комментарий. «Последовательный вывод чисел» при стандартных настройках занимает два листа. Одинаковые метки соединителей показывают, где продолжается схема.
+## О проекте
 
-## Стек
+Веб-сервис Writechart помогает студентам оформлять алгоритмы. Вставьте код программы, и рядом появится блок-схема, которую можно скачать и вставить в отчёт. При изменении кода схема перестраивается.
 
-[![Стек](https://skillicons.dev/icons?i=ts,react,vite,tailwind,nodejs,express,postgres,vitest)](https://skillicons.dev)
+## Возможности
 
-Монорепо: Yarn 4 workspaces + Turborepo, Node 24, TypeScript 7.
+- **Четыре языка.** Python, C++, Pascal и C#, для каждого есть шесть готовых примеров.
+- **Оформление по ГОСТ.** Размеры блоков, линии, стрелки и подписи ядро рассчитывает само.
+- **Длинные схемы.** Схема делится на листы под страницу отчёта, места разрыва отмечены соединителями.
+- **Математическая запись.** `sqrt(a + b)` превращается в `√(a + b)`, а `pow(x, 2)` в `x²`. [Список функций](docs/flowchart-math.md)
+- **Связь кода и схемы.** Выберите блок, и редактор покажет его строки. Выберите строку, и выделится её блок.
+- **Экспорт.** SVG и PNG для отчёта, draw.io для правки схемы вручную.
+- **Доступ для ИИ-агентов.** Агент строит схему прямо в чате через MCP-сервер.
+
+На сайте код обрабатывается в браузере и не отправляется на сервер.
+
+### Что поддерживается
+
+| Язык | Конструкции |
+| --- | --- |
+| Python | ввод и вывод, `if`, `match`, `while`, `for`, функции |
+| C++ | `cin` и `cout`, `if`, `switch`, `while`, `do`, `for`, функции |
+| Pascal | ввод и вывод, `if`, `case`, `while`, `for`, `repeat`, процедуры и функции |
+| C# | консольный ввод и вывод, `if`, `switch`, `while`, `do`, `for`, `foreach`, методы |
+
+Вместо неподдерживаемой конструкции на схеме появляется блок с пометкой, а под кодом выводится предупреждение.
+
+## Как это работает
+
+```mermaid
+flowchart LR
+    code[Код программы] --> parser[tree-sitter<br>дерево разбора]
+    parser --> converter[Конвертер языка<br>структура алгоритма]
+    converter --> layout[Раскладка<br>блоки, линии, листы]
+    layout --> output[SVG и draw.io]
+```
+
+Все языки приводятся к общей структуре алгоритма, поэтому раскладка и отрисовка у них одни и те же. Ядро не зависит от среды: на сайте оно работает в браузере, а запросы через MCP обрабатывает на сервере.
+
+Подробнее: [архитектура](docs/architecture.md) и [устройство конвейера](docs/adr/0018-flowchart-pipeline.md).
+
+## Подключение ИИ-агента
+
+Адрес MCP-сервера: `https://writechart.fllunn.com/mcp`, авторизация не нужна. Например, для Claude Code:
+
+```bash
+claude mcp add --transport http writechart https://writechart.fllunn.com/mcp
+```
+
+Инструкции для claude.ai, ChatGPT и Cursor открываются на сайте по кнопке «Подключить AI».
+
+| Инструмент | Что делает |
+| --- | --- |
+| `build_flowchart` | строит схему по коду и возвращает листы в PNG, SVG или draw.io |
+| `get_examples` | возвращает примеры программ |
+
+При вызове через MCP код обрабатывается на сервере и не сохраняется. Лимиты схемы: 3000 символов кода, 500 блоков, 20 листов. Лимиты на один IP-адрес: 120 вызовов в минуту и 5000 в день. Устройство сервера описано в [ADR-0027](docs/adr/0027-mcp-server.md).
+
+## Технологии
+
+[![TypeScript, React, Vite, Tailwind CSS, Node.js, Express, PostgreSQL, Vitest](https://skillicons.dev/icons?i=ts,react,vite,tailwind,nodejs,express,postgres,vitest)](https://skillicons.dev)
+
+Монорепозиторий на Yarn 4 и Turborepo, Node.js 24, TypeScript 7.
 
 | Пакет | Что внутри |
 | --- | --- |
-| `frontend/` | React + Vite SPA, React Router, TanStack Query, Zustand, shadcn/ui |
-| `backend/` | Node.js + TypeScript + Express 5, PostgreSQL |
-| `shared/` | Zod-схемы, типы, константы для фронта и бэка |
-| `core/` | Ядро схем: код → блок-схема по ГОСТ; чистый TypeScript без DOM и Node |
-| `e2e/` | E2E-тесты Playwright: собранный фронт + бэк + база в Chromium |
-
-Инструменты: Oxlint, oxfmt, knip, Vitest, Playwright.
+| [`core/`](core/) | ядро: превращает код в блок-схему, чистый TypeScript |
+| [`frontend/`](frontend/) | сайт: React, Vite, CodeMirror, Tailwind CSS, shadcn/ui |
+| [`backend/`](backend/) | API и MCP-сервер: Express 5, PostgreSQL |
+| [`shared/`](shared/) | общие Zod-схемы и типы для сайта и сервера |
+| [`e2e/`](e2e/) | сквозные тесты в браузере: Playwright |
 
 ## Запуск для разработки
 
-Нужны Node 24 (`.nvmrc`) и Docker.
+Нужны Node.js 24 и Docker.
+
+1. Установите зависимости и создайте файл с настройками:
+
+   ```bash
+   corepack enable
+   yarn install
+   cp .env.example .env
+   ```
+
+2. В `.env` задайте `POSTGRES_PASSWORD` и впишите тот же пароль в `DATABASE_URL` и `DATABASE_URL_TEST`.
+
+3. Запустите базу и серверы разработки:
+
+   ```bash
+   docker compose up -d
+   yarn dev
+   ```
+
+Адрес сайта появится в терминале.
+
+## Проверки
+
+| Команда | Что проверяет |
+| --- | --- |
+| `yarn lint` | правила кода и границы модулей |
+| `yarn typecheck` | типы |
+| `yarn test` | модульные тесты и тесты API, нужна запущенная база |
+| `yarn coverage` | покрытие: не ниже 80 % в каждом пакете |
+| `yarn e2e` | путь от ввода кода до экспорта в Chromium, нужна запущенная база |
+
+Перед первым запуском `yarn e2e` установите браузер:
 
 ```bash
-corepack enable          # один раз: включает Yarn из package.json
-yarn install
-cp .env.example .env     # впиши пароль в POSTGRES_PASSWORD и в оба URL, подсказки — в файле
-docker compose up -d     # PostgreSQL
-yarn dev                 # dev-серверы фронта и бэка
+yarn workspace @writechart/e2e playwright install chromium --only-shell
 ```
 
-Поддерживаемые функции и примеры подписей описаны в [документации по математической записи](docs/flowchart-math.md).
-
-## MCP-сервер
-
-Бэкенд отдаёт удалённый MCP-сервер `POST /mcp` (Streamable HTTP, без авторизации) для ИИ-агентов: инструменты `build_flowchart` (код → листы PNG, SVG или draw.io) и `get_examples`. На сайте промпт, по которому агент подключится сам, и шаги для ручного подключения — в кнопке «Подключить AI». Устройство, лимиты и выкат — [ADR-0027](docs/adr/0027-mcp-server.md).
-
-Проверка локально, база не нужна:
-
-```bash
-yarn workspace @writechart/backend dev                                  # http://127.0.0.1:3000
-claude mcp add --transport http writechart http://127.0.0.1:3000/mcp   # Claude Code
-```
-
-Сборка `yarn workspace @writechart/backend build` кладёт в `backend/dist` сервер, поток построения, wasm, шрифты и `@resvg`; её можно запустить без `node_modules` репозитория: `node dist/server.js`. Через MCP код обрабатывается на сервере и не сохраняется; лимиты: 3000 символов, 500 блоков, 20 листов, 10 вызовов в минуту и 200 в день с IP.
-
-## Тесты и покрытие
-
-`yarn test` запускает тесты четырёх пакетов. `yarn coverage` запускает те же тесты со сбором покрытия V8. Для обеих команд нужна доступная тестовая PostgreSQL по `DATABASE_URL_TEST`.
-
-`yarn coverage` выводит пять строк: итог проекта и результаты core, frontend, backend, shared. Колонки показывают процент выполненных строк (`lines`), пройденных ветвей (`branches`), вызванных функций (`functions`) и выполненных инструкций (`statements`). Та же таблица видна в логе PR.
-
-`yarn coverage:detail` запускает те же тесты и показывает покрытие каждого файла с номерами непокрытых строк. Обе команды записывают полный LCOV в `coverage/lcov.info`.
-
-Остальные команды (сборка, линтер, E2E) — в [`AGENTS.md`](AGENTS.md#команды).
+GitHub Actions запускает проверки на каждый PR. После слияния в `master` и одобрения владельца новая версия выкладывается на сайт.
 
 ## Как мы работаем
 
-Любая работа начинается с изменения в [OpenSpec](openspec/): сначала proposal, потом код. Git — GitHub Flow: ветка от `master`, PR в `master`, слияние при зелёном CI (approve не обязателен). Задачи — в GitHub Issues и на доске Projects: одна задача = одно изменение OpenSpec = один PR.
+Каждая задача проходит путь от issue и спецификации в [OpenSpec](openspec/) до кода и PR. Код пишем вместе с ИИ-агентами: автор задачи утверждает спецификацию до начала работы и проверяет результат.
 
-Как взять задачу, пройти ревью и слить PR: [`CONTRIBUTING.md`](CONTRIBUTING.md). Подробнее: [`AGENTS.md`](AGENTS.md), [`docs/architecture.md`](docs/architecture.md), [`docs/adr/`](docs/adr/).
+- [`CONTRIBUTING.md`](CONTRIBUTING.md): как взять задачу и слить PR
+- [`AGENTS.md`](AGENTS.md): правила для ИИ-агентов и все команды
+- [`docs/adr/`](docs/adr/README.md): архитектурные решения и их причины
